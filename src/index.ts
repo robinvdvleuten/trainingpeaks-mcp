@@ -3,10 +3,14 @@
  *
  * Usage:
  *   TP_USERNAME=your-username TP_PASSWORD=your-password bun run start
+ *   TP_USERNAME=your-username TP_PASSWORD=your-password bun run start --stdio
+ *   TP_USERNAME=your-username TP_PASSWORD=your-password bun run start --port 8080
  */
 
+import { parseArgs } from "util";
 import express from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AuthManager, createAuthManager } from "./auth";
 import { HttpClient, createHttpClient, HttpError } from "./client";
 import { UserApi, createUserApi } from "./api/user";
@@ -279,49 +283,75 @@ export type {
 export { HttpError };
 
 // ============================================================================
-// MCP HTTP Server
+// MCP Server Transports
 // ============================================================================
 
-async function main() {
+async function startStdioServer(client: TrainingPeaksClient) {
+  const server = createMcpServer(client);
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
+
+async function startHttpServer(client: TrainingPeaksClient, port: number) {
   const app = express();
   app.use(express.json());
-
-  // Create TrainingPeaks client
-  const client = new TrainingPeaksClient({ headless: true });
-
-  // Try to load cached token, then ensure we're authenticated
-  await client.loadCachedToken();
-  await client.ensureAuthenticated();
-
-  // Create MCP server
   const mcpServer = createMcpServer(client);
 
-  // MCP endpoint - stateless mode
   app.post("/mcp", async (req, res) => {
     const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined, // Stateless
+      sessionIdGenerator: undefined,
     });
-
     res.on("close", () => transport.close());
     await mcpServer.connect(transport);
     await transport.handleRequest(req, res, req.body);
   });
 
-  // Handle cleanup on exit
-  process.on("SIGINT", async () => {
-    await client.close();
-    process.exit(0);
+  app.listen(port, () => {
+    console.log(`TrainingPeaks MCP server running on http://localhost:${port}/mcp`);
+  });
+}
+
+// ============================================================================
+// CLI Entry Point
+// ============================================================================
+
+async function main() {
+  const { values } = parseArgs({
+    args: Bun.argv,
+    options: {
+      stdio: { type: "boolean", default: false },
+      port: { type: "string" },
+    },
+    strict: true,
+    allowPositionals: true,
   });
 
-  process.on("SIGTERM", async () => {
+  // In stdio mode, redirect console.log to stderr BEFORE any other code runs
+  // (stdout is reserved for JSON-RPC messages)
+  if (values.stdio) {
+    console.log = console.error;
+  }
+
+  // Port: CLI arg > env var > default
+  const port = parseInt(values.port ?? process.env.PORT ?? "3000", 10);
+
+  const client = new TrainingPeaksClient({ headless: true });
+  await client.loadCachedToken();
+  await client.ensureAuthenticated();
+
+  // Cleanup handlers
+  const cleanup = async () => {
     await client.close();
     process.exit(0);
-  });
+  };
+  process.on("SIGINT", cleanup);
+  process.on("SIGTERM", cleanup);
 
-  const PORT = process.env.PORT || 3000;
-  app.listen(PORT, () => {
-    console.log(`TrainingPeaks MCP server running on http://localhost:${PORT}/mcp`);
-  });
+  if (values.stdio) {
+    await startStdioServer(client);
+  } else {
+    await startHttpServer(client, port);
+  }
 }
 
 main().catch((error) => {
