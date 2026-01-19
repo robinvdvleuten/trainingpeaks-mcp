@@ -1,0 +1,6 @@
+*.html
+*.png
+/.env*
+!.env.example
+/node_modules/
+/tokens.json
