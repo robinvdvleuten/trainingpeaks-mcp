@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 )
 
-// fitnessDataItem represents a single fitness data point from the API.
-type fitnessDataItem struct {
+// performanceDataItem represents a single performance data point from the API.
+type performanceDataItem struct {
 	WorkoutDay string      `json:"workoutDay"`
 	CTL        interface{} `json:"ctl,omitempty"`
 	ATL        interface{} `json:"atl,omitempty"`
@@ -17,19 +16,20 @@ type fitnessDataItem struct {
 	TSSActual  *float64    `json:"tssActual,omitempty"`
 }
 
-// FitnessService handles fitness metrics (CTL/ATL/TSB) API operations.
-type FitnessService struct {
+// PerformanceService handles performance metrics (CTL/ATL/TSB) API operations.
+type PerformanceService struct {
 	client *httpClient
 	user   *UserService
 }
 
-// newFitnessService creates a new FitnessService.
-func newFitnessService(client *httpClient, user *UserService) *FitnessService {
-	return &FitnessService{client: client, user: user}
+// newPerformanceService creates a new PerformanceService.
+func newPerformanceService(client *httpClient, user *UserService) *PerformanceService {
+	return &PerformanceService{client: client, user: user}
 }
 
-// GetData retrieves fitness metrics for a date range.
-func (s *FitnessService) GetData(ctx context.Context, startDate, endDate string) ([]FitnessMetrics, error) {
+// GetData retrieves performance metrics for a date range.
+// POST /fitness/v1/athletes/{athleteId}/reporting/performancedata/{startDate}/{endDate}
+func (s *PerformanceService) GetData(ctx context.Context, startDate, endDate string) ([]FitnessMetrics, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
 		return nil, err
@@ -46,13 +46,13 @@ func (s *FitnessService) GetData(ctx context.Context, startDate, endDate string)
 		return nil, err
 	}
 
-	var items []fitnessDataItem
+	var items []performanceDataItem
 	switch v := rawResp.(type) {
 	case []interface{}:
-		items = parsefitnessDataItems(v)
+		items = parsePerformanceDataItems(v)
 	case map[string]interface{}:
 		if data, ok := v["data"].([]interface{}); ok {
-			items = parsefitnessDataItems(data)
+			items = parsePerformanceDataItems(data)
 		}
 	}
 
@@ -75,31 +75,11 @@ func (s *FitnessService) GetData(ctx context.Context, startDate, endDate string)
 	return metrics, nil
 }
 
-// GetCurrent retrieves the current day's fitness metrics.
-func (s *FitnessService) GetCurrent(ctx context.Context) (*FitnessMetrics, error) {
-	today := time.Now().Format("2006-01-02")
-	data, err := s.GetData(ctx, today, today)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(data) == 0 {
-		return &FitnessMetrics{
-			Date: today,
-			CTL:  0,
-			ATL:  0,
-			TSB:  0,
-		}, nil
-	}
-
-	return &data[0], nil
-}
-
-func parsefitnessDataItems(data []interface{}) []fitnessDataItem {
-	var items []fitnessDataItem
+func parsePerformanceDataItems(data []interface{}) []performanceDataItem {
+	var items []performanceDataItem
 	for _, d := range data {
 		if m, ok := d.(map[string]interface{}); ok {
-			item := fitnessDataItem{}
+			item := performanceDataItem{}
 			if v, ok := m["workoutDay"].(string); ok {
 				item.WorkoutDay = v
 			}

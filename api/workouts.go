@@ -56,6 +56,7 @@ func newWorkoutsService(client *httpClient, user *UserService) *WorkoutsService 
 }
 
 // List retrieves workouts within a date range.
+// GET /fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}
 func (s *WorkoutsService) List(ctx context.Context, startDate, endDate string, opts *GetWorkoutsOptions) ([]WorkoutSummary, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -77,6 +78,7 @@ func (s *WorkoutsService) List(ctx context.Context, startDate, endDate string, o
 }
 
 // Get retrieves a single workout by ID.
+// GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
 func (s *WorkoutsService) Get(ctx context.Context, workoutID int) (*WorkoutSummary, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -94,6 +96,7 @@ func (s *WorkoutsService) Get(ctx context.Context, workoutID int) (*WorkoutSumma
 }
 
 // GetDetails retrieves detailed workout information including metrics.
+// GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
 func (s *WorkoutsService) GetDetails(ctx context.Context, workoutID int) (*WorkoutDetail, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -107,12 +110,6 @@ func (s *WorkoutsService) GetDetails(ctx context.Context, workoutID int) (*Worko
 	}
 
 	return mapWorkoutDetailResponse(&resp), nil
-}
-
-// GetCurrentWeek retrieves workouts for the current week (Monday to Sunday).
-func (s *WorkoutsService) GetCurrentWeek(ctx context.Context, opts *GetWorkoutsOptions) ([]WorkoutSummary, error) {
-	start, end := getCurrentWeekRange()
-	return s.List(ctx, start, end, opts)
 }
 
 func (s *WorkoutsService) fetchWorkoutsForRange(ctx context.Context, athleteID int, startDate, endDate string, opts *GetWorkoutsOptions) ([]WorkoutSummary, error) {
@@ -232,20 +229,4 @@ func chunkDateRange(startDate, endDate string, maxDays int) []dateRange {
 	}
 
 	return ranges
-}
-
-func getCurrentWeekRange() (string, string) {
-	now := time.Now()
-	dayOfWeek := int(now.Weekday())
-
-	// Calculate days to Monday (Monday = 1, Sunday = 0)
-	daysToMonday := dayOfWeek - 1
-	if dayOfWeek == 0 {
-		daysToMonday = 6 // Sunday
-	}
-
-	start := now.AddDate(0, 0, -daysToMonday)
-	end := start.AddDate(0, 0, 6)
-
-	return start.Format("2006-01-02"), end.Format("2006-01-02")
 }

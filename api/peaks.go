@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 )
 
 // peaksAPIResponse represents the raw API response for peaks.
@@ -25,6 +24,7 @@ func newPeaksService(client *httpClient, user *UserService) *PeaksService {
 }
 
 // Get retrieves peaks for a specific sport and type.
+// GET /fitness/v1/athletes/{athleteId}/peaks?sport={sport}&type={type}
 func (s *PeaksService) Get(ctx context.Context, sport PeakSport, peakType PeakType, opts *GetPeaksOptions) (*PeaksResponse, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -59,6 +59,7 @@ func (s *PeaksService) Get(ctx context.Context, sport PeakSport, peakType PeakTy
 }
 
 // GetAll retrieves all peaks for a specific sport.
+// GET /fitness/v1/athletes/{athleteId}/peaks/all?sport={sport}
 func (s *PeaksService) GetAll(ctx context.Context, sport PeakSport, opts *GetPeaksOptions) (*PeaksResponse, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -89,6 +90,7 @@ func (s *PeaksService) GetAll(ctx context.Context, sport PeakSport, opts *GetPea
 }
 
 // GetForWorkout retrieves peaks achieved in a specific workout.
+// GET /fitness/v1/athletes/{athleteId}/workouts/{workoutId}/peaks
 func (s *PeaksService) GetForWorkout(ctx context.Context, workoutID int) (*WorkoutPeaks, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -105,38 +107,4 @@ func (s *PeaksService) GetForWorkout(ctx context.Context, workoutID int) (*Worko
 		WorkoutID: workoutID,
 		Peaks:     resp.Peaks,
 	}, nil
-}
-
-// GetPower retrieves power peaks for cycling.
-func (s *PeaksService) GetPower(ctx context.Context, opts *GetPeaksOptions) ([]PeakData, error) {
-	resp, err := s.GetAll(ctx, PeakSportBike, opts)
-	if err != nil {
-		return nil, err
-	}
-
-	var powerPeaks []PeakData
-	for _, p := range resp.Peaks {
-		if strings.HasPrefix(string(p.Type), "power") {
-			powerPeaks = append(powerPeaks, p)
-		}
-	}
-
-	return powerPeaks, nil
-}
-
-// GetRunning retrieves running pace peaks.
-func (s *PeaksService) GetRunning(ctx context.Context, opts *GetPeaksOptions) ([]PeakData, error) {
-	resp, err := s.GetAll(ctx, PeakSportRun, opts)
-	if err != nil {
-		return nil, err
-	}
-
-	var runningPeaks []PeakData
-	for _, p := range resp.Peaks {
-		if strings.HasPrefix(string(p.Type), "speed") {
-			runningPeaks = append(runningPeaks, p)
-		}
-	}
-
-	return runningPeaks, nil
 }

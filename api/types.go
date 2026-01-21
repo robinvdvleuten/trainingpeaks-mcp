@@ -248,13 +248,6 @@ type AthleteSettings struct {
 	SpeedZones     []SpeedZone     `json:"speedZones"`
 }
 
-// TrainingZones contains all training zone configurations.
-type TrainingZones struct {
-	HeartRate []HeartRateZone `json:"heartRate"`
-	Power     []PowerZone     `json:"power"`
-	Speed     []SpeedZone     `json:"speed"`
-}
-
 // Availability represents an athlete availability period.
 type Availability struct {
 	ID                  int     `json:"id"`

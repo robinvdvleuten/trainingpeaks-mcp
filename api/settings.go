@@ -17,6 +17,7 @@ func newSettingsService(client *httpClient, user *UserService) *SettingsService 
 }
 
 // Get retrieves the athlete's settings including profile and training zones.
+// GET /fitness/v1/athletes/{athleteId}/settings
 func (s *SettingsService) Get(ctx context.Context) (*AthleteSettings, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -30,18 +31,4 @@ func (s *SettingsService) Get(ctx context.Context) (*AthleteSettings, error) {
 	}
 
 	return &settings, nil
-}
-
-// GetTrainingZones retrieves the athlete's training zones.
-func (s *SettingsService) GetTrainingZones(ctx context.Context) (*TrainingZones, error) {
-	settings, err := s.Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return &TrainingZones{
-		HeartRate: settings.HeartRateZones,
-		Power:     settings.PowerZones,
-		Speed:     settings.SpeedZones,
-	}, nil
 }
