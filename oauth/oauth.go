@@ -1,0 +1,147 @@
+// Package oauth provides OAuth 2.0 / OpenID Connect server functionality.
+package oauth
+
+import (
+	"context"
+	"crypto/rsa"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/luikyv/go-oidc/pkg/goidc"
+	"github.com/luikyv/go-oidc/pkg/provider"
+)
+
+// Provider wraps luikyv/go-oidc provider with token validation support.
+type Provider struct {
+	*provider.Provider
+}
+
+// TokenInfo contains validated token information.
+type TokenInfo struct {
+	Subject    string
+	Expiration time.Time
+	Scopes     string
+}
+
+// config holds provider configuration.
+type config struct {
+	clientID     string
+	redirectURIs []string
+	scopes       []string
+}
+
+// Option configures the Provider.
+type Option func(*config)
+
+// WithStaticClient configures a pre-registered OAuth client.
+// The client uses PKCE (no secret required) and is limited to the specified redirect URIs and scopes.
+func WithStaticClient(clientID string, redirectURIs []string, scopes []string) Option {
+	return func(c *config) {
+		c.clientID = clientID
+		c.redirectURIs = redirectURIs
+		c.scopes = scopes
+	}
+}
+
+// NewProvider creates an OIDC provider with a pre-registered static client.
+// DCR is DISABLED - only the pre-registered client can authenticate.
+// PKCE provides security - no client secret needed.
+func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Provider, error) {
+	cfg := &config{}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+
+	if cfg.clientID == "" {
+		return nil, errors.New("client ID is required: use WithStaticClient option")
+	}
+	if len(cfg.redirectURIs) == 0 {
+		return nil, errors.New("redirect URIs are required: use WithStaticClient option")
+	}
+	if len(cfg.scopes) == 0 {
+		return nil, errors.New("scopes are required: use WithStaticClient option")
+	}
+
+	// JWK for signing tokens
+	jwkFunc := func(ctx context.Context) (goidc.JSONWebKeySet, error) {
+		return goidc.JSONWebKeySet{
+			Keys: []goidc.JSONWebKey{{
+				Key:       privateKey,
+				KeyID:     "mcp-key-1",
+				Algorithm: "RS256",
+			}},
+		}, nil
+	}
+
+	// Single-user auto-approve policy
+	policy := goidc.NewPolicy(
+		"single_user_policy",
+		// Setup: always use this policy
+		func(r *http.Request, client *goidc.Client, as *goidc.AuthnSession) bool {
+			return true
+		},
+		// Authenticate: auto-approve for single-user mode
+		func(w http.ResponseWriter, r *http.Request, as *goidc.AuthnSession) (goidc.Status, error) {
+			as.Subject = "owner" // Single user
+			return goidc.StatusSuccess, nil
+		},
+	)
+
+	// Convert scopes to space-separated string for client
+	scopeIDs := strings.Join(cfg.scopes, " ")
+
+	// Convert scopes to goidc.Scope for provider
+	var providerScopes []goidc.Scope
+	for _, s := range cfg.scopes {
+		providerScopes = append(providerScopes, goidc.NewScope(s))
+	}
+
+	// Pre-registered client (PKCE-only, no secret)
+	staticClient := &goidc.Client{
+		ID: cfg.clientID,
+		ClientMeta: goidc.ClientMeta{
+			RedirectURIs:     cfg.redirectURIs,
+			GrantTypes:       []goidc.GrantType{goidc.GrantAuthorizationCode},
+			ResponseTypes:    []goidc.ResponseType{goidc.ResponseTypeCode},
+			ScopeIDs:         scopeIDs,
+			TokenAuthnMethod: goidc.ClientAuthnNone, // PKCE-only public client
+		},
+	}
+
+	p, err := provider.New(
+		goidc.ProfileOpenID,
+		issuer,
+		jwkFunc,
+		provider.WithAuthorizationCodeGrant(),
+		provider.WithPKCERequired(goidc.CodeChallengeMethodSHA256),
+		provider.WithStaticClient(staticClient),
+		provider.WithPolicies(policy),
+		provider.WithScopes(providerScopes...),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Provider{Provider: p}, nil
+}
+
+// ValidateToken validates an access token and returns token info.
+// This implements the server.TokenValidator interface.
+func (p *Provider) ValidateToken(ctx context.Context, token string) (*TokenInfo, error) {
+	info, err := p.TokenInfo(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+
+	if !info.IsActive {
+		return nil, goidc.NewError(goidc.ErrorCodeAccessDenied, "token is not active")
+	}
+
+	return &TokenInfo{
+		Subject:    info.Subject,
+		Expiration: time.Unix(int64(info.ExpiresAtTimestamp), 0),
+		Scopes:     info.Scopes,
+	}, nil
+}
