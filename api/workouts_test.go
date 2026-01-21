@@ -14,11 +14,6 @@ func TestWorkoutsService_List(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	// Mock user endpoint for athleteId
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `[
@@ -44,7 +39,7 @@ func TestWorkoutsService_List(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	workouts, err := client.Workouts.List(ctx, "2025-01-01", "2025-01-07", nil)
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07", nil)
 	if err != nil {
 		t.Fatalf("Workouts.List returned error: %v", err)
 	}
@@ -66,10 +61,6 @@ func TestWorkoutsService_List_ExcludeDeleted(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `[
 			{"workoutId": 1001, "athleteId": 456, "workoutDay": "2025-01-02", "isDeleted": false},
@@ -78,7 +69,7 @@ func TestWorkoutsService_List_ExcludeDeleted(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	workouts, err := client.Workouts.List(ctx, "2025-01-01", "2025-01-07", nil)
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07", nil)
 	if err != nil {
 		t.Fatalf("Workouts.List returned error: %v", err)
 	}
@@ -93,10 +84,6 @@ func TestWorkoutsService_List_IncludeDeleted(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `[
 			{"workoutId": 1001, "athleteId": 456, "workoutDay": "2025-01-02", "isDeleted": false},
@@ -105,7 +92,7 @@ func TestWorkoutsService_List_IncludeDeleted(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	workouts, err := client.Workouts.List(ctx, "2025-01-01", "2025-01-07", &GetWorkoutsOptions{IncludeDeleted: true})
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07", &ListWorkoutsOptions{IncludeDeleted: true})
 	if err != nil {
 		t.Fatalf("Workouts.List returned error: %v", err)
 	}
@@ -119,10 +106,6 @@ func TestWorkoutsService_Get(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
-
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
 
 	mux.HandleFunc("/fitness/v6/athletes/456/workouts/1001", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
@@ -139,7 +122,7 @@ func TestWorkoutsService_Get(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	workout, err := client.Workouts.Get(ctx, 1001)
+	workout, err := client.Workouts.Get(ctx, 456, 1001)
 	if err != nil {
 		t.Fatalf("Workouts.Get returned error: %v", err)
 	}
@@ -156,10 +139,6 @@ func TestWorkoutsService_GetDetails(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
-
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
 
 	mux.HandleFunc("/fitness/v6/athletes/456/workouts/1001", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{
@@ -178,7 +157,7 @@ func TestWorkoutsService_GetDetails(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	detail, err := client.Workouts.GetDetails(ctx, 1001)
+	detail, err := client.Workouts.GetDetails(ctx, 456, 1001)
 	if err != nil {
 		t.Fatalf("Workouts.GetDetails returned error: %v", err)
 	}

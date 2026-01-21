@@ -1,46 +1,34 @@
 package api
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
-// HTTPError represents an HTTP error response from the API.
-type HTTPError struct {
+// Error represents an API error response.
+type Error struct {
 	StatusCode int
 	Message    string
 }
 
-// Error implements the error interface.
-func (e *HTTPError) Error() string {
-	return fmt.Sprintf("http error %d: %s", e.StatusCode, e.Message)
+func (e *Error) Error() string {
+	return fmt.Sprintf("api: %d %s", e.StatusCode, e.Message)
 }
 
-// NewHTTPError creates a new HTTPError.
-func NewHTTPError(statusCode int, message string) *HTTPError {
-	return &HTTPError{
-		StatusCode: statusCode,
-		Message:    message,
-	}
-}
-
-// IsNotFound returns true if the error is a 404 Not Found error.
+// IsNotFound reports whether err is a 404 error.
 func IsNotFound(err error) bool {
-	if httpErr, ok := err.(*HTTPError); ok {
-		return httpErr.StatusCode == 404
-	}
-	return false
+	var e *Error
+	return errors.As(err, &e) && e.StatusCode == 404
 }
 
-// IsUnauthorized returns true if the error is a 401 Unauthorized error.
+// IsUnauthorized reports whether err is a 401 error.
 func IsUnauthorized(err error) bool {
-	if httpErr, ok := err.(*HTTPError); ok {
-		return httpErr.StatusCode == 401
-	}
-	return false
+	var e *Error
+	return errors.As(err, &e) && e.StatusCode == 401
 }
 
-// IsRateLimited returns true if the error is a 429 Too Many Requests error.
+// IsRateLimited reports whether err is a 429 error.
 func IsRateLimited(err error) bool {
-	if httpErr, ok := err.(*HTTPError); ok {
-		return httpErr.StatusCode == 429
-	}
-	return false
+	var e *Error
+	return errors.As(err, &e) && e.StatusCode == 429
 }

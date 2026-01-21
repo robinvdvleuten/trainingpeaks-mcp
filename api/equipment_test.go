@@ -12,10 +12,6 @@ func TestEquipmentService_List(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/equipment", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `[
@@ -48,7 +44,7 @@ func TestEquipmentService_List(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	equipment, err := client.Equipment.List(ctx)
+	equipment, err := client.Equipment.List(ctx, 456)
 	if err != nil {
 		t.Fatalf("Equipment.List returned error: %v", err)
 	}

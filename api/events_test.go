@@ -12,10 +12,6 @@ func TestEventsService_List(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v6/athletes/456/events/2025-01-01/2025-12-31", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `[
@@ -50,7 +46,7 @@ func TestEventsService_List(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	events, err := client.Events.List(ctx, "2025-01-01", "2025-12-31")
+	events, err := client.Events.List(ctx, 456, "2025-01-01", "2025-12-31")
 	if err != nil {
 		t.Fatalf("Events.List returned error: %v", err)
 	}
@@ -77,16 +73,12 @@ func TestEventsService_List_Empty(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v6/athletes/456/events/2025-01-01/2025-01-31", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `[]`)
 	})
 
 	ctx := context.Background()
-	events, err := client.Events.List(ctx, "2025-01-01", "2025-01-31")
+	events, err := client.Events.List(ctx, 456, "2025-01-01", "2025-01-31")
 	if err != nil {
 		t.Fatalf("Events.List returned error: %v", err)
 	}

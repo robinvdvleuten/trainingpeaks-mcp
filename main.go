@@ -32,7 +32,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer client.Close()
 
 	// Get user info
 	user, err := client.User.Get(ctx)
@@ -46,7 +45,7 @@ func main() {
 	startDate := today.AddDate(-1, 0, 0).Format("2006-01-02")
 	endDate := today.Format("2006-01-02")
 
-	perfData, err := client.Performance.GetData(ctx, startDate, endDate)
+	perfData, err := client.Performance.GetData(ctx, user.AthleteID, startDate, endDate)
 	if err != nil {
 		log.Fatalf("Failed to get performance: %v", err)
 	}
@@ -65,7 +64,7 @@ func main() {
 	weekStart := now.AddDate(0, 0, -daysToMonday).Format("2006-01-02")
 	weekEnd := now.AddDate(0, 0, 7-daysToMonday-1).Format("2006-01-02")
 
-	workouts, err := client.Workouts.List(ctx, weekStart, weekEnd, nil)
+	workouts, err := client.Workouts.List(ctx, user.AthleteID, weekStart, weekEnd, nil)
 	if err != nil {
 		log.Fatalf("Failed to get workouts: %v", err)
 	}

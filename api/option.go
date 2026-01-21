@@ -5,56 +5,47 @@ import (
 	"net/http"
 )
 
-// ClientOption is a functional option for configuring the Client.
-type ClientOption func(*Client)
+// config holds client configuration.
+type config struct {
+	baseURL     string
+	httpClient  *http.Client
+	tokenSource TokenSource
+	logger      *slog.Logger
+}
+
+// Option configures the Client.
+type Option func(*config)
 
 // WithTokenSource sets the token source for authentication.
-func WithTokenSource(ts TokenSource) ClientOption {
-	return func(c *Client) {
-		c.tokenSource = ts
-	}
+func WithTokenSource(ts TokenSource) Option {
+	return func(c *config) { c.tokenSource = ts }
 }
 
 // WithToken sets a static token for authentication.
-// This is a convenience option for when you already have a token.
-func WithToken(token *Token) ClientOption {
-	return func(c *Client) {
-		c.tokenSource = &staticTokenSource{token: token}
-	}
+func WithToken(token *Token) Option {
+	return func(c *config) { c.tokenSource = StaticTokenSource(token) }
 }
 
 // WithBaseURL sets a custom base URL for the API.
-func WithBaseURL(baseURL string) ClientOption {
-	return func(c *Client) {
-		c.baseURL = baseURL
-	}
+func WithBaseURL(url string) Option {
+	return func(c *config) { c.baseURL = url }
 }
 
 // WithHTTPClient sets a custom HTTP client.
-func WithHTTPClient(httpClient *http.Client) ClientOption {
-	return func(c *Client) {
-		c.httpClient = httpClient
-	}
+func WithHTTPClient(hc *http.Client) Option {
+	return func(c *config) { c.httpClient = hc }
 }
 
-// WithLogger sets a custom logger for the client.
-func WithLogger(logger *slog.Logger) ClientOption {
-	return func(c *Client) {
-		c.logger = logger
-	}
+// WithLogger sets a custom logger.
+func WithLogger(l *slog.Logger) Option {
+	return func(c *config) { c.logger = l }
 }
 
-// staticTokenSource is a TokenSource that always returns the same token.
-type staticTokenSource struct {
-	token *Token
-}
-
-// Token returns the static token.
-func (s *staticTokenSource) Token() (*Token, error) {
-	return s.token, nil
-}
-
-// StaticTokenSource creates a TokenSource that always returns the given token.
+// StaticTokenSource returns a TokenSource that always returns the given token.
 func StaticTokenSource(token *Token) TokenSource {
-	return &staticTokenSource{token: token}
+	return staticTokenSource{token}
 }
+
+type staticTokenSource struct{ token *Token }
+
+func (s staticTokenSource) Token() (*Token, error) { return s.token, nil }

@@ -12,10 +12,6 @@ func TestCalendarService_GetAvailability(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/availability/2025-01-01/2025-01-31", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `[
@@ -42,7 +38,7 @@ func TestCalendarService_GetAvailability(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	availability, err := client.Calendar.GetAvailability(ctx, "2025-01-01", "2025-01-31")
+	availability, err := client.Calendar.GetAvailability(ctx, 456, "2025-01-01", "2025-01-31")
 	if err != nil {
 		t.Fatalf("Calendar.GetAvailability returned error: %v", err)
 	}
@@ -64,10 +60,6 @@ func TestCalendarService_GetNotes(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/calendarNote/2025-01-01/2025-01-31", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `[
@@ -85,7 +77,7 @@ func TestCalendarService_GetNotes(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	notes, err := client.Calendar.GetNotes(ctx, "2025-01-01", "2025-01-31")
+	notes, err := client.Calendar.GetNotes(ctx, 456, "2025-01-01", "2025-01-31")
 	if err != nil {
 		t.Fatalf("Calendar.GetNotes returned error: %v", err)
 	}

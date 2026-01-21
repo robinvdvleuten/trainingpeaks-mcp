@@ -1,22 +1,19 @@
-// Package api provides a Go client for the TrainingPeaks API.
 package api
 
 import "time"
 
-// Token represents an authentication token for the TrainingPeaks API.
+// Token represents an authentication token.
 type Token struct {
 	AccessToken string    `json:"accessToken"`
-	AthleteID   int       `json:"athleteId"`
 	ExpiresAt   time.Time `json:"expiresAt,omitempty"`
 }
 
-// TokenSource is an interface for obtaining authentication tokens.
+// TokenSource provides authentication tokens.
 type TokenSource interface {
-	// Token returns a valid token or an error.
 	Token() (*Token, error)
 }
 
-// User represents a TrainingPeaks user profile.
+// User represents a TrainingPeaks user.
 type User struct {
 	ID          int     `json:"id"`
 	AthleteID   int     `json:"athleteId"`
@@ -30,7 +27,7 @@ type User struct {
 	IsPremium   *bool   `json:"isPremium,omitempty"`
 }
 
-// WorkoutSummary represents a workout summary from TrainingPeaks.
+// WorkoutSummary represents a workout.
 type WorkoutSummary struct {
 	WorkoutID            int      `json:"workoutId"`
 	AthleteID            int      `json:"athleteId"`
@@ -54,7 +51,7 @@ type WorkoutSummary struct {
 	HasFile              bool     `json:"hasFile"`
 }
 
-// WorkoutMetrics contains detailed metrics for a workout.
+// WorkoutMetrics contains workout metrics.
 type WorkoutMetrics struct {
 	AverageHeartRate *float64 `json:"averageHeartRate,omitempty"`
 	MaxHeartRate     *float64 `json:"maxHeartRate,omitempty"`
@@ -67,13 +64,13 @@ type WorkoutMetrics struct {
 	MaxSpeed         *float64 `json:"maxSpeed,omitempty"`
 }
 
-// WorkoutDetail extends WorkoutSummary with detailed metrics.
+// WorkoutDetail extends WorkoutSummary with metrics.
 type WorkoutDetail struct {
 	WorkoutSummary
 	Metrics *WorkoutMetrics `json:"metrics,omitempty"`
 }
 
-// FitnessMetrics represents CTL/ATL/TSB fitness data.
+// FitnessMetrics represents CTL/ATL/TSB data.
 type FitnessMetrics struct {
 	Date     string   `json:"date"`
 	CTL      float64  `json:"ctl"`
@@ -82,7 +79,7 @@ type FitnessMetrics struct {
 	DailyTSS *float64 `json:"dailyTss,omitempty"`
 }
 
-// PeakSport represents the sport type for peaks.
+// PeakSport is the sport type for peaks.
 type PeakSport string
 
 const (
@@ -90,7 +87,7 @@ const (
 	PeakSportRun  PeakSport = "Run"
 )
 
-// PeakType represents the type of peak/PR.
+// PeakType is the type of peak/PR.
 type PeakType string
 
 // Power peak types.
@@ -127,7 +124,7 @@ const (
 	PeakTypeSpeed50K  PeakType = "speed50K"
 )
 
-// PeakData represents a single peak/PR record.
+// PeakData represents a peak/PR record.
 type PeakData struct {
 	Type         PeakType `json:"type"`
 	Value        float64  `json:"value"`
@@ -137,23 +134,23 @@ type PeakData struct {
 	WorkoutTitle *string  `json:"workoutTitle,omitempty"`
 }
 
-// PeaksResponse contains peaks for a specific sport.
+// PeaksResponse contains peaks for a sport.
 type PeaksResponse struct {
 	Sport PeakSport  `json:"sport"`
 	Peaks []PeakData `json:"peaks"`
 }
 
-// WorkoutPeaks contains peaks achieved in a specific workout.
+// WorkoutPeaks contains peaks from a workout.
 type WorkoutPeaks struct {
 	WorkoutID int        `json:"workoutId"`
 	Peaks     []PeakData `json:"peaks"`
 }
 
-// Equipment represents a piece of gear (bike, shoes, etc.).
+// Equipment represents gear (bike, shoes, etc.).
 type Equipment struct {
 	EquipmentID            int     `json:"equipmentId"`
 	AthleteID              int     `json:"athleteId"`
-	Type                   int     `json:"type"` // 1 = bike, 2 = shoes
+	Type                   int     `json:"type"` // 1=bike, 2=shoes
 	Name                   string  `json:"name"`
 	Brand                  *string `json:"brand,omitempty"`
 	Model                  *string `json:"model,omitempty"`
@@ -178,7 +175,7 @@ type RaceEvent struct {
 	EventType        string          `json:"eventType"`
 	Description      *string         `json:"description,omitempty"`
 	Comment          *string         `json:"comment,omitempty"`
-	ATPPriority      *string         `json:"atpPriority,omitempty"` // "A", "B", or "C"
+	ATPPriority      *string         `json:"atpPriority,omitempty"` // A, B, or C
 	Distance         *float64        `json:"distance,omitempty"`
 	DistanceUnits    *string         `json:"distanceUnits,omitempty"`
 	RaceTypeDuration *string         `json:"raceTypeDuration,omitempty"`
@@ -188,7 +185,7 @@ type RaceEvent struct {
 	Goals            *RaceEventGoals `json:"goals,omitempty"`
 }
 
-// RaceEventGoals contains goal targets for a race event.
+// RaceEventGoals contains goal targets.
 type RaceEventGoals struct {
 	Distance *float64 `json:"distance,omitempty"`
 	Time     *float64 `json:"time,omitempty"`
@@ -197,14 +194,14 @@ type RaceEventGoals struct {
 	PR       *bool    `json:"pr,omitempty"`
 }
 
-// Zone represents a single training zone.
+// Zone represents a training zone.
 type Zone struct {
 	Label   string  `json:"label"`
 	Minimum float64 `json:"minimum"`
 	Maximum float64 `json:"maximum"`
 }
 
-// HeartRateZone contains heart rate zone configuration.
+// HeartRateZone contains HR zone config.
 type HeartRateZone struct {
 	Threshold         float64 `json:"threshold"`
 	MaximumHeartRate  float64 `json:"maximumHeartRate"`
@@ -214,7 +211,7 @@ type HeartRateZone struct {
 	Zones             []Zone  `json:"zones"`
 }
 
-// PowerZone contains power zone configuration.
+// PowerZone contains power zone config.
 type PowerZone struct {
 	Threshold         float64 `json:"threshold"`
 	CalculationMethod int     `json:"calculationMethod"`
@@ -222,7 +219,7 @@ type PowerZone struct {
 	Zones             []Zone  `json:"zones"`
 }
 
-// SpeedZone contains speed/pace zone configuration.
+// SpeedZone contains speed/pace zone config.
 type SpeedZone struct {
 	Threshold         float64 `json:"threshold"`
 	CalculationMethod int     `json:"calculationMethod"`
@@ -231,7 +228,7 @@ type SpeedZone struct {
 	Zones             []Zone  `json:"zones"`
 }
 
-// AthleteSettings contains athlete profile and training zone settings.
+// AthleteSettings contains athlete settings.
 type AthleteSettings struct {
 	AthleteID      int             `json:"athleteId"`
 	UserName       string          `json:"userName"`
@@ -248,7 +245,7 @@ type AthleteSettings struct {
 	SpeedZones     []SpeedZone     `json:"speedZones"`
 }
 
-// Availability represents an athlete availability period.
+// Availability represents an availability period.
 type Availability struct {
 	ID                  int     `json:"id"`
 	PersonID            int     `json:"personId"`
@@ -261,7 +258,7 @@ type Availability struct {
 	AvailableSportTypes []int   `json:"availableSportTypes,omitempty"`
 }
 
-// CalendarNote represents a calendar note or announcement.
+// CalendarNote represents a calendar note.
 type CalendarNote struct {
 	ID           int     `json:"id"`
 	AthleteID    int     `json:"athleteId"`
@@ -279,20 +276,20 @@ type WorkoutSubType struct {
 	Name string `json:"name"`
 }
 
-// WorkoutType represents a workout type with its subtypes.
+// WorkoutType represents a workout type.
 type WorkoutType struct {
 	ID       int              `json:"id"`
 	Name     string           `json:"name"`
 	SubTypes []WorkoutSubType `json:"subTypes"`
 }
 
-// GetWorkoutsOptions contains options for listing workouts.
-type GetWorkoutsOptions struct {
+// ListWorkoutsOptions configures workout listing.
+type ListWorkoutsOptions struct {
 	IncludeDeleted bool
 }
 
-// GetPeaksOptions contains options for listing peaks.
-type GetPeaksOptions struct {
+// ListPeaksOptions configures peaks listing.
+type ListPeaksOptions struct {
 	StartDate string
 	EndDate   string
 	Limit     int

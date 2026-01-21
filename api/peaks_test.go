@@ -12,10 +12,6 @@ func TestPeaksService_Get(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/peaks", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 
@@ -37,7 +33,7 @@ func TestPeaksService_Get(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.Get(ctx, PeakSportBike, PeakTypePower5Min, nil)
+	resp, err := client.Peaks.Get(ctx, 456, PeakSportBike, PeakTypePower5Min, nil)
 	if err != nil {
 		t.Fatalf("Peaks.Get returned error: %v", err)
 	}
@@ -58,10 +54,6 @@ func TestPeaksService_Get_WithOptions(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/peaks", func(w http.ResponseWriter, r *http.Request) {
 		startDate := r.URL.Query().Get("startDate")
 		endDate := r.URL.Query().Get("endDate")
@@ -81,7 +73,7 @@ func TestPeaksService_Get_WithOptions(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	_, err := client.Peaks.Get(ctx, PeakSportBike, PeakTypePower5Min, &GetPeaksOptions{
+	_, err := client.Peaks.Get(ctx, 456, PeakSportBike, PeakTypePower5Min, &ListPeaksOptions{
 		StartDate: "2025-01-01",
 		EndDate:   "2025-01-31",
 		Limit:     10,
@@ -96,10 +88,6 @@ func TestPeaksService_GetAll(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/peaks/all", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `{
@@ -112,7 +100,7 @@ func TestPeaksService_GetAll(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.GetAll(ctx, PeakSportBike, nil)
+	resp, err := client.Peaks.GetAll(ctx, 456, PeakSportBike, nil)
 	if err != nil {
 		t.Fatalf("Peaks.GetAll returned error: %v", err)
 	}
@@ -127,10 +115,6 @@ func TestPeaksService_GetForWorkout(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/workouts/1001/peaks", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `{
@@ -141,7 +125,7 @@ func TestPeaksService_GetForWorkout(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.GetForWorkout(ctx, 1001)
+	resp, err := client.Peaks.GetForWorkout(ctx, 456, 1001)
 	if err != nil {
 		t.Fatalf("Peaks.GetForWorkout returned error: %v", err)
 	}

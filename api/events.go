@@ -5,26 +5,16 @@ import (
 	"fmt"
 )
 
-// EventsService handles race events and goal events API operations.
+// EventsService handles race events.
 type EventsService struct {
 	client *httpClient
-	user   *UserService
-}
-
-// newEventsService creates a new EventsService.
-func newEventsService(client *httpClient, user *UserService) *EventsService {
-	return &EventsService{client: client, user: user}
 }
 
 // List retrieves events within a date range.
-func (s *EventsService) List(ctx context.Context, startDate, endDate string) ([]RaceEvent, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/events/%s/%s", athleteID, startDate, endDate)
+// GET /fitness/v6/athletes/{athleteId}/events/{startDate}/{endDate}
+func (s *EventsService) List(ctx context.Context, athleteID int, startDate, endDate string) ([]RaceEvent, error) {
 	var events []RaceEvent
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/events/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &events); err != nil {
 		return nil, err
 	}

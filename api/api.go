@@ -1,3 +1,4 @@
+// Package api provides a Go client for the TrainingPeaks API.
 package api
 
 import (
@@ -6,9 +7,8 @@ import (
 	"net/http"
 )
 
-// Client is the main entry point for the TrainingPeaks API.
+// Client is the TrainingPeaks API client.
 type Client struct {
-	// Services
 	User        *UserService
 	Workouts    *WorkoutsService
 	Performance *PerformanceService
@@ -19,50 +19,37 @@ type Client struct {
 	Settings    *SettingsService
 	Calendar    *CalendarService
 
-	// Internal
-	baseURL     string
-	httpClient  *http.Client
-	tokenSource TokenSource
-	logger      *slog.Logger
-	http        *httpClient
+	http *httpClient
 }
 
 // NewClient creates a new TrainingPeaks API client.
-func NewClient(opts ...ClientOption) (*Client, error) {
-	c := &Client{
+func NewClient(opts ...Option) (*Client, error) {
+	cfg := &config{
 		baseURL:    defaultBaseURL,
 		httpClient: http.DefaultClient,
 		logger:     slog.Default(),
 	}
 
 	for _, opt := range opts {
-		opt(c)
+		opt(cfg)
 	}
 
-	if c.tokenSource == nil {
-		return nil, errors.New("token source is required: use WithTokenSource or WithToken")
+	if cfg.tokenSource == nil {
+		return nil, errors.New("api: token source required (use WithTokenSource or WithToken)")
 	}
 
-	// Initialize internal HTTP client
-	c.http = newHTTPClient(c.baseURL, c.httpClient, c.tokenSource, c.logger)
+	h := newHTTPClient(cfg.baseURL, cfg.httpClient, cfg.tokenSource, cfg.logger)
 
-	// Initialize services
-	c.User = newUserService(c.http)
-	c.Workouts = newWorkoutsService(c.http, c.User)
-	c.Performance = newPerformanceService(c.http, c.User)
-	c.Peaks = newPeaksService(c.http, c.User)
-	c.Files = newFilesService(c.http, c.User)
-	c.Equipment = newEquipmentService(c.http, c.User)
-	c.Events = newEventsService(c.http, c.User)
-	c.Settings = newSettingsService(c.http, c.User)
-	c.Calendar = newCalendarService(c.http, c.User)
+	c := &Client{http: h}
+	c.User = &UserService{client: h}
+	c.Workouts = &WorkoutsService{client: h}
+	c.Performance = &PerformanceService{client: h}
+	c.Peaks = &PeaksService{client: h}
+	c.Files = &FilesService{client: h}
+	c.Equipment = &EquipmentService{client: h}
+	c.Events = &EventsService{client: h}
+	c.Settings = &SettingsService{client: h}
+	c.Calendar = &CalendarService{client: h}
 
 	return c, nil
-}
-
-// Close releases any resources held by the client.
-func (c *Client) Close() error {
-	// Currently no resources to release, but this provides
-	// a consistent API for future use.
-	return nil
 }
