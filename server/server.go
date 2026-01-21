@@ -78,33 +78,16 @@ func protectedResourceMetadataHandler(appURL string) http.Handler {
 }
 
 // tokenValidatorAdapter adapts TokenValidator to auth.TokenVerifier.
-func tokenValidatorAdapter(v TokenValidator, logger *slog.Logger) auth.TokenVerifier {
+func tokenValidatorAdapter(v TokenValidator) auth.TokenVerifier {
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
 		if token == "" {
-			logger.Debug("token validation failed", "reason", "no token provided", "path", req.URL.Path)
 			return nil, fmt.Errorf("%w: no token provided", auth.ErrInvalidToken)
 		}
 
 		info, err := v.ValidateToken(ctx, token)
 		if err != nil {
-			// Log with truncated token for debugging (first 10 chars only for security)
-			tokenPreview := token
-			if len(token) > 10 {
-				tokenPreview = token[:10] + "..."
-			}
-			logger.Debug("token validation failed",
-				"reason", err.Error(),
-				"token_preview", tokenPreview,
-				"path", req.URL.Path,
-			)
 			return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
 		}
-
-		logger.Debug("token validated",
-			"subject", info.Subject,
-			"expires", info.Expiration,
-			"path", req.URL.Path,
-		)
 
 		return &auth.TokenInfo{
 			Expiration: info.Expiration,
@@ -187,7 +170,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
-		tokenValidatorAdapter(tokenValidator, cfg.logger),
+		tokenValidatorAdapter(tokenValidator),
 		&auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: "/.well-known/oauth-protected-resource",
 		},

@@ -66,7 +66,9 @@ func (c *httpClient) do(ctx context.Context, method, endpoint string, body, v an
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return c.errorFromResponse(resp)
+		err := c.errorFromResponse(resp)
+		c.logger.Error("api error", "method", method, "endpoint", endpoint, "status", resp.StatusCode, "error", err)
+		return err
 	}
 
 	c.logger.Debug("response", "method", method, "endpoint", endpoint, "status", resp.StatusCode, "duration", time.Since(start))
