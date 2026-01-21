@@ -35,9 +35,10 @@ func main() {
 
 	username := os.Getenv("TP_USERNAME")
 	password := os.Getenv("TP_PASSWORD")
+	authToken := os.Getenv("AUTH_TOKEN")
 
-	if username == "" || password == "" {
-		logger.Error("missing required environment variables", "required", "TP_USERNAME, TP_PASSWORD")
+	if username == "" || password == "" || authToken == "" {
+		logger.Error("missing required environment variables", "required", "TP_USERNAME, TP_PASSWORD, AUTH_TOKEN")
 		os.Exit(1)
 	}
 
@@ -69,9 +70,10 @@ func main() {
 
 	// Create HTTP server with MCP endpoints
 	addr := net.JoinHostPort(cli.Host, strconv.Itoa(cli.Port))
-	srv := server.New(mcpServer,
+	srv := server.NewServer(mcpServer,
 		server.WithAddr(addr),
 		server.WithLogger(logger),
+		server.WithAuthToken(authToken),
 	)
 
 	// Start server in goroutine
@@ -82,7 +84,7 @@ func main() {
 		}
 	}()
 
-	logger.Info("MCP server started", "addr", addr, "endpoint", "/mcp")
+	logger.Info("MCP server started", "addr", addr, "endpoint", "/mcp", "auth", "enabled")
 
 	// Wait for shutdown signal
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
