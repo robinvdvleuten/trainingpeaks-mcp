@@ -180,8 +180,9 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 	mcpHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
 		return mcpServer
 	}, &gomcp.StreamableHTTPOptions{
-		SessionTimeout: cfg.sessionTimeout,
-		Logger:         cfg.logger,
+		// Stateless mode treats each request independently, avoiding session initialization issues
+		Stateless: true,
+		Logger:    cfg.logger,
 	})
 
 	// Wrap MCP handler with OAuth token validation middleware
