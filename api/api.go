@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -22,6 +23,7 @@ type Client struct {
 	baseURL     string
 	httpClient  *http.Client
 	tokenSource TokenSource
+	logger      *slog.Logger
 	http        *httpClient
 }
 
@@ -30,6 +32,7 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 	c := &Client{
 		baseURL:    defaultBaseURL,
 		httpClient: http.DefaultClient,
+		logger:     slog.Default(),
 	}
 
 	for _, opt := range opts {
@@ -41,7 +44,7 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 	}
 
 	// Initialize internal HTTP client
-	c.http = newHTTPClient(c.baseURL, c.httpClient, c.tokenSource)
+	c.http = newHTTPClient(c.baseURL, c.httpClient, c.tokenSource, c.logger)
 
 	// Initialize services
 	c.User = newUserService(c.http)
