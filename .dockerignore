@@ -1,0 +1,6 @@
+*_test.go
+/.cursor/
+/.env*
+/.git*
+/docs/
+/trainingpeaks-mcp
