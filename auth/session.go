@@ -13,8 +13,7 @@ import (
 
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
-
-	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
+	"golang.org/x/oauth2"
 )
 
 const (
@@ -42,73 +41,52 @@ type capturedTokens struct {
 	closeOnce    sync.Once
 }
 
-// SessionOption is a functional option for configuring SessionSource.
-type SessionOption func(*SessionSource)
+// Option is a functional option for configuring the token source.
+type Option func(*sessionAuthenticator)
 
 // WithHeadless sets whether to run the browser in headless mode.
-func WithHeadless(headless bool) SessionOption {
-	return func(s *SessionSource) {
+func WithHeadless(headless bool) Option {
+	return func(s *sessionAuthenticator) {
 		s.headless = headless
 	}
 }
 
 // WithLogger sets a custom logger for the session.
-func WithLogger(logger *slog.Logger) SessionOption {
-	return func(s *SessionSource) {
+func WithLogger(logger *slog.Logger) Option {
+	return func(s *sessionAuthenticator) {
 		s.logger = logger
 	}
 }
 
-// SessionSource implements api.TokenSource using browser-based authentication.
-type SessionSource struct {
+// sessionAuthenticator performs browser-based authentication.
+// It always authenticates when Token() is called - caching is handled by oauth2.ReuseTokenSource.
+type sessionAuthenticator struct {
 	credentials Credentials
 	headless    bool
 	logger      *slog.Logger
-
-	mu    sync.Mutex
-	token *api.Token
 }
 
-// NewSessionSource creates a new SessionSource with the given credentials.
-func NewSessionSource(credentials Credentials, opts ...SessionOption) *SessionSource {
-	s := &SessionSource{
+// NewTokenSource creates a new oauth2.TokenSource that authenticates via browser session.
+// The returned TokenSource caches tokens and only re-authenticates when they expire.
+func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource {
+	auth := &sessionAuthenticator{
 		credentials: credentials,
 		headless:    true,
 		logger:      slog.Default(),
 	}
 	for _, opt := range opts {
-		opt(s)
+		opt(auth)
 	}
-	return s
+	return oauth2.ReuseTokenSource(nil, auth)
 }
 
-// Token returns a valid token, authenticating if necessary.
-func (s *SessionSource) Token() (*api.Token, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.token != nil && !s.isExpired() {
-		s.logger.Debug("using cached token", "expires_at", s.token.ExpiresAt)
-		return s.token, nil
-	}
-
+// Token authenticates and returns a new token.
+func (s *sessionAuthenticator) Token() (*oauth2.Token, error) {
 	s.logger.Info("authenticating with TrainingPeaks")
-	token, err := s.authenticate()
-	if err != nil {
-		return nil, err
-	}
-	s.token = token
-	return token, nil
+	return s.authenticate()
 }
 
-func (s *SessionSource) isExpired() bool {
-	if s.token == nil || s.token.ExpiresAt.IsZero() {
-		return true
-	}
-	return time.Now().After(s.token.ExpiresAt)
-}
-
-func (s *SessionSource) authenticate() (*api.Token, error) {
+func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	s.logger.Debug("starting browser", "headless", s.headless)
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()
@@ -149,14 +127,14 @@ func (s *SessionSource) authenticate() (*api.Token, error) {
 	}
 	s.logger.Info("authentication successful", "has_refresh_token", refreshToken != "")
 
-	return &api.Token{
+	return &oauth2.Token{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresAt:    time.Now().Add(tokenExpiry),
+		Expiry:       time.Now().Add(tokenExpiry),
 	}, nil
 }
 
-func (s *SessionSource) createBrowserContext() (context.Context, context.CancelFunc) {
+func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.CancelFunc) {
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", s.headless),
 		chromedp.Flag("disable-gpu", true),
@@ -174,7 +152,7 @@ func (s *SessionSource) createBrowserContext() (context.Context, context.CancelF
 	}
 }
 
-func (s *SessionSource) setupTokenCapture(ctx context.Context, captured *capturedTokens) {
+func (s *sessionAuthenticator) setupTokenCapture(ctx context.Context, captured *capturedTokens) {
 	chromedp.ListenTarget(ctx, func(ev any) {
 		e, ok := ev.(*network.EventResponseReceived)
 		if !ok || !strings.Contains(e.Response.URL, tokenEndpoint) {
@@ -184,7 +162,7 @@ func (s *SessionSource) setupTokenCapture(ctx context.Context, captured *capture
 	})
 }
 
-func (s *SessionSource) extractTokensFromResponse(ctx context.Context, requestID network.RequestID, captured *capturedTokens) {
+func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, requestID network.RequestID, captured *capturedTokens) {
 	var body []byte
 	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
 		var err error
@@ -218,7 +196,7 @@ func (s *SessionSource) extractTokensFromResponse(ctx context.Context, requestID
 		"has_refresh_token", resp.Token.RefreshToken != "")
 }
 
-func (s *SessionSource) performLogin(ctx context.Context) error {
+func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	s.logger.Debug("navigating to login page")
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(loginURL),
@@ -270,7 +248,7 @@ func (s *SessionSource) performLogin(ctx context.Context) error {
 	return nil
 }
 
-func (s *SessionSource) dismissCookieBanner(ctx context.Context) {
+func (s *sessionAuthenticator) dismissCookieBanner(ctx context.Context) {
 	cookieCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
 	defer cancel()
 

@@ -29,12 +29,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Create token source for authentication
-	tokenSource := auth.NewSessionSource(
+	// Create token source for authentication (uses oauth2.ReuseTokenSource for caching)
+	tokenSource := auth.NewTokenSource(
 		auth.Credentials{Username: username, Password: password},
 		auth.WithHeadless(true),
 		auth.WithLogger(logger),
 	)
+
+	// Warm token cache and validate credentials at startup
+	if _, err := tokenSource.Token(); err != nil {
+		logger.Error("authentication failed", "error", err)
+		os.Exit(1)
+	}
 
 	// Create API client
 	client, err := api.NewClient(
@@ -79,27 +85,30 @@ func main() {
 
 	// Start server in goroutine
 	go func() {
-		logger.Info("TrainingPeaks MCP server starting", "addr", addr, "endpoint", "/mcp")
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("server error", "error", err)
 			os.Exit(1)
 		}
 	}()
 
+	logger.Info("MCP server started", "addr", addr, "endpoint", "/mcp")
+
 	// Wait for shutdown signal
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
 
-	// Graceful shutdown
-	logger.Info("shutdown signal received")
+	// Graceful shutdown with fallback to force-close
+	logger.Info("shutting down...")
 
-	// IMPORTANT: Use a FRESH context for Shutdown, not the cancelled signal context
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// Short timeout - SSE connections won't close gracefully anyway
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		logger.Error("shutdown error", "error", err)
+		// Timeout expected with active SSE connections - force close
+		logger.Debug("graceful shutdown timed out, forcing close", "error", err)
+		srv.Close()
 	}
-	logger.Info("TrainingPeaks MCP server stopped")
+	logger.Info("MCP server stopped")
 }

@@ -1,19 +1,5 @@
 package api
 
-import "time"
-
-// Token represents an authentication token.
-type Token struct {
-	AccessToken  string    `json:"accessToken"`
-	RefreshToken string    `json:"refreshToken,omitempty"`
-	ExpiresAt    time.Time `json:"expiresAt,omitempty"`
-}
-
-// TokenSource provides authentication tokens.
-type TokenSource interface {
-	Token() (*Token, error)
-}
-
 // User represents a TrainingPeaks user.
 type User struct {
 	ID          int     `json:"id"`
