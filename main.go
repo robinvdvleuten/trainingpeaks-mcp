@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
-	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
+	"github.com/robinvdvleuten/trainingpeaks-mcp/server"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 )
 
@@ -67,24 +67,12 @@ func main() {
 	// Create MCP server with all tools
 	mcpServer := mcp.NewServer(client, mcp.WithLogger(logger))
 
-	// Create Streamable HTTP handler - use same logger for consistency
-	handler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
-		return mcpServer
-	}, &gomcp.StreamableHTTPOptions{
-		SessionTimeout: 5 * time.Minute,
-		Logger:         logger,
-	})
-
-	mux := http.NewServeMux()
-	mux.Handle("/mcp", handler)
-
+	// Create HTTP server with MCP endpoints
 	addr := net.JoinHostPort(cli.Host, strconv.Itoa(cli.Port))
-
-	// Create HTTP server for graceful shutdown
-	srv := &http.Server{
-		Addr:    addr,
-		Handler: mux,
-	}
+	srv := server.New(mcpServer,
+		server.WithAddr(addr),
+		server.WithLogger(logger),
+	)
 
 	// Start server in goroutine
 	go func() {
