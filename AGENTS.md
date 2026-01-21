@@ -13,7 +13,8 @@ This document provides context for AI agents working on this codebase.
 | Language | Go 1.23+ |
 | MCP SDK | `github.com/modelcontextprotocol/go-sdk` |
 | Transport | Streamable HTTP (JSON-RPC over HTTP) |
-| Auth | Browser automation via chromedp |
+| API Auth | Bearer token (MCP endpoint) |
+| TP Auth | Browser automation via chromedp |
 | Logging | `log/slog` to stdout |
 
 ## Architecture
@@ -53,6 +54,7 @@ main.go                    # Entry point, wiring only
 # Required environment variables
 export TP_USERNAME="your-trainingpeaks-username"
 export TP_PASSWORD="your-trainingpeaks-password"
+export AUTH_TOKEN="your-secret-token"
 
 # Run directly (defaults to localhost:8080)
 go run .
@@ -91,7 +93,10 @@ The server listens on `http://localhost:8080/mcp` by default.
 {
   "mcpServers": {
     "trainingpeaks": {
-      "url": "http://localhost:8080/mcp"
+      "url": "http://localhost:8080/mcp",
+      "headers": {
+        "Authorization": "Bearer your-secret-token"
+      }
     }
   }
 }
@@ -136,14 +141,14 @@ Primitives (`int`, `string`, `bool`) and slices (`[]T`) are NOT allowed as direc
 
 ```go
 // ❌ BAD: Panics with "output schema must have type object"
-mcp.AddTool(server, &mcp.Tool{Name: "get_athlete_id"}, 
+mcp.AddTool(server, &mcp.Tool{Name: "get_athlete_id"},
     func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
         *mcp.CallToolResult, int, error,  // int is not an object
     ) {
         return nil, 123, nil
     })
 
-// ❌ BAD: Panics with "output schema must have type object"  
+// ❌ BAD: Panics with "output schema must have type object"
 mcp.AddTool(server, &mcp.Tool{Name: "get_workouts"},
     func(ctx context.Context, req *mcp.CallToolRequest, input Input) (
         *mcp.CallToolResult, []Workout, error,  // slice is not an object
@@ -277,11 +282,12 @@ go test ./...
 go test ./api/...
 
 # Start server (in one terminal)
-TP_USERNAME=test TP_PASSWORD=test go run .
+TP_USERNAME=test TP_PASSWORD=test AUTH_TOKEN=test-secret go run .
 
 # Test JSON-RPC (in another terminal)
 curl -X POST http://localhost:8080/mcp \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer test-secret" \
   -d '{"jsonrpc":"2.0","method":"tools/list","id":1}'
 ```
 

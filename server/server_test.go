@@ -21,11 +21,28 @@ func createTestMCPServer() *mcp.Server {
 	}, nil)
 }
 
+// newMCPRequest creates a standard MCP initialize request for testing.
+func newMCPRequest() *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{
+		"jsonrpc": "2.0",
+		"id": 1,
+		"method": "initialize",
+		"params": {
+			"protocolVersion": "2025-06-18",
+			"capabilities": {},
+			"clientInfo": {"name": "test", "version": "1.0.0"}
+		}
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	return req
+}
+
 func TestNewServer_Defaults(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer)
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
 
 	if srv == nil {
 		t.Fatal("New() returned nil")
@@ -51,6 +68,7 @@ func TestNewServer_WithOptions(t *testing.T) {
 		WithAddr("localhost:9090"),
 		WithLogger(logger),
 		WithSessionTimeout(10*time.Minute),
+		WithAuthToken("test-secret"),
 	)
 
 	if srv.httpServer.Addr != "localhost:9090" {
@@ -65,21 +83,10 @@ func TestServer_MCPEndpoint(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer)
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
 
-	// Create a test request to /mcp with required Accept headers
-	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{
-		"jsonrpc": "2.0",
-		"id": 1,
-		"method": "initialize",
-		"params": {
-			"protocolVersion": "2025-06-18",
-			"capabilities": {},
-			"clientInfo": {"name": "test", "version": "1.0.0"}
-		}
-	}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
+	req := newMCPRequest()
+	req.Header.Set("Authorization", "Bearer test-secret")
 
 	rec := httptest.NewRecorder()
 	srv.httpServer.Handler.ServeHTTP(rec, req)
@@ -102,7 +109,7 @@ func TestServer_UnknownEndpoint(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer)
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
 
 	req := httptest.NewRequest(http.MethodGet, "/unknown", nil)
 	rec := httptest.NewRecorder()
@@ -117,7 +124,7 @@ func TestServer_Shutdown(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAddr("localhost:0")) // Use port 0 for random available port
+	srv := NewServer(mcpServer, WithAddr("localhost:0"), WithAuthToken("test-secret"))
 
 	// Start server
 	errCh := make(chan error, 1)
@@ -151,7 +158,7 @@ func TestServer_Close(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAddr("localhost:0"))
+	srv := NewServer(mcpServer, WithAddr("localhost:0"), WithAuthToken("test-secret"))
 
 	// Start server
 	errCh := make(chan error, 1)
@@ -175,5 +182,56 @@ func TestServer_Close(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Error("server did not stop in time")
+	}
+}
+
+func TestServer_Auth_NoToken(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+
+	req := newMCPRequest()
+	// No Authorization header
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestServer_Auth_InvalidToken(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+
+	req := newMCPRequest()
+	req.Header.Set("Authorization", "Bearer wrong-token")
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestServer_Auth_ValidToken(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+
+	req := newMCPRequest()
+	req.Header.Set("Authorization", "Bearer test-secret")
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
 	}
 }

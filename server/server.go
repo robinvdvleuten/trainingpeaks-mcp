@@ -3,10 +3,13 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -21,6 +24,7 @@ type config struct {
 	addr           string
 	logger         *slog.Logger
 	sessionTimeout time.Duration
+	authToken      string
 }
 
 // Option configures the Server.
@@ -41,6 +45,31 @@ func WithSessionTimeout(timeout time.Duration) Option {
 	return func(c *config) { c.sessionTimeout = timeout }
 }
 
+// WithAuthToken enables bearer token authentication.
+// When set, all requests to /mcp must include "Authorization: Bearer <token>".
+func WithAuthToken(token string) Option {
+	return func(c *config) { c.authToken = token }
+}
+
+// staticTokenVerifier creates a TokenVerifier for a static bearer token.
+// Uses constant-time comparison to prevent timing attacks.
+func staticTokenVerifier(expectedToken string) auth.TokenVerifier {
+	expected := []byte(expectedToken)
+
+	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
+		// ConstantTimeCompare handles length differences (returns 0 if lengths differ)
+		if subtle.ConstantTimeCompare([]byte(token), expected) != 1 {
+			return nil, fmt.Errorf("%w: invalid token", auth.ErrInvalidToken)
+		}
+
+		return &auth.TokenInfo{
+			// Static tokens never expire - set far future expiration
+			// The SDK checks expiration, so we must provide a valid future time
+			Expiration: time.Now().Add(365 * 24 * time.Hour),
+		}, nil
+	}
+}
+
 // NewServer creates a new HTTP server with MCP endpoints registered.
 func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
 	cfg := &config{
@@ -54,16 +83,22 @@ func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
 	}
 
 	// Create MCP handler
-	handler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
+	mcpHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
 		return mcpServer
 	}, &gomcp.StreamableHTTPOptions{
 		SessionTimeout: cfg.sessionTimeout,
 		Logger:         cfg.logger,
 	})
 
-	// Register endpoints
+	// Wrap MCP handler with auth middleware
+	authMiddleware := auth.RequireBearerToken(
+		staticTokenVerifier(cfg.authToken),
+		nil, // No scopes required for static token
+	)
+
+	// Register endpoints - auth only on /mcp, other endpoints can be public
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", handler)
+	mux.Handle("/mcp", authMiddleware(mcpHandler))
 
 	return &Server{
 		httpServer: &http.Server{
