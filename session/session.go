@@ -58,16 +58,25 @@ func WithLogger(logger *slog.Logger) Option {
 	}
 }
 
+// WithTokenStore sets a persistent token store for caching tokens across restarts.
+func WithTokenStore(store TokenStore) Option {
+	return func(s *sessionAuthenticator) {
+		s.store = store
+	}
+}
+
 // sessionAuthenticator performs browser-based authentication.
 // It always authenticates when Token() is called - caching is handled by oauth2.ReuseTokenSource.
 type sessionAuthenticator struct {
 	credentials Credentials
 	headless    bool
 	logger      *slog.Logger
+	store       TokenStore
 }
 
 // NewTokenSource creates a new oauth2.TokenSource that authenticates via browser session.
 // The returned TokenSource caches tokens and only re-authenticates when they expire.
+// If a TokenStore is configured, it will load cached tokens on startup and save new tokens after authentication.
 func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource {
 	auth := &sessionAuthenticator{
 		credentials: credentials,
@@ -77,13 +86,40 @@ func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource 
 	for _, opt := range opts {
 		opt(auth)
 	}
-	return oauth2.ReuseTokenSource(nil, auth)
+
+	// Load cached token from disk if available
+	var initialToken *oauth2.Token
+	if auth.store != nil {
+		if t, err := auth.store.Load(); err == nil && t.AccessToken != "" {
+			initialToken = t
+			auth.logger.Info("loaded cached token",
+				"expires_in", time.Until(t.Expiry).Round(time.Minute),
+				"has_refresh_token", t.RefreshToken != "")
+		}
+	}
+
+	return oauth2.ReuseTokenSource(initialToken, auth)
 }
 
 // Token authenticates and returns a new token.
+// If a TokenStore is configured, it saves the token after successful authentication.
 func (s *sessionAuthenticator) Token() (*oauth2.Token, error) {
-	s.logger.Info("authenticating with TrainingPeaks")
-	return s.authenticate()
+	s.logger.Info("authenticating with TrainingPeaks via browser")
+	token, err := s.authenticate()
+	if err != nil {
+		return nil, err
+	}
+
+	// Save token to disk if store is configured
+	if s.store != nil {
+		if err := s.store.Save(token); err != nil {
+			s.logger.Warn("failed to save token to disk", "error", err)
+		} else {
+			s.logger.Debug("saved token to disk")
+		}
+	}
+
+	return token, nil
 }
 
 func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {

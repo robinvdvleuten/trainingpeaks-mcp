@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
 
 // createTestMCPServer creates a minimal MCP server for testing.
@@ -233,5 +235,128 @@ func TestServer_Auth_ValidToken(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+	}
+}
+
+func TestServer_ProtectedResourceMetadata(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
+	req.Host = "example.com:8080"
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	// Should return 200 OK
+	if rec.Code != http.StatusOK {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	// Should have JSON content type
+	contentType := rec.Header().Get("Content-Type")
+	if contentType != "application/json" {
+		t.Errorf("Content-Type = %q, want %q", contentType, "application/json")
+	}
+
+	// Should have CORS header (SDK sets this automatically)
+	cors := rec.Header().Get("Access-Control-Allow-Origin")
+	if cors != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
+	}
+
+	// Parse and validate response
+	var metadata oauthex.ProtectedResourceMetadata
+	if err := json.NewDecoder(rec.Body).Decode(&metadata); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	// Validate fields - resource URL is computed from request Host
+	expectedResource := "http://example.com:8080/mcp"
+	if metadata.Resource != expectedResource {
+		t.Errorf("resource = %q, want %q", metadata.Resource, expectedResource)
+	}
+
+	if metadata.ResourceName != "TrainingPeaks MCP Server" {
+		t.Errorf("resource_name = %q, want %q", metadata.ResourceName, "TrainingPeaks MCP Server")
+	}
+
+	if len(metadata.BearerMethodsSupported) != 1 || metadata.BearerMethodsSupported[0] != "header" {
+		t.Errorf("bearer_methods_supported = %v, want [header]", metadata.BearerMethodsSupported)
+	}
+}
+
+func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+
+	// OPTIONS request for CORS preflight
+	req := httptest.NewRequest(http.MethodOptions, "/.well-known/oauth-protected-resource", nil)
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	// SDK handler should respond to OPTIONS with CORS headers
+	cors := rec.Header().Get("Access-Control-Allow-Origin")
+	if cors != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
+	}
+}
+
+func TestGetBaseURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		host   string
+		proto  string // X-Forwarded-Proto header
+		want   string
+	}{
+		{"plain http", "localhost:8080", "", "http://localhost:8080"},
+		{"with domain", "example.com", "", "http://example.com"},
+		{"https via proxy", "example.com", "https", "https://example.com"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Host = tt.host
+			if tt.proto != "" {
+				req.Header.Set("X-Forwarded-Proto", tt.proto)
+			}
+
+			got := getBaseURL(req)
+			if got != tt.want {
+				t.Errorf("getBaseURL() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestServer_ProtectedResourceMetadata_HTTPS(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
+	req.Host = "api.example.com"
+	req.Header.Set("X-Forwarded-Proto", "https")
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	var metadata oauthex.ProtectedResourceMetadata
+	if err := json.NewDecoder(rec.Body).Decode(&metadata); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	expectedResource := "https://api.example.com/mcp"
+	if metadata.Resource != expectedResource {
+		t.Errorf("resource = %q, want %q", metadata.Resource, expectedResource)
 	}
 }

@@ -42,11 +42,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Create token store for persistence (caches tokens across restarts)
+	tokenStore := session.NewFileTokenStore("")
+
 	// Create token source for authentication (uses oauth2.ReuseTokenSource for caching)
 	tokenSource := session.NewTokenSource(
 		session.Credentials{Username: username, Password: password},
 		session.WithHeadless(true),
 		session.WithLogger(logger),
+		session.WithTokenStore(tokenStore),
 	)
 
 	// Warm token cache and validate credentials at startup

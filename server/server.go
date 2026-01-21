@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
 
 // Server wraps an HTTP server serving MCP endpoints.
@@ -49,6 +50,33 @@ func WithSessionTimeout(timeout time.Duration) Option {
 // When set, all requests to /mcp must include "Authorization: Bearer <token>".
 func WithAuthToken(token string) Option {
 	return func(c *config) { c.authToken = token }
+}
+
+// getBaseURL extracts the base URL from an incoming request.
+func getBaseURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	// Check X-Forwarded-Proto header for reverse proxies
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
+		scheme = proto
+	}
+	return fmt.Sprintf("%s://%s", scheme, r.Host)
+}
+
+// protectedResourceMetadataHandler returns a handler that serves OAuth 2.0
+// Protected Resource Metadata (RFC 9728) with the resource URL derived from
+// the incoming request.
+func protectedResourceMetadataHandler(resourcePath string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		metadata := &oauthex.ProtectedResourceMetadata{
+			Resource:               getBaseURL(r) + resourcePath,
+			BearerMethodsSupported: []string{"header"},
+			ResourceName:           "TrainingPeaks MCP Server",
+		}
+		auth.ProtectedResourceMetadataHandler(metadata).ServeHTTP(w, r)
+	})
 }
 
 // staticTokenVerifier creates a TokenVerifier for a static bearer token.
@@ -99,6 +127,7 @@ func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
 	// Register endpoints - auth only on /mcp, other endpoints can be public
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", authMiddleware(mcpHandler))
+	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler("/mcp"))
 
 	return &Server{
 		httpServer: &http.Server{
