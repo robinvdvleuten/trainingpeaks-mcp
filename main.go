@@ -8,16 +8,28 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
+	"github.com/alecthomas/kong"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/auth"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
 )
 
+var cli struct {
+	Host string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
+	Port int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
+}
+
 func main() {
+	kong.Parse(&cli,
+		kong.Name("trainingpeaks-mcp"),
+		kong.Description("MCP server for TrainingPeaks fitness data"),
+	)
+
 	// Logger can now use stdout (no JSON-RPC conflict with HTTP transport)
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
@@ -66,16 +78,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
 
-	// Get host/port from env with defaults
-	host := os.Getenv("HOST")
-	if host == "" {
-		host = "localhost"
-	}
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-	addr := net.JoinHostPort(host, port)
+	addr := net.JoinHostPort(cli.Host, strconv.Itoa(cli.Port))
 
 	// Create HTTP server for graceful shutdown
 	srv := &http.Server{
