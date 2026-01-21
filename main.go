@@ -24,8 +24,9 @@ import (
 )
 
 var cli struct {
-	Host string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
-	Port int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
+	Host     string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
+	Port     int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
+	LogLevel string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
 }
 
 // ChatGPT's fixed redirect URIs for OAuth.
@@ -34,14 +35,38 @@ var chatGPTRedirectURIs = []string{
 	"https://platform.openai.com/apps-manage/oauth",
 }
 
+// newLogger creates a logger with the specified level.
+func newLogger(level string) (*slog.Logger, error) {
+	var logLevel slog.Level
+	switch level {
+	case "debug":
+		logLevel = slog.LevelDebug
+	case "info":
+		logLevel = slog.LevelInfo
+	case "warn":
+		logLevel = slog.LevelWarn
+	case "error":
+		logLevel = slog.LevelError
+	default:
+		return nil, fmt.Errorf("invalid log level %q, must be one of: debug, info, warn, error", level)
+	}
+
+	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level: logLevel,
+	})), nil
+}
+
 func main() {
 	kong.Parse(&cli,
 		kong.Name("trainingpeaks-mcp"),
 		kong.Description("MCP server for TrainingPeaks fitness data"),
 	)
 
-	// Logger can now use stdout (no JSON-RPC conflict with HTTP transport)
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	logger, err := newLogger(cli.LogLevel)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 
 	username := os.Getenv("TP_USERNAME")
 	password := os.Getenv("TP_PASSWORD")
@@ -101,7 +126,7 @@ func main() {
 
 	// Create OIDC provider with pre-registered ChatGPT client (PKCE-only, no secret)
 	oidcProvider, err := oauth.NewProvider(appURL, privateKey,
-		oauth.WithStaticClient(clientID, chatGPTRedirectURIs),
+		oauth.WithStaticClient(clientID, chatGPTRedirectURIs, []string{"openid"}),
 	)
 	if err != nil {
 		logger.Error("failed to create OIDC provider", "error", err)
