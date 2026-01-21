@@ -98,6 +98,55 @@ func staticTokenVerifier(expectedToken string) auth.TokenVerifier {
 	}
 }
 
+// loggingMiddleware logs HTTP requests and responses.
+func loggingMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+
+		// Log request immediately (important for SSE which may run for hours)
+		logger.Info("request",
+			"method", r.Method,
+			"path", r.URL.Path,
+		)
+
+		// Wrap ResponseWriter to capture status code
+		wrapped := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+
+		next.ServeHTTP(wrapped, r)
+
+		// Log response when complete
+		logger.Info("response",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", wrapped.status,
+			"duration", time.Since(start),
+		)
+	})
+}
+
+// responseWriter wraps http.ResponseWriter to capture status code.
+type responseWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (rw *responseWriter) WriteHeader(code int) {
+	rw.status = code
+	rw.ResponseWriter.WriteHeader(code)
+}
+
+// Flush implements http.Flusher (required for SSE streaming).
+func (rw *responseWriter) Flush() {
+	if f, ok := rw.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap returns the underlying ResponseWriter (for middleware compatibility).
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}
+
 // NewServer creates a new HTTP server with MCP endpoints registered.
 func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
 	cfg := &config{
@@ -132,7 +181,7 @@ func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
 	return &Server{
 		httpServer: &http.Server{
 			Addr:    cfg.addr,
-			Handler: mux,
+			Handler: loggingMiddleware(cfg.logger, mux),
 		},
 		logger: cfg.logger,
 	}
