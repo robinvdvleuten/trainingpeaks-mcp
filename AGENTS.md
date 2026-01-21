@@ -19,7 +19,9 @@ This document provides context for AI agents working on this codebase.
 ## Architecture
 
 ```
-main.go                    # Entry point, HTTP server
+main.go                    # Entry point, wiring only
+├── server/
+│   └── server.go          # HTTP server with MCP endpoints
 ├── mcp/
 │   ├── server.go          # MCP server setup with WithLogger option
 │   └── tools.go           # 15 tool handlers (thin wrappers)
@@ -40,10 +42,10 @@ main.go                    # Entry point, HTTP server
 
 ### Key Design Principles
 
-1. **Separation of concerns**: `api/` has zero MCP knowledge, `mcp/` only handles protocol
+1. **Separation of concerns**: `api/` has zero MCP knowledge, `mcp/` only handles protocol, `server/` handles HTTP
 2. **1:1 tool mapping**: Each MCP tool maps to exactly one API method
 3. **Thin wrappers**: MCP handlers only delegate to API client, no business logic
-4. **Options pattern**: Both `api.NewClient()` and `mcp.NewServer()` use functional options
+4. **Options pattern**: `api.NewClient()`, `mcp.NewServer()`, and `server.NewServer()` all use functional options
 
 ## Running the Server
 
@@ -300,11 +302,23 @@ curl -X POST http://localhost:8080/mcp \
    - Tool name/description changes
 2. Business logic changes go in `api/` package only
 
+### Adding HTTP Endpoints
+
+Add new endpoints in `server/server.go` inside the `NewServer()` function:
+
+```go
+// Register endpoints
+mux := http.NewServeMux()
+mux.Handle("/mcp", handler)
+mux.HandleFunc("/health", healthHandler)  // Add new endpoints here
+```
+
 ## File Locations
 
 | What | Where |
 |------|-------|
 | Entry point | `main.go` |
+| HTTP server | `server/server.go` |
 | MCP server | `mcp/server.go` |
 | Tool handlers | `mcp/tools.go` |
 | API client | `api/api.go` |
