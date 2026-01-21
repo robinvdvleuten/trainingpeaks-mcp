@@ -1,0 +1,333 @@
+# AGENTS.md - TrainingPeaks MCP Server
+
+This document provides context for AI agents working on this codebase.
+
+## Project Overview
+
+**TrainingPeaks MCP** is a Model Context Protocol (MCP) server that exposes TrainingPeaks fitness data to AI assistants (Claude, Cursor, etc.). It provides 15 tools for accessing workouts, performance metrics, peaks/PRs, equipment, events, and settings.
+
+### Tech Stack
+
+| Component | Technology |
+|-----------|------------|
+| Language | Go 1.23+ |
+| MCP SDK | `github.com/modelcontextprotocol/go-sdk` |
+| Transport | Stdio (JSON-RPC over stdin/stdout) |
+| Auth | Browser automation via chromedp |
+| Logging | `log/slog` to stderr |
+
+## Architecture
+
+```
+main.go                    # Entry point, stdio transport
+├── mcp/
+│   ├── server.go          # MCP server setup with WithLogger option
+│   └── tools.go           # 15 tool handlers (thin wrappers)
+├── api/
+│   ├── api.go             # Client with 9 services
+│   ├── types.go           # Domain types (User, Workout, etc.)
+│   ├── user.go            # UserService
+│   ├── workouts.go        # WorkoutsService
+│   ├── performance.go     # PerformanceService (CTL/ATL/TSB)
+│   ├── peaks.go           # PeaksService (PRs)
+│   ├── equipment.go       # EquipmentService
+│   ├── events.go          # EventsService
+│   ├── settings.go        # SettingsService
+│   └── calendar.go        # CalendarService
+└── auth/
+    └── session.go         # Browser-based token capture
+```
+
+### Key Design Principles
+
+1. **Separation of concerns**: `api/` has zero MCP knowledge, `mcp/` only handles protocol
+2. **1:1 tool mapping**: Each MCP tool maps to exactly one API method
+3. **Thin wrappers**: MCP handlers only delegate to API client, no business logic
+4. **Options pattern**: Both `api.NewClient()` and `mcp.NewServer()` use functional options
+
+## Running the Server
+
+```bash
+# Required environment variables
+export TP_USERNAME="your-trainingpeaks-username"
+export TP_PASSWORD="your-trainingpeaks-password"
+
+# Run directly
+go run .
+
+# Or build and run
+go build -o trainingpeaks-mcp .
+./trainingpeaks-mcp
+```
+
+### Cursor/Claude Desktop Configuration
+
+```json
+{
+  "mcpServers": {
+    "trainingpeaks": {
+      "command": "go",
+      "args": ["run", "."],
+      "cwd": "/path/to/tp-mcp",
+      "env": {
+        "TP_USERNAME": "your-username",
+        "TP_PASSWORD": "your-password"
+      }
+    }
+  }
+}
+```
+
+## MCP Tools (15 total)
+
+### No athleteId required
+| Tool | Description |
+|------|-------------|
+| `get_user` | Get current user profile |
+| `get_athlete_id` | Get athlete ID for subsequent calls |
+| `get_workout_types` | Get master list of workout types |
+
+### Requires athleteId
+| Tool | Description |
+|------|-------------|
+| `get_workouts` | List workouts in date range |
+| `get_workout` | Get single workout summary |
+| `get_workout_details` | Get workout with metrics |
+| `get_performance_data` | Get CTL/ATL/TSB metrics |
+| `get_peaks` | Get peaks for sport+type |
+| `get_all_peaks` | Get all peaks for sport |
+| `get_workout_peaks` | Get PRs from specific workout |
+| `get_equipment` | List bikes, shoes, etc. |
+| `get_events` | List races and events |
+| `get_settings` | Get training zones, profile |
+| `get_availability` | Get availability periods |
+| `get_calendar_notes` | Get calendar notes |
+
+---
+
+## Critical Knowledge: MCP Go SDK
+
+### Schema Requirements (Panics at Startup)
+
+The MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`) has strict schema validation that causes **panics at startup** if violated:
+
+#### 1. Output Types Must Be Structs
+
+Primitives (`int`, `string`, `bool`) and slices (`[]T`) are NOT allowed as direct return types.
+
+```go
+// ❌ BAD: Panics with "output schema must have type object"
+mcp.AddTool(server, &mcp.Tool{Name: "get_athlete_id"}, 
+    func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+        *mcp.CallToolResult, int, error,  // int is not an object
+    ) {
+        return nil, 123, nil
+    })
+
+// ❌ BAD: Panics with "output schema must have type object"  
+mcp.AddTool(server, &mcp.Tool{Name: "get_workouts"},
+    func(ctx context.Context, req *mcp.CallToolRequest, input Input) (
+        *mcp.CallToolResult, []Workout, error,  // slice is not an object
+    ) {
+        return nil, workouts, nil
+    })
+```
+
+#### 2. Wrap Non-Object Returns in Structs
+
+```go
+// ✓ GOOD: Wrapper structs for primitives and slices
+type AthleteIDOutput struct {
+    AthleteID int `json:"athleteId"`
+}
+
+type WorkoutsOutput struct {
+    Workouts []api.WorkoutSummary `json:"workouts"`
+}
+
+// Use pointer to struct as return type
+mcp.AddTool(server, &mcp.Tool{Name: "get_athlete_id"},
+    func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+        *mcp.CallToolResult, *AthleteIDOutput, error,  // ✓ pointer to struct
+    ) {
+        id, err := client.User.GetAthleteID(ctx)
+        if err != nil {
+            return nil, nil, err
+        }
+        return nil, &AthleteIDOutput{AthleteID: id}, nil
+    })
+```
+
+#### 3. Avoid jsonschema Tags
+
+The SDK uses `google/jsonschema-go`, NOT `invopop/jsonschema`. The tag syntax is different:
+
+```go
+// ❌ BAD: Panics with "tag must not begin with 'WORD='"
+type Input struct {
+    AthleteID int `json:"athleteId" jsonschema:"description=Athlete ID"`
+}
+
+// ✓ GOOD: Use json tags only, put descriptions in tool Description field
+type Input struct {
+    AthleteID int    `json:"athleteId"`
+    StartDate string `json:"startDate"`
+    Limit     int    `json:"limit,omitempty"`  // omitempty = optional
+}
+
+mcp.AddTool(server, &mcp.Tool{
+    Name:        "get_workouts",
+    Description: "Get workouts. Requires athleteId, startDate (YYYY-MM-DD), endDate. Optional: limit",
+}, handler)
+```
+
+#### Output Wrapper Convention
+
+```go
+// Pattern: {Resource}Output for all non-struct returns
+type AthleteIDOutput struct { AthleteID int `json:"athleteId"` }
+type WorkoutsOutput struct { Workouts []api.WorkoutSummary `json:"workouts"` }
+type WorkoutTypesOutput struct { WorkoutTypes []api.WorkoutType `json:"workoutTypes"` }
+type EquipmentOutput struct { Equipment []api.Equipment `json:"equipment"` }
+type EventsOutput struct { Events []api.RaceEvent `json:"events"` }
+type AvailabilityOutput struct { Availability []api.Availability `json:"availability"` }
+type CalendarNotesOutput struct { Notes []api.CalendarNote `json:"notes"` }
+type FitnessMetricsOutput struct { Metrics []api.FitnessMetrics `json:"metrics"` }
+```
+
+### Stdio Transport Logging
+
+**CRITICAL**: In stdio mode, stdout is reserved for JSON-RPC messages. Any logging to stdout corrupts the protocol stream.
+
+```go
+// ✓ GOOD: All logging to stderr
+logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+// ❌ BAD: Corrupts JSON-RPC stream
+fmt.Println("Starting server...")
+log.Println("Something happened")
+```
+
+Error you'll see if logs go to stdout:
+```
+Unexpected token 'S', "Starting server..." is not valid JSON
+```
+
+### Error Handling
+
+The SDK handles errors automatically:
+- Return a Go `error` from the handler → SDK returns error response to client
+- The `*mcp.CallToolResult` can be `nil` in most cases (SDK constructs it from output)
+- API errors propagate naturally through thin wrappers
+
+---
+
+## Critical Knowledge: TrainingPeaks Authentication
+
+### The Challenge
+
+TrainingPeaks is a Single Page Application (SPA) with complex auth:
+1. Login form POST to `home.trainingpeaks.com/login`
+2. Redirects to `app.trainingpeaks.com` (different origin)
+3. SPA makes API calls to `tpapi.trainingpeaks.com` (third origin)
+4. CORS prevents reading cross-origin response bodies
+
+### Solution: Request Header Capture
+
+The token is available in **outgoing request headers**, not response bodies:
+
+```go
+// In auth/session.go - simplified concept
+page.On("request", func(request) {
+    if request.URL().Contains("tpapi.trainingpeaks.com") {
+        authHeader := request.Headers()["authorization"]
+        if strings.HasPrefix(authHeader, "Bearer ") {
+            token = strings.TrimPrefix(authHeader, "Bearer ")
+        }
+    }
+})
+```
+
+### Key Auth Insights
+
+| What | Detail |
+|------|--------|
+| Login URL | `https://home.trainingpeaks.com/login` |
+| Uses username | NOT email address |
+| Token location | Request `Authorization: Bearer` header |
+| API base | `https://tpapi.trainingpeaks.com` |
+| User endpoint | `/users/v3/user` |
+
+### What Didn't Work
+
+1. **CDP Response Body Interception**: `Network.getResponseBody` fails with "No resource with given identifier"
+2. **Puppeteer `response.text()`**: Cross-origin bodies not accessible
+3. **Stealth plugins**: Over-engineered - TrainingPeaks doesn't need them
+
+---
+
+## Testing
+
+```bash
+# Run all tests
+go test ./...
+
+# Run API tests only
+go test ./api/...
+
+# Test server startup (should not panic)
+echo '{}' | TP_USERNAME=test TP_PASSWORD=test go run . 2>&1 | head -5
+
+# Manual JSON-RPC test
+echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | \
+    TP_USERNAME=test TP_PASSWORD=test go run .
+```
+
+## Common Tasks
+
+### Adding a New Tool
+
+1. Add method to appropriate service in `api/`
+2. Create input struct in `mcp/tools.go` (json tags only, no jsonschema)
+3. If return is slice/primitive, create output wrapper struct
+4. Add `mcp.AddTool()` call in the appropriate `register*Tools()` function
+5. Update tool descriptions to mention required parameters
+
+### Modifying Existing Tools
+
+1. MCP layer (`mcp/tools.go`) should only change if:
+   - Input/output schema changes
+   - Tool name/description changes
+2. Business logic changes go in `api/` package only
+
+## File Locations
+
+| What | Where |
+|------|-------|
+| Entry point | `main.go` |
+| MCP server | `mcp/server.go` |
+| Tool handlers | `mcp/tools.go` |
+| API client | `api/api.go` |
+| Domain types | `api/types.go` |
+| Auth | `auth/session.go` |
+
+## Dependencies
+
+Key dependencies from `go.mod`:
+- `github.com/modelcontextprotocol/go-sdk` - MCP protocol
+- `github.com/chromedp/chromedp` - Browser automation for auth
+
+## Out of Scope (Not Implemented)
+
+- File downloads (`download_fit_file`, `download_attachment`) - requires binary handling
+- FIT file parsing - would need FIT parser library
+- HTTP transport - only stdio for now
+
+## API Endpoints Reference
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/users/v3/token` | GET | Returns access_token, refresh_token |
+| `/users/v3/user` | GET | Returns user info with athleteId |
+| `/fitness/v6/athletes/{id}/workouts/{start}/{end}` | GET | Workouts in date range |
+| `/fitness/v1/athletes/{id}/reporting/performancedata/{start}/{end}` | POST | CTL/ATL/TSB metrics |
