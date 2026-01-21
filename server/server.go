@@ -3,7 +3,6 @@ package server
 
 import (
 	"context"
-	"crypto/subtle"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,7 +11,20 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"github.com/rs/cors"
 )
+
+// TokenValidator validates OAuth access tokens.
+type TokenValidator interface {
+	ValidateToken(ctx context.Context, token string) (*TokenInfo, error)
+}
+
+// TokenInfo contains validated token information.
+type TokenInfo struct {
+	Subject    string
+	Expiration time.Time
+	Scopes     string
+}
 
 // Server wraps an HTTP server serving MCP endpoints.
 type Server struct {
@@ -23,9 +35,9 @@ type Server struct {
 // config holds server configuration.
 type config struct {
 	addr           string
+	appURL         string
 	logger         *slog.Logger
 	sessionTimeout time.Duration
-	authToken      string
 }
 
 // Option configures the Server.
@@ -46,54 +58,35 @@ func WithSessionTimeout(timeout time.Duration) Option {
 	return func(c *config) { c.sessionTimeout = timeout }
 }
 
-// WithAuthToken enables bearer token authentication.
-// When set, all requests to /mcp must include "Authorization: Bearer <token>".
-func WithAuthToken(token string) Option {
-	return func(c *config) { c.authToken = token }
-}
-
-// getBaseURL extracts the base URL from an incoming request.
-func getBaseURL(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	// Check X-Forwarded-Proto header for reverse proxies
-	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
-		scheme = proto
-	}
-	return fmt.Sprintf("%s://%s", scheme, r.Host)
+// WithAppURL sets the public URL of the application.
+// This is used for OAuth metadata endpoints.
+func WithAppURL(url string) Option {
+	return func(c *config) { c.appURL = url }
 }
 
 // protectedResourceMetadataHandler returns a handler that serves OAuth 2.0
-// Protected Resource Metadata (RFC 9728) with the resource URL derived from
-// the incoming request.
-func protectedResourceMetadataHandler(resourcePath string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		metadata := &oauthex.ProtectedResourceMetadata{
-			Resource:               getBaseURL(r) + resourcePath,
-			BearerMethodsSupported: []string{"header"},
-			ResourceName:           "TrainingPeaks MCP Server",
-		}
-		auth.ProtectedResourceMetadataHandler(metadata).ServeHTTP(w, r)
-	})
+// Protected Resource Metadata (RFC 9728).
+func protectedResourceMetadataHandler(appURL string) http.Handler {
+	metadata := &oauthex.ProtectedResourceMetadata{
+		Resource:               appURL + "/mcp",
+		AuthorizationServers:   []string{appURL}, // Points to OIDC provider
+		ScopesSupported:        []string{"openid"},
+		BearerMethodsSupported: []string{"header"},
+		ResourceName:           "TrainingPeaks MCP Server",
+	}
+	return auth.ProtectedResourceMetadataHandler(metadata)
 }
 
-// staticTokenVerifier creates a TokenVerifier for a static bearer token.
-// Uses constant-time comparison to prevent timing attacks.
-func staticTokenVerifier(expectedToken string) auth.TokenVerifier {
-	expected := []byte(expectedToken)
-
+// tokenValidatorAdapter adapts TokenValidator to auth.TokenVerifier.
+func tokenValidatorAdapter(v TokenValidator) auth.TokenVerifier {
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
-		// ConstantTimeCompare handles length differences (returns 0 if lengths differ)
-		if subtle.ConstantTimeCompare([]byte(token), expected) != 1 {
-			return nil, fmt.Errorf("%w: invalid token", auth.ErrInvalidToken)
+		info, err := v.ValidateToken(ctx, token)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
 		}
-
 		return &auth.TokenInfo{
-			// Static tokens never expire - set far future expiration
-			// The SDK checks expiration, so we must provide a valid future time
-			Expiration: time.Now().Add(365 * 24 * time.Hour),
+			Expiration: info.Expiration,
+			UserID:     info.Subject,
 		}, nil
 	}
 }
@@ -147,8 +140,10 @@ func (rw *responseWriter) Unwrap() http.ResponseWriter {
 	return rw.ResponseWriter
 }
 
-// NewServer creates a new HTTP server with MCP endpoints registered.
-func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
+// NewServer creates a new HTTP server with MCP and OIDC endpoints registered.
+// The tokenValidator is used to validate OAuth access tokens for the MCP endpoint.
+// The oidcHandler serves the OIDC discovery and token endpoints.
+func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandler http.Handler, opts ...Option) *Server {
 	cfg := &config{
 		addr:           ":8080",
 		logger:         slog.Default(),
@@ -167,16 +162,26 @@ func NewServer(mcpServer *gomcp.Server, opts ...Option) *Server {
 		Logger:         cfg.logger,
 	})
 
-	// Wrap MCP handler with auth middleware
+	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
-		staticTokenVerifier(cfg.authToken),
-		nil, // No scopes required for static token
+		tokenValidatorAdapter(tokenValidator),
+		&auth.RequireBearerTokenOptions{
+			ResourceMetadataURL: "/.well-known/oauth-protected-resource",
+		},
 	)
 
-	// Register endpoints - auth only on /mcp, other endpoints can be public
+	// Register endpoints
+	// IMPORTANT: Register specific routes BEFORE the catch-all OIDC handler
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", authMiddleware(mcpHandler))
-	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler("/mcp"))
+	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
+
+	// CORS handler for OIDC endpoints
+	corsHandler := cors.AllowAll().Handler(oidcHandler)
+
+	// Mount OIDC handler LAST with CORS support - it serves:
+	// /.well-known/openid-configuration, /.well-known/jwks.json, /authorize, /token
+	mux.Handle("/", corsHandler)
 
 	return &Server{
 		httpServer: &http.Server{

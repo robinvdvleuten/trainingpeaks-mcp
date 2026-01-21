@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,31 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
+
+// mockTokenValidator is a test implementation of TokenValidator.
+type mockTokenValidator struct {
+	validToken string
+	subject    string
+}
+
+func (m *mockTokenValidator) ValidateToken(ctx context.Context, token string) (*TokenInfo, error) {
+	if token == m.validToken {
+		return &TokenInfo{
+			Subject:    m.subject,
+			Expiration: time.Now().Add(time.Hour),
+			Scopes:     "openid",
+		}, nil
+	}
+	return nil, errors.New("invalid token")
+}
+
+// mockOIDCHandler is a placeholder handler for OIDC endpoints in tests.
+func mockOIDCHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Return 404 for unknown paths (OIDC endpoints not tested here)
+		http.NotFound(w, r)
+	})
+}
 
 // createTestMCPServer creates a minimal MCP server for testing.
 func createTestMCPServer() *mcp.Server {
@@ -40,11 +66,22 @@ func newMCPRequest() *http.Request {
 	return req
 }
 
+// newTestServer creates a server with mock token validator for testing.
+func newTestServer(mcpServer *mcp.Server, validToken string, opts ...Option) *Server {
+	validator := &mockTokenValidator{
+		validToken: validToken,
+		subject:    "test-user",
+	}
+	// Default appURL for tests
+	defaultOpts := []Option{WithAppURL("http://localhost:8080")}
+	return NewServer(mcpServer, validator, mockOIDCHandler(), append(defaultOpts, opts...)...)
+}
+
 func TestNewServer_Defaults(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	if srv == nil {
 		t.Fatal("New() returned nil")
@@ -66,11 +103,10 @@ func TestNewServer_WithOptions(t *testing.T) {
 	mcpServer := createTestMCPServer()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	srv := NewServer(mcpServer,
+	srv := newTestServer(mcpServer, "test-secret",
 		WithAddr("localhost:9090"),
 		WithLogger(logger),
 		WithSessionTimeout(10*time.Minute),
-		WithAuthToken("test-secret"),
 	)
 
 	if srv.httpServer.Addr != "localhost:9090" {
@@ -85,7 +121,7 @@ func TestServer_MCPEndpoint(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	req := newMCPRequest()
 	req.Header.Set("Authorization", "Bearer test-secret")
@@ -111,12 +147,13 @@ func TestServer_UnknownEndpoint(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	req := httptest.NewRequest(http.MethodGet, "/unknown", nil)
 	rec := httptest.NewRecorder()
 	srv.httpServer.Handler.ServeHTTP(rec, req)
 
+	// OIDC handler returns 404 for unknown paths
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusNotFound)
 	}
@@ -126,7 +163,7 @@ func TestServer_Shutdown(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAddr("localhost:0"), WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret", WithAddr("localhost:0"))
 
 	// Start server
 	errCh := make(chan error, 1)
@@ -160,7 +197,7 @@ func TestServer_Close(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAddr("localhost:0"), WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret", WithAddr("localhost:0"))
 
 	// Start server
 	errCh := make(chan error, 1)
@@ -191,7 +228,7 @@ func TestServer_Auth_NoToken(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	req := newMCPRequest()
 	// No Authorization header
@@ -208,7 +245,7 @@ func TestServer_Auth_InvalidToken(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	req := newMCPRequest()
 	req.Header.Set("Authorization", "Bearer wrong-token")
@@ -225,7 +262,7 @@ func TestServer_Auth_ValidToken(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	req := newMCPRequest()
 	req.Header.Set("Authorization", "Bearer test-secret")
@@ -242,10 +279,10 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	appURL := "https://api.example.com"
+	srv := newTestServer(mcpServer, "test-secret", WithAppURL(appURL))
 
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
-	req.Host = "example.com:8080"
 
 	rec := httptest.NewRecorder()
 	srv.httpServer.Handler.ServeHTTP(rec, req)
@@ -273,8 +310,8 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	// Validate fields - resource URL is computed from request Host
-	expectedResource := "http://example.com:8080/mcp"
+	// Validate fields - resource URL is from APPLICATION_URL config
+	expectedResource := appURL + "/mcp"
 	if metadata.Resource != expectedResource {
 		t.Errorf("resource = %q, want %q", metadata.Resource, expectedResource)
 	}
@@ -286,13 +323,23 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 	if len(metadata.BearerMethodsSupported) != 1 || metadata.BearerMethodsSupported[0] != "header" {
 		t.Errorf("bearer_methods_supported = %v, want [header]", metadata.BearerMethodsSupported)
 	}
+
+	// Check authorization_servers is set
+	if len(metadata.AuthorizationServers) != 1 || metadata.AuthorizationServers[0] != appURL {
+		t.Errorf("authorization_servers = %v, want [%s]", metadata.AuthorizationServers, appURL)
+	}
+
+	// Check scopes_supported
+	if len(metadata.ScopesSupported) != 1 || metadata.ScopesSupported[0] != "openid" {
+		t.Errorf("scopes_supported = %v, want [openid]", metadata.ScopesSupported)
+	}
 }
 
 func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
 	t.Parallel()
 
 	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
+	srv := newTestServer(mcpServer, "test-secret")
 
 	// OPTIONS request for CORS preflight
 	req := httptest.NewRequest(http.MethodOptions, "/.well-known/oauth-protected-resource", nil)
@@ -307,56 +354,3 @@ func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
 	}
 }
 
-func TestGetBaseURL(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name   string
-		host   string
-		proto  string // X-Forwarded-Proto header
-		want   string
-	}{
-		{"plain http", "localhost:8080", "", "http://localhost:8080"},
-		{"with domain", "example.com", "", "http://example.com"},
-		{"https via proxy", "example.com", "https", "https://example.com"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/", nil)
-			req.Host = tt.host
-			if tt.proto != "" {
-				req.Header.Set("X-Forwarded-Proto", tt.proto)
-			}
-
-			got := getBaseURL(req)
-			if got != tt.want {
-				t.Errorf("getBaseURL() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestServer_ProtectedResourceMetadata_HTTPS(t *testing.T) {
-	t.Parallel()
-
-	mcpServer := createTestMCPServer()
-	srv := NewServer(mcpServer, WithAuthToken("test-secret"))
-
-	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
-	req.Host = "api.example.com"
-	req.Header.Set("X-Forwarded-Proto", "https")
-
-	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
-
-	var metadata oauthex.ProtectedResourceMetadata
-	if err := json.NewDecoder(rec.Body).Decode(&metadata); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	expectedResource := "https://api.example.com/mcp"
-	if metadata.Resource != expectedResource {
-		t.Errorf("resource = %q, want %q", metadata.Resource, expectedResource)
-	}
-}

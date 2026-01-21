@@ -13,7 +13,7 @@ This document provides context for AI agents working on this codebase.
 | Language | Go 1.23+ |
 | MCP SDK | `github.com/modelcontextprotocol/go-sdk` |
 | Transport | Streamable HTTP (JSON-RPC over HTTP) |
-| API Auth | Bearer token (MCP endpoint) |
+| OAuth | `github.com/luikyv/go-oidc` (OIDC provider with PKCE) |
 | TP Auth | Browser automation via chromedp |
 | Logging | `log/slog` to stdout |
 
@@ -22,7 +22,9 @@ This document provides context for AI agents working on this codebase.
 ```
 main.go                    # Entry point, wiring only
 ├── server/
-│   └── server.go          # HTTP server with MCP endpoints
+│   └── server.go          # HTTP server with MCP + OIDC endpoints
+├── oauth/
+│   └── oauth.go           # OIDC provider (luikyv/go-oidc wrapper)
 ├── mcp/
 │   ├── server.go          # MCP server setup with WithLogger option
 │   └── tools.go           # 15 tool handlers (thin wrappers)
@@ -54,7 +56,10 @@ main.go                    # Entry point, wiring only
 # Required environment variables
 export TP_USERNAME="your-trainingpeaks-username"
 export TP_PASSWORD="your-trainingpeaks-password"
-export AUTH_TOKEN="your-secret-token"
+export OAUTH_CLIENT_ID="chatgpt-mcp-client"  # Pre-registered client ID
+
+# Optional: Set public URL for production (behind reverse proxy)
+export APP_URL="https://your-domain.com"
 
 # Run directly (defaults to localhost:8080)
 go run .
@@ -80,8 +85,12 @@ The server listens on `http://localhost:8080/mcp` by default.
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `/mcp` | Required | MCP protocol endpoint (JSON-RPC) |
+| `/mcp` | Bearer token | MCP protocol endpoint (JSON-RPC) |
 | `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
+| `/.well-known/openid-configuration` | None | OIDC Discovery (RFC 8414) |
+| `/.well-known/jwks.json` | None | JSON Web Key Set for token verification |
+| `/authorize` | None | OAuth 2.0 Authorization endpoint |
+| `/token` | None | OAuth 2.0 Token endpoint |
 
 ### CLI Options
 
@@ -92,22 +101,23 @@ The server listens on `http://localhost:8080/mcp` by default.
 
 **Precedence:** CLI flags > environment variables > defaults
 
-### Cursor/Claude Desktop Configuration
+### OAuth 2.0 Authentication
 
-**Note:** The server must be started before connecting (run `go run .` first).
+The server uses OAuth 2.0 with PKCE for authentication. A single pre-registered client is configured via `OAUTH_CLIENT_ID`.
 
-```json
-{
-  "mcpServers": {
-    "trainingpeaks": {
-      "url": "http://localhost:8080/mcp",
-      "headers": {
-        "Authorization": "Bearer your-secret-token"
-      }
-    }
-  }
-}
-```
+**Flow:**
+1. Client discovers authorization server via `/.well-known/openid-configuration`
+2. Client initiates Authorization Code flow with PKCE to `/authorize`
+3. Server auto-approves (single-user mode) and returns auth code
+4. Client exchanges code for tokens at `/token`
+5. Client accesses `/mcp` with Bearer token
+
+**ChatGPT Integration:**
+Configure the MCP connector with:
+- OAuth Client ID: Your `OAUTH_CLIENT_ID` value
+- Server URL: `http://localhost:8080` (or your public URL)
+
+**Note:** Set `APP_URL` to your public HTTPS URL in production. This URL must exactly match how clients access the server externally.
 
 ## MCP Tools (15 total)
 
@@ -289,14 +299,16 @@ go test ./...
 go test ./api/...
 
 # Start server (in one terminal)
-TP_USERNAME=test TP_PASSWORD=test AUTH_TOKEN=test-secret go run .
+TP_USERNAME=test TP_PASSWORD=test OAUTH_CLIENT_ID=test-client go run .
 
-# Test JSON-RPC (in another terminal)
-curl -X POST http://localhost:8080/mcp \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer test-secret" \
-  -d '{"jsonrpc":"2.0","method":"tools/list","id":1}'
+# Test OIDC discovery
+curl http://localhost:8080/.well-known/openid-configuration
+
+# Test protected resource metadata
+curl http://localhost:8080/.well-known/oauth-protected-resource
 ```
+
+**Note:** The MCP endpoint requires OAuth authentication. Use the OAuth flow to obtain a token before calling `/mcp`.
 
 ## Common Tasks
 
@@ -332,6 +344,7 @@ mux.HandleFunc("/health", healthHandler)  // Add new endpoints here
 |------|-------|
 | Entry point | `main.go` |
 | HTTP server | `server/server.go` |
+| OIDC provider | `oauth/oauth.go` |
 | MCP server | `mcp/server.go` |
 | Tool handlers | `mcp/tools.go` |
 | API client | `api/api.go` |
@@ -342,7 +355,8 @@ mux.HandleFunc("/health", healthHandler)  // Add new endpoints here
 
 Key dependencies from `go.mod`:
 - `github.com/modelcontextprotocol/go-sdk` - MCP protocol
-- `github.com/chromedp/chromedp` - Browser automation for auth
+- `github.com/luikyv/go-oidc` - OIDC provider (OAuth 2.0 with PKCE)
+- `github.com/chromedp/chromedp` - Browser automation for TrainingPeaks auth
 
 ## Out of Scope (Not Implemented)
 
