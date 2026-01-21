@@ -52,19 +52,34 @@ main.go                    # Entry point, HTTP server
 export TP_USERNAME="your-trainingpeaks-username"
 export TP_PASSWORD="your-trainingpeaks-password"
 
-# Optional: configure host/port (defaults: localhost:8080)
-export HOST="localhost"
-export PORT="8080"
-
-# Run directly
+# Run directly (defaults to localhost:8080)
 go run .
 
 # Or build and run
 go build -o trainingpeaks-mcp .
 ./trainingpeaks-mcp
+
+# Configure host/port via CLI options
+./trainingpeaks-mcp --host 0.0.0.0 --port 9000
+./trainingpeaks-mcp -H 0.0.0.0 -p 9000  # Short form
+
+# Or via environment variables (CLI flags take precedence)
+HOST=0.0.0.0 PORT=9000 ./trainingpeaks-mcp
+
+# View all options
+./trainingpeaks-mcp --help
 ```
 
 The server listens on `http://localhost:8080/mcp` by default.
+
+### CLI Options
+
+| Flag | Short | Env Var | Default | Description |
+|------|-------|---------|---------|-------------|
+| `--host` | `-H` | `HOST` | `localhost` | Host to bind the server to |
+| `--port` | `-p` | `PORT` | `8080` | Port to bind the server to |
+
+**Precedence:** CLI flags > environment variables > defaults
 
 ### Cursor/Claude Desktop Configuration
 
