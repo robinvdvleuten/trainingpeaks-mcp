@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"golang.org/x/oauth2"
 )
 
 // setup returns a client, mux, and teardown function for tests.
@@ -16,7 +18,7 @@ func setup(t *testing.T) (*Client, *http.ServeMux, func()) {
 
 	// Create a client with a static token and the test server URL
 	client, err := NewClient(
-		WithToken(&Token{
+		WithToken(&oauth2.Token{
 			AccessToken: "test-token",
 		}),
 		WithBaseURL(server.URL),

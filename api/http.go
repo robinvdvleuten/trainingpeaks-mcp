@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 const defaultBaseURL = "https://tpapi.trainingpeaks.com"
@@ -16,11 +18,11 @@ const defaultBaseURL = "https://tpapi.trainingpeaks.com"
 type httpClient struct {
 	client      *http.Client
 	baseURL     string
-	tokenSource TokenSource
+	tokenSource oauth2.TokenSource
 	logger      *slog.Logger
 }
 
-func newHTTPClient(baseURL string, client *http.Client, ts TokenSource, logger *slog.Logger) *httpClient {
+func newHTTPClient(baseURL string, client *http.Client, ts oauth2.TokenSource, logger *slog.Logger) *httpClient {
 	return &httpClient{
 		client:      client,
 		baseURL:     baseURL,
