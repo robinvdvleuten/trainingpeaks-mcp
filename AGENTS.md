@@ -76,6 +76,13 @@ HOST=0.0.0.0 PORT=9000 ./trainingpeaks-mcp
 
 The server listens on `http://localhost:8080/mcp` by default.
 
+### Server Endpoints
+
+| Endpoint | Auth | Description |
+|----------|------|-------------|
+| `/mcp` | Required | MCP protocol endpoint (JSON-RPC) |
+| `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
+
 ### CLI Options
 
 | Flag | Short | Env Var | Default | Description |
