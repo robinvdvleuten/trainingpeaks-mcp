@@ -37,6 +37,7 @@ type capturedTokens struct {
 	mu           sync.Mutex
 	accessToken  string
 	refreshToken string
+	expiresIn    int // seconds until expiry
 	done         chan struct{}
 	closeOnce    sync.Once
 }
@@ -156,17 +157,27 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	captured.mu.Lock()
 	accessToken := captured.accessToken
 	refreshToken := captured.refreshToken
+	expiresIn := captured.expiresIn
 	captured.mu.Unlock()
 
 	if accessToken == "" {
 		return nil, errors.New("failed to capture authentication token")
 	}
-	s.logger.Info("authentication successful", "has_refresh_token", refreshToken != "")
+
+	// Use actual expiry from API response, fall back to default if not provided
+	expiry := time.Now().Add(tokenExpiry)
+	if expiresIn > 0 {
+		expiry = time.Now().Add(time.Duration(expiresIn) * time.Second)
+	}
+
+	s.logger.Info("authentication successful",
+		"has_refresh_token", refreshToken != "",
+		"expires_in", time.Until(expiry).Round(time.Second))
 
 	return &oauth2.Token{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		Expiry:       time.Now().Add(tokenExpiry),
+		Expiry:       expiry,
 	}, nil
 }
 
@@ -213,6 +224,7 @@ func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, re
 		Token struct {
 			AccessToken  string `json:"access_token"`
 			RefreshToken string `json:"refresh_token"`
+			ExpiresIn    int    `json:"expires_in"`
 		} `json:"token"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil {
@@ -223,13 +235,15 @@ func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, re
 	captured.mu.Lock()
 	captured.accessToken = resp.Token.AccessToken
 	captured.refreshToken = resp.Token.RefreshToken
+	captured.expiresIn = resp.Token.ExpiresIn
 	captured.mu.Unlock()
 
 	captured.closeOnce.Do(func() { close(captured.done) })
 
 	s.logger.Debug("captured tokens from response",
 		"has_access_token", resp.Token.AccessToken != "",
-		"has_refresh_token", resp.Token.RefreshToken != "")
+		"has_refresh_token", resp.Token.RefreshToken != "",
+		"expires_in_seconds", resp.Token.ExpiresIn)
 }
 
 func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
