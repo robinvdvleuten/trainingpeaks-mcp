@@ -3,6 +3,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -17,9 +18,9 @@ import (
 )
 
 const (
-	loginURL    = "https://home.trainingpeaks.com/login"
-	calendarURL = "https://app.trainingpeaks.com/#calendar"
-	apiBase     = "tpapi.trainingpeaks.com"
+	loginURL      = "https://home.trainingpeaks.com/login"
+	calendarURL   = "https://app.trainingpeaks.com/#calendar"
+	tokenEndpoint = "tpapi.trainingpeaks.com/users/v3/token"
 
 	authTimeout   = 60 * time.Second
 	cookieTimeout = 3 * time.Second
@@ -30,6 +31,15 @@ const (
 type Credentials struct {
 	Username string
 	Password string
+}
+
+// capturedTokens holds tokens captured during authentication.
+type capturedTokens struct {
+	mu           sync.Mutex
+	accessToken  string
+	refreshToken string
+	done         chan struct{}
+	closeOnce    sync.Once
 }
 
 // SessionOption is a functional option for configuring SessionSource.
@@ -103,8 +113,8 @@ func (s *SessionSource) authenticate() (*api.Token, error) {
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()
 
-	var capturedToken string
-	s.setupTokenCapture(ctx, &capturedToken)
+	captured := &capturedTokens{done: make(chan struct{})}
+	s.setupTokenCapture(ctx, captured)
 
 	if err := chromedp.Run(ctx, network.Enable()); err != nil {
 		return nil, fmt.Errorf("failed to enable network events: %w", err)
@@ -115,21 +125,34 @@ func (s *SessionSource) authenticate() (*api.Token, error) {
 	}
 
 	s.logger.Debug("navigating to calendar to capture token")
-	if err := chromedp.Run(ctx,
-		chromedp.Navigate(calendarURL),
-		chromedp.Sleep(5*time.Second),
-	); err != nil {
+	if err := chromedp.Run(ctx, chromedp.Navigate(calendarURL)); err != nil {
 		return nil, fmt.Errorf("failed to navigate to calendar: %w", err)
 	}
 
-	if capturedToken == "" {
+	// Wait for token capture or timeout
+	select {
+	case <-captured.done:
+		s.logger.Debug("token captured")
+	case <-time.After(10 * time.Second):
+		return nil, errors.New("timed out waiting for token")
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+
+	captured.mu.Lock()
+	accessToken := captured.accessToken
+	refreshToken := captured.refreshToken
+	captured.mu.Unlock()
+
+	if accessToken == "" {
 		return nil, errors.New("failed to capture authentication token")
 	}
-	s.logger.Info("authentication successful")
+	s.logger.Info("authentication successful", "has_refresh_token", refreshToken != "")
 
 	return &api.Token{
-		AccessToken: capturedToken,
-		ExpiresAt:   time.Now().Add(tokenExpiry),
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		ExpiresAt:    time.Now().Add(tokenExpiry),
 	}, nil
 }
 
@@ -151,24 +174,48 @@ func (s *SessionSource) createBrowserContext() (context.Context, context.CancelF
 	}
 }
 
-func (s *SessionSource) setupTokenCapture(ctx context.Context, token *string) {
-	chromedp.ListenTarget(ctx, func(ev interface{}) {
-		if *token != "" {
+func (s *SessionSource) setupTokenCapture(ctx context.Context, captured *capturedTokens) {
+	chromedp.ListenTarget(ctx, func(ev any) {
+		e, ok := ev.(*network.EventResponseReceived)
+		if !ok || !strings.Contains(e.Response.URL, tokenEndpoint) {
 			return
 		}
-		e, ok := ev.(*network.EventRequestWillBeSent)
-		if !ok || !strings.Contains(e.Request.URL, apiBase) {
-			return
-		}
-		for key, val := range e.Request.Headers {
-			if strings.EqualFold(key, "authorization") {
-				if authStr, ok := val.(string); ok && strings.HasPrefix(authStr, "Bearer ") {
-					*token = strings.TrimPrefix(authStr, "Bearer ")
-					return
-				}
-			}
-		}
+		go s.extractTokensFromResponse(ctx, e.RequestID, captured)
 	})
+}
+
+func (s *SessionSource) extractTokensFromResponse(ctx context.Context, requestID network.RequestID, captured *capturedTokens) {
+	var body []byte
+	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		var err error
+		body, err = network.GetResponseBody(requestID).Do(ctx)
+		return err
+	})); err != nil {
+		s.logger.Debug("failed to get response body", "error", err)
+		return
+	}
+
+	var resp struct {
+		Token struct {
+			AccessToken  string `json:"access_token"`
+			RefreshToken string `json:"refresh_token"`
+		} `json:"token"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		s.logger.Debug("failed to parse token response", "error", err)
+		return
+	}
+
+	captured.mu.Lock()
+	captured.accessToken = resp.Token.AccessToken
+	captured.refreshToken = resp.Token.RefreshToken
+	captured.mu.Unlock()
+
+	captured.closeOnce.Do(func() { close(captured.done) })
+
+	s.logger.Debug("captured tokens from response",
+		"has_access_token", resp.Token.AccessToken != "",
+		"has_refresh_token", resp.Token.RefreshToken != "")
 }
 
 func (s *SessionSource) performLogin(ctx context.Context) error {
