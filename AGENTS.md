@@ -34,7 +34,7 @@ main.go                    # Entry point, HTTP server
 │   ├── events.go          # EventsService
 │   ├── settings.go        # SettingsService
 │   └── calendar.go        # CalendarService
-└── auth/
+└── session/
     └── session.go         # Browser-based token capture
 ```
 
@@ -236,7 +236,7 @@ TrainingPeaks is a Single Page Application (SPA) with complex auth:
 The token is available in **outgoing request headers**, not response bodies:
 
 ```go
-// In auth/session.go - simplified concept
+// In session/session.go - simplified concept
 page.On("request", func(request) {
     if request.URL().Contains("tpapi.trainingpeaks.com") {
         authHeader := request.Headers()["authorization"]
@@ -309,7 +309,7 @@ curl -X POST http://localhost:8080/mcp \
 | Tool handlers | `mcp/tools.go` |
 | API client | `api/api.go` |
 | Domain types | `api/types.go` |
-| Auth | `auth/session.go` |
+| Session | `session/session.go` |
 
 ## Dependencies
 

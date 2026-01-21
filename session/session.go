@@ -1,5 +1,5 @@
-// Package auth provides authentication mechanisms for the TrainingPeaks API.
-package auth
+// Package session provides authentication mechanisms for the TrainingPeaks API.
+package session
 
 import (
 	"context"

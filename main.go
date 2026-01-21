@@ -15,8 +15,8 @@ import (
 	"github.com/alecthomas/kong"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
-	"github.com/robinvdvleuten/trainingpeaks-mcp/auth"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
+	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 )
 
 var cli struct {
@@ -42,10 +42,10 @@ func main() {
 	}
 
 	// Create token source for authentication (uses oauth2.ReuseTokenSource for caching)
-	tokenSource := auth.NewTokenSource(
-		auth.Credentials{Username: username, Password: password},
-		auth.WithHeadless(true),
-		auth.WithLogger(logger),
+	tokenSource := session.NewTokenSource(
+		session.Credentials{Username: username, Password: password},
+		session.WithHeadless(true),
+		session.WithLogger(logger),
 	)
 
 	// Warm token cache and validate credentials at startup
