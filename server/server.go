@@ -176,10 +176,22 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		},
 	)
 
+	// CORS configuration for MCP endpoint (allows browser-based clients like MCP Inspector)
+	mcpCORS := cors.New(cors.Options{
+		AllowOriginFunc:  func(origin string) bool { return true },
+		AllowedMethods:   []string{"GET", "POST", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
+		ExposedHeaders:   []string{"WWW-Authenticate"},
+		AllowCredentials: true,
+	})
+
+	// MCP handler with CORS wrapping auth
+	mcpWithCORSAndAuth := mcpCORS.Handler(authMiddleware(mcpHandler))
+
 	// Register endpoints
 	// IMPORTANT: Register specific routes BEFORE the catch-all OIDC handler
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", authMiddleware(mcpHandler))
+	mux.Handle("/mcp", mcpWithCORSAndAuth)
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
 
 	// CORS handler for OIDC endpoints
