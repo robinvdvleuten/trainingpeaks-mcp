@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/auth"
@@ -40,15 +41,31 @@ func main() {
 	}
 	fmt.Printf("User: %s %s (Athlete ID: %d)\n", user.FirstName, user.LastName, user.AthleteID)
 
-	// Get current fitness metrics
-	fitness, err := client.Fitness.GetCurrent(ctx)
-	if err != nil {
-		log.Fatalf("Failed to get fitness: %v", err)
-	}
-	fmt.Printf("Fitness: CTL=%.1f, ATL=%.1f, TSB=%.1f\n", fitness.CTL, fitness.ATL, fitness.TSB)
+	// Get performance metrics (CTL/ATL/TSB) for the past year
+	today := time.Now()
+	startDate := today.AddDate(-1, 0, 0).Format("2006-01-02")
+	endDate := today.Format("2006-01-02")
 
-	// Get current week's workouts
-	workouts, err := client.Workouts.GetCurrentWeek(ctx, nil)
+	perfData, err := client.Performance.GetData(ctx, startDate, endDate)
+	if err != nil {
+		log.Fatalf("Failed to get performance: %v", err)
+	}
+	if len(perfData) > 0 {
+		latest := perfData[len(perfData)-1]
+		fmt.Printf("Performance (%s): CTL=%.1f, ATL=%.1f, TSB=%.1f\n", latest.Date, latest.CTL, latest.ATL, latest.TSB)
+	}
+
+	// Get this week's workouts
+	now := time.Now()
+	weekday := int(now.Weekday())
+	daysToMonday := weekday - 1
+	if weekday == 0 {
+		daysToMonday = 6
+	}
+	weekStart := now.AddDate(0, 0, -daysToMonday).Format("2006-01-02")
+	weekEnd := now.AddDate(0, 0, 7-daysToMonday-1).Format("2006-01-02")
+
+	workouts, err := client.Workouts.List(ctx, weekStart, weekEnd, nil)
 	if err != nil {
 		log.Fatalf("Failed to get workouts: %v", err)
 	}

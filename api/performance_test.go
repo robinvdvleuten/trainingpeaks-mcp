@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestFitnessService_GetData(t *testing.T) {
+func TestPerformanceService_GetData(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
@@ -25,13 +25,13 @@ func TestFitnessService_GetData(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Fitness.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
 	if err != nil {
-		t.Fatalf("Fitness.GetData returned error: %v", err)
+		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
 	if len(metrics) != 2 {
-		t.Fatalf("Fitness.GetData returned %d items, want 2", len(metrics))
+		t.Fatalf("Performance.GetData returned %d items, want 2", len(metrics))
 	}
 
 	if metrics[0].Date != "2025-01-01" {
@@ -48,7 +48,7 @@ func TestFitnessService_GetData(t *testing.T) {
 	}
 }
 
-func TestFitnessService_GetData_WrappedResponse(t *testing.T) {
+func TestPerformanceService_GetData_WrappedResponse(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
@@ -67,17 +67,17 @@ func TestFitnessService_GetData_WrappedResponse(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Fitness.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
 	if err != nil {
-		t.Fatalf("Fitness.GetData returned error: %v", err)
+		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
 	if len(metrics) != 1 {
-		t.Fatalf("Fitness.GetData returned %d items, want 1", len(metrics))
+		t.Fatalf("Performance.GetData returned %d items, want 1", len(metrics))
 	}
 }
 
-func TestFitnessService_GetData_StringValues(t *testing.T) {
+func TestPerformanceService_GetData_StringValues(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
@@ -94,9 +94,9 @@ func TestFitnessService_GetData_StringValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Fitness.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
 	if err != nil {
-		t.Fatalf("Fitness.GetData returned error: %v", err)
+		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
 	if metrics[0].CTL != 50.5 {
@@ -104,7 +104,7 @@ func TestFitnessService_GetData_StringValues(t *testing.T) {
 	}
 }
 
-func TestFitnessService_GetCurrent(t *testing.T) {
+func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
@@ -113,17 +113,27 @@ func TestFitnessService_GetCurrent(t *testing.T) {
 		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
 	})
 
-	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `[{"workoutDay": "2025-01-21", "ctl": 55, "atl": 50, "tsb": 5}]`)
+	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
+		// API returns NaN for metrics without enough history
+		fmt.Fprint(w, `[
+			{"workoutDay": "2025-01-01", "ctl": "NaN", "atl": "NaN", "tsb": "NaN", "tssActual": 50}
+		]`)
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Fitness.GetCurrent(ctx)
+	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
 	if err != nil {
-		t.Fatalf("Fitness.GetCurrent returned error: %v", err)
+		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	if metrics.CTL != 55 {
-		t.Errorf("CTL = %f, want 55", metrics.CTL)
+	// NaN values should be converted to 0
+	if metrics[0].CTL != 0 {
+		t.Errorf("CTL = %f, want 0 (NaN converted)", metrics[0].CTL)
+	}
+	if metrics[0].ATL != 0 {
+		t.Errorf("ATL = %f, want 0 (NaN converted)", metrics[0].ATL)
+	}
+	if metrics[0].TSB != 0 {
+		t.Errorf("TSB = %f, want 0 (NaN converted)", metrics[0].TSB)
 	}
 }

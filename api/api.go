@@ -9,15 +9,15 @@ import (
 // Client is the main entry point for the TrainingPeaks API.
 type Client struct {
 	// Services
-	User      *UserService
-	Workouts  *WorkoutsService
-	Fitness   *FitnessService
-	Peaks     *PeaksService
-	Files     *FilesService
-	Equipment *EquipmentService
-	Events    *EventsService
-	Settings  *SettingsService
-	Calendar  *CalendarService
+	User        *UserService
+	Workouts    *WorkoutsService
+	Performance *PerformanceService
+	Peaks       *PeaksService
+	Files       *FilesService
+	Equipment   *EquipmentService
+	Events      *EventsService
+	Settings    *SettingsService
+	Calendar    *CalendarService
 
 	// Internal
 	baseURL     string
@@ -49,7 +49,7 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 	// Initialize services
 	c.User = newUserService(c.http)
 	c.Workouts = newWorkoutsService(c.http, c.User)
-	c.Fitness = newFitnessService(c.http, c.User)
+	c.Performance = newPerformanceService(c.http, c.User)
 	c.Peaks = newPeaksService(c.http, c.User)
 	c.Files = newFilesService(c.http, c.User)
 	c.Equipment = newEquipmentService(c.http, c.User)

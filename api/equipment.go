@@ -17,6 +17,7 @@ func newEquipmentService(client *httpClient, user *UserService) *EquipmentServic
 }
 
 // List retrieves all equipment for the athlete.
+// GET /fitness/v1/athletes/{athleteId}/equipment
 func (s *EquipmentService) List(ctx context.Context) ([]Equipment, error) {
 	athleteID, err := s.user.GetAthleteID(ctx)
 	if err != nil {
@@ -30,21 +31,4 @@ func (s *EquipmentService) List(ctx context.Context) ([]Equipment, error) {
 	}
 
 	return equipment, nil
-}
-
-// ListActive retrieves only active (non-retired) equipment.
-func (s *EquipmentService) ListActive(ctx context.Context) ([]Equipment, error) {
-	equipment, err := s.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var active []Equipment
-	for _, e := range equipment {
-		if !e.Retired {
-			active = append(active, e)
-		}
-	}
-
-	return active, nil
 }
