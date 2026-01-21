@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -44,10 +45,18 @@ func WithHeadless(headless bool) SessionOption {
 	}
 }
 
+// WithLogger sets a custom logger for the session.
+func WithLogger(logger *slog.Logger) SessionOption {
+	return func(s *SessionSource) {
+		s.logger = logger
+	}
+}
+
 // SessionSource implements api.TokenSource using browser-based authentication.
 type SessionSource struct {
 	credentials Credentials
 	headless    bool
+	logger      *slog.Logger
 
 	mu    sync.Mutex
 	token *api.Token
@@ -58,6 +67,7 @@ func NewSessionSource(credentials Credentials, opts ...SessionOption) *SessionSo
 	s := &SessionSource{
 		credentials: credentials,
 		headless:    true,
+		logger:      slog.Default(),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -71,9 +81,11 @@ func (s *SessionSource) Token() (*api.Token, error) {
 	defer s.mu.Unlock()
 
 	if s.token != nil && !s.isExpired() {
+		s.logger.Debug("using cached token", "expires_at", s.token.ExpiresAt)
 		return s.token, nil
 	}
 
+	s.logger.Info("authenticating with TrainingPeaks")
 	token, err := s.authenticate()
 	if err != nil {
 		return nil, err
@@ -90,6 +102,7 @@ func (s *SessionSource) isExpired() bool {
 }
 
 func (s *SessionSource) authenticate() (*api.Token, error) {
+	s.logger.Debug("starting browser", "headless", s.headless)
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()
 
@@ -104,7 +117,7 @@ func (s *SessionSource) authenticate() (*api.Token, error) {
 		return nil, err
 	}
 
-	// Navigate to calendar to trigger authenticated API calls
+	s.logger.Debug("navigating to calendar to capture token")
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(calendarURL),
 		chromedp.Sleep(5*time.Second),
@@ -115,11 +128,14 @@ func (s *SessionSource) authenticate() (*api.Token, error) {
 	if capturedToken == "" {
 		return nil, errors.New("failed to capture authentication token")
 	}
+	s.logger.Debug("token captured successfully")
 
+	s.logger.Debug("fetching athlete ID")
 	athleteID, err := s.fetchAthleteID(capturedToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch athlete ID: %w", err)
 	}
+	s.logger.Info("authentication successful", "athlete_id", athleteID)
 
 	return &api.Token{
 		AccessToken: capturedToken,
@@ -167,7 +183,7 @@ func (s *SessionSource) setupTokenCapture(ctx context.Context, token *string) {
 }
 
 func (s *SessionSource) performLogin(ctx context.Context) error {
-	// Navigate to login page
+	s.logger.Debug("navigating to login page")
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(loginURL),
 		chromedp.WaitVisible(`input[name="Username"]`, chromedp.ByQuery),
@@ -178,10 +194,10 @@ func (s *SessionSource) performLogin(ctx context.Context) error {
 		return fmt.Errorf("failed to navigate to login page: %w", err)
 	}
 
-	// Dismiss cookie banner if present
+	s.logger.Debug("dismissing cookie banner")
 	s.dismissCookieBanner(ctx)
 
-	// Fill credentials
+	s.logger.Debug("filling login credentials")
 	if err := chromedp.Run(ctx,
 		chromedp.Clear(`input[name="Username"]`, chromedp.ByQuery),
 		chromedp.SendKeys(`input[name="Username"]`, s.credentials.Username, chromedp.ByQuery),
@@ -192,7 +208,7 @@ func (s *SessionSource) performLogin(ctx context.Context) error {
 		return fmt.Errorf("failed to fill login form: %w", err)
 	}
 
-	// Submit login form
+	s.logger.Debug("submitting login form")
 	if err := chromedp.Run(ctx,
 		chromedp.WaitEnabled(`button[type="submit"]`, chromedp.ByQuery),
 		chromedp.Sleep(300*time.Millisecond),
@@ -204,7 +220,7 @@ func (s *SessionSource) performLogin(ctx context.Context) error {
 		return fmt.Errorf("failed to click login button: %w", err)
 	}
 
-	// Wait for login to complete
+	s.logger.Debug("waiting for login to complete")
 	if err := chromedp.Run(ctx,
 		chromedp.WaitNotPresent(`input[name="Username"]`, chromedp.ByQuery),
 	); err != nil {
@@ -214,6 +230,7 @@ func (s *SessionSource) performLogin(ctx context.Context) error {
 		return fmt.Errorf("login failed: %w", err)
 	}
 
+	s.logger.Debug("login completed")
 	return nil
 }
 
