@@ -2,78 +2,69 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"log"
+	"log/slog"
 	"os"
-	"time"
+	"os/signal"
+	"syscall"
 
+	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/auth"
+	"github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
 )
 
 func main() {
+	// Initialize logger to stderr - stdout is reserved for JSON-RPC
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
 	username := os.Getenv("TP_USERNAME")
 	password := os.Getenv("TP_PASSWORD")
 
 	if username == "" || password == "" {
-		log.Fatal("TP_USERNAME and TP_PASSWORD environment variables are required")
+		logger.Error("missing required environment variables", "required", "TP_USERNAME, TP_PASSWORD")
+		os.Exit(1)
 	}
 
-	ctx := context.Background()
+	// Create context with cancellation for graceful shutdown
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
+	// Handle graceful shutdown
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		logger.Info("shutdown signal received")
+		cancel()
+	}()
+
+	// Create token source for authentication
 	tokenSource := auth.NewSessionSource(
 		auth.Credentials{Username: username, Password: password},
 		auth.WithHeadless(true),
 	)
 
+	// Create API client
 	client, err := api.NewClient(
 		api.WithTokenSource(tokenSource),
+		api.WithLogger(logger),
 	)
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("failed to create API client", "error", err)
+		os.Exit(1)
 	}
 
-	// Get user info
-	user, err := client.User.Get(ctx)
-	if err != nil {
-		log.Fatalf("Failed to get user: %v", err)
-	}
-	fmt.Printf("User: %s %s (Athlete ID: %d)\n", user.FirstName, user.LastName, user.AthleteID)
+	// Create MCP server with all tools
+	server := mcp.NewServer(client, mcp.WithLogger(logger))
 
-	// Get performance metrics (CTL/ATL/TSB) for the past year
-	today := time.Now()
-	startDate := today.AddDate(-1, 0, 0).Format("2006-01-02")
-	endDate := today.Format("2006-01-02")
-
-	perfData, err := client.Performance.GetData(ctx, user.AthleteID, startDate, endDate)
-	if err != nil {
-		log.Fatalf("Failed to get performance: %v", err)
-	}
-	if len(perfData) > 0 {
-		latest := perfData[len(perfData)-1]
-		fmt.Printf("Performance (%s): CTL=%.1f, ATL=%.1f, TSB=%.1f\n", latest.Date, latest.CTL, latest.ATL, latest.TSB)
-	}
-
-	// Get this week's workouts
-	now := time.Now()
-	weekday := int(now.Weekday())
-	daysToMonday := weekday - 1
-	if weekday == 0 {
-		daysToMonday = 6
-	}
-	weekStart := now.AddDate(0, 0, -daysToMonday).Format("2006-01-02")
-	weekEnd := now.AddDate(0, 0, 7-daysToMonday-1).Format("2006-01-02")
-
-	workouts, err := client.Workouts.List(ctx, user.AthleteID, weekStart, weekEnd, nil)
-	if err != nil {
-		log.Fatalf("Failed to get workouts: %v", err)
-	}
-	fmt.Printf("Workouts this week: %d\n", len(workouts))
-	for _, w := range workouts {
-		title := "Untitled"
-		if w.Title != nil {
-			title = *w.Title
+	// Run over stdio - blocks until client disconnects
+	logger.Info("TrainingPeaks MCP server starting")
+	if err := server.Run(ctx, &gomcp.StdioTransport{}); err != nil {
+		// Context cancellation is expected on shutdown
+		if ctx.Err() == nil {
+			logger.Error("server error", "error", err)
+			os.Exit(1)
 		}
-		fmt.Printf("  - %s: %s (%s)\n", w.WorkoutDay, title, w.WorkoutType)
 	}
+	logger.Info("TrainingPeaks MCP server stopped")
 }
