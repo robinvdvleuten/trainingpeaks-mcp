@@ -3,11 +3,9 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +20,6 @@ const (
 	loginURL    = "https://home.trainingpeaks.com/login"
 	calendarURL = "https://app.trainingpeaks.com/#calendar"
 	apiBase     = "tpapi.trainingpeaks.com"
-	userAPI     = "https://tpapi.trainingpeaks.com/users/v3/user"
 
 	authTimeout   = 60 * time.Second
 	cookieTimeout = 3 * time.Second
@@ -128,18 +125,10 @@ func (s *SessionSource) authenticate() (*api.Token, error) {
 	if capturedToken == "" {
 		return nil, errors.New("failed to capture authentication token")
 	}
-	s.logger.Debug("token captured successfully")
-
-	s.logger.Debug("fetching athlete ID")
-	athleteID, err := s.fetchAthleteID(capturedToken)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch athlete ID: %w", err)
-	}
-	s.logger.Info("authentication successful", "athlete_id", athleteID)
+	s.logger.Info("authentication successful")
 
 	return &api.Token{
 		AccessToken: capturedToken,
-		AthleteID:   athleteID,
 		ExpiresAt:   time.Now().Add(tokenExpiry),
 	}, nil
 }
@@ -245,41 +234,4 @@ func (s *SessionSource) dismissCookieBanner(ctx context.Context) {
 
 	// Wait for banner to fully dismiss
 	time.Sleep(500 * time.Millisecond)
-}
-
-func (s *SessionSource) fetchAthleteID(token string) (int, error) {
-	req, err := http.NewRequest("GET", userAPI, nil)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("user API returned status %d", resp.StatusCode)
-	}
-
-	var data struct {
-		User struct {
-			UserID int `json:"userId"`
-		} `json:"user"`
-		Athletes []struct {
-			AthleteID int `json:"athleteId"`
-		} `json:"athletes"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return 0, err
-	}
-
-	if len(data.Athletes) > 0 {
-		return data.Athletes[0].AthleteID, nil
-	}
-	return data.User.UserID, nil
 }

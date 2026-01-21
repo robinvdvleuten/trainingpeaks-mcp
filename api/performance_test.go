@@ -12,10 +12,6 @@ func TestPerformanceService_GetData(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "POST")
 		fmt.Fprint(w, `[
@@ -25,7 +21,7 @@ func TestPerformanceService_GetData(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -53,10 +49,6 @@ func TestPerformanceService_GetData_WrappedResponse(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		// API sometimes returns wrapped response
 		fmt.Fprint(w, `{
@@ -67,7 +59,7 @@ func TestPerformanceService_GetData_WrappedResponse(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -82,10 +74,6 @@ func TestPerformanceService_GetData_StringValues(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		// API sometimes returns string values
 		fmt.Fprint(w, `[
@@ -94,7 +82,7 @@ func TestPerformanceService_GetData_StringValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -109,10 +97,6 @@ func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
 		// API returns NaN for metrics without enough history
 		fmt.Fprint(w, `[
@@ -121,7 +105,7 @@ func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, "2025-01-01", "2025-01-07")
+	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}

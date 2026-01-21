@@ -5,26 +5,16 @@ import (
 	"fmt"
 )
 
-// CalendarService handles calendar-related API operations (availability, notes, workout types).
+// CalendarService handles calendar operations.
 type CalendarService struct {
 	client *httpClient
-	user   *UserService
 }
 
-// newCalendarService creates a new CalendarService.
-func newCalendarService(client *httpClient, user *UserService) *CalendarService {
-	return &CalendarService{client: client, user: user}
-}
-
-// GetAvailability retrieves availability periods within a date range.
-func (s *CalendarService) GetAvailability(ctx context.Context, startDate, endDate string) ([]Availability, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/availability/%s/%s", athleteID, startDate, endDate)
+// GetAvailability retrieves availability periods.
+// GET /fitness/v1/athletes/{athleteId}/availability/{startDate}/{endDate}
+func (s *CalendarService) GetAvailability(ctx context.Context, athleteID int, startDate, endDate string) ([]Availability, error) {
 	var availability []Availability
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/availability/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &availability); err != nil {
 		return nil, err
 	}
@@ -32,15 +22,11 @@ func (s *CalendarService) GetAvailability(ctx context.Context, startDate, endDat
 	return availability, nil
 }
 
-// GetNotes retrieves calendar notes within a date range.
-func (s *CalendarService) GetNotes(ctx context.Context, startDate, endDate string) ([]CalendarNote, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%s/%s", athleteID, startDate, endDate)
+// GetNotes retrieves calendar notes.
+// GET /fitness/v1/athletes/{athleteId}/calendarNote/{startDate}/{endDate}
+func (s *CalendarService) GetNotes(ctx context.Context, athleteID int, startDate, endDate string) ([]CalendarNote, error) {
 	var notes []CalendarNote
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &notes); err != nil {
 		return nil, err
 	}
@@ -48,11 +34,11 @@ func (s *CalendarService) GetNotes(ctx context.Context, startDate, endDate strin
 	return notes, nil
 }
 
-// GetWorkoutTypes retrieves the master list of workout types and subtypes.
+// GetWorkoutTypes retrieves workout types.
+// GET /fitness/v6/workouttypes
 func (s *CalendarService) GetWorkoutTypes(ctx context.Context) ([]WorkoutType, error) {
-	endpoint := "/fitness/v6/workouttypes"
 	var types []WorkoutType
-	if err := s.client.do(ctx, "GET", endpoint, nil, &types); err != nil {
+	if err := s.client.do(ctx, "GET", "/fitness/v6/workouttypes", nil, &types); err != nil {
 		return nil, err
 	}
 

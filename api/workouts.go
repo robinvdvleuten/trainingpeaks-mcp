@@ -9,8 +9,74 @@ import (
 
 const maxDateRangeDays = 90
 
-// workoutAPIResponse represents the raw API response for a workout.
-type workoutAPIResponse struct {
+// WorkoutsService handles workout operations.
+type WorkoutsService struct {
+	client *httpClient
+}
+
+// List retrieves workouts within a date range.
+// GET /fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}
+func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, endDate string, opts *ListWorkoutsOptions) ([]WorkoutSummary, error) {
+	// Chunk large date ranges (API limit is 90 days)
+	var all []WorkoutSummary
+	for _, r := range chunkDateRange(startDate, endDate, maxDateRangeDays) {
+		workouts, err := s.listRange(ctx, athleteID, r.start, r.end, opts)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, workouts...)
+	}
+
+	return all, nil
+}
+
+// Get retrieves a single workout.
+// GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
+func (s *WorkoutsService) Get(ctx context.Context, athleteID, workoutID int) (*WorkoutSummary, error) {
+	var resp workoutResponse
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
+		return nil, err
+	}
+
+	w := resp.toSummary()
+	return &w, nil
+}
+
+// GetDetails retrieves detailed workout information.
+// GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
+func (s *WorkoutsService) GetDetails(ctx context.Context, athleteID, workoutID int) (*WorkoutDetail, error) {
+	var resp workoutResponse
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
+		return nil, err
+	}
+
+	return resp.toDetail(), nil
+}
+
+func (s *WorkoutsService) listRange(ctx context.Context, athleteID int, start, end string, opts *ListWorkoutsOptions) ([]WorkoutSummary, error) {
+	var resp []workoutResponse
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%s/%s", athleteID, start, end)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
+		return nil, err
+	}
+
+	includeDeleted := opts != nil && opts.IncludeDeleted
+
+	var workouts []WorkoutSummary
+	for _, w := range resp {
+		if !includeDeleted && w.IsDeleted != nil && *w.IsDeleted {
+			continue
+		}
+		workouts = append(workouts, w.toSummary())
+	}
+
+	return workouts, nil
+}
+
+// workoutResponse is the API response structure.
+type workoutResponse struct {
 	WorkoutID             int      `json:"workoutId"`
 	AthleteID             int      `json:"athleteId"`
 	Title                 *string  `json:"title,omitempty"`
@@ -44,101 +110,10 @@ type workoutAPIResponse struct {
 	IsDeleted             *bool    `json:"isDeleted,omitempty"`
 }
 
-// WorkoutsService handles workout-related API operations.
-type WorkoutsService struct {
-	client *httpClient
-	user   *UserService
-}
-
-// newWorkoutsService creates a new WorkoutsService.
-func newWorkoutsService(client *httpClient, user *UserService) *WorkoutsService {
-	return &WorkoutsService{client: client, user: user}
-}
-
-// List retrieves workouts within a date range.
-// GET /fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}
-func (s *WorkoutsService) List(ctx context.Context, startDate, endDate string, opts *GetWorkoutsOptions) ([]WorkoutSummary, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	dateRanges := chunkDateRange(startDate, endDate, maxDateRangeDays)
-	var allWorkouts []WorkoutSummary
-
-	for _, r := range dateRanges {
-		workouts, err := s.fetchWorkoutsForRange(ctx, athleteID, r.start, r.end, opts)
-		if err != nil {
-			return nil, err
-		}
-		allWorkouts = append(allWorkouts, workouts...)
-	}
-
-	return allWorkouts, nil
-}
-
-// Get retrieves a single workout by ID.
-// GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
-func (s *WorkoutsService) Get(ctx context.Context, workoutID int) (*WorkoutSummary, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
-	var resp workoutAPIResponse
-	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
-		return nil, err
-	}
-
-	workout := mapWorkoutResponse(&resp)
-	return &workout, nil
-}
-
-// GetDetails retrieves detailed workout information including metrics.
-// GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
-func (s *WorkoutsService) GetDetails(ctx context.Context, workoutID int) (*WorkoutDetail, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
-	var resp workoutAPIResponse
-	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
-		return nil, err
-	}
-
-	return mapWorkoutDetailResponse(&resp), nil
-}
-
-func (s *WorkoutsService) fetchWorkoutsForRange(ctx context.Context, athleteID int, startDate, endDate string, opts *GetWorkoutsOptions) ([]WorkoutSummary, error) {
-	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%s/%s", athleteID, startDate, endDate)
-	var resp []workoutAPIResponse
-	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
-		return nil, err
-	}
-
-	includeDeleted := opts != nil && opts.IncludeDeleted
-
-	var workouts []WorkoutSummary
-	for _, w := range resp {
-		if !includeDeleted && w.IsDeleted != nil && *w.IsDeleted {
-			continue
-		}
-		workouts = append(workouts, mapWorkoutResponse(&w))
-	}
-
-	return workouts, nil
-}
-
-func mapWorkoutResponse(w *workoutAPIResponse) WorkoutSummary {
-	hasDeviceData := w.HeartRateAverage != nil || w.PowerAverage != nil || w.StartTime != nil
-
+func (w *workoutResponse) toSummary() WorkoutSummary {
 	workoutType := "Unknown"
 	if w.UserTags != nil && *w.UserTags != "" {
-		parts := strings.Split(*w.UserTags, ",")
-		if len(parts) > 0 {
+		if parts := strings.Split(*w.UserTags, ","); len(parts) > 0 {
 			workoutType = parts[0]
 		}
 	} else if w.WorkoutTypeValueID != nil {
@@ -167,20 +142,15 @@ func mapWorkoutResponse(w *workoutAPIResponse) WorkoutSummary {
 		Energy:               w.Energy,
 		ElevationGain:        w.ElevationGain,
 		ElevationLoss:        w.ElevationLoss,
-		HasFile:              hasDeviceData,
+		HasFile:              w.HeartRateAverage != nil || w.PowerAverage != nil || w.StartTime != nil,
 	}
 }
 
-func mapWorkoutDetailResponse(w *workoutAPIResponse) *WorkoutDetail {
-	summary := mapWorkoutResponse(w)
-	hasMetrics := w.HeartRateAverage != nil || w.PowerAverage != nil || w.CadenceAverage != nil || w.VelocityAverage != nil
+func (w *workoutResponse) toDetail() *WorkoutDetail {
+	d := &WorkoutDetail{WorkoutSummary: w.toSummary()}
 
-	detail := &WorkoutDetail{
-		WorkoutSummary: summary,
-	}
-
-	if hasMetrics {
-		detail.Metrics = &WorkoutMetrics{
+	if w.HeartRateAverage != nil || w.PowerAverage != nil || w.CadenceAverage != nil || w.VelocityAverage != nil {
+		d.Metrics = &WorkoutMetrics{
 			AverageHeartRate: w.HeartRateAverage,
 			MaxHeartRate:     w.HeartRateMaximum,
 			AveragePower:     w.PowerAverage,
@@ -193,39 +163,29 @@ func mapWorkoutDetailResponse(w *workoutAPIResponse) *WorkoutDetail {
 		}
 	}
 
-	return detail
+	return d
 }
 
-type dateRange struct {
-	start string
-	end   string
-}
+type dateRange struct{ start, end string }
 
 func chunkDateRange(startDate, endDate string, maxDays int) []dateRange {
 	start, err := time.Parse("2006-01-02", startDate)
 	if err != nil {
-		return []dateRange{{start: startDate, end: endDate}}
+		return []dateRange{{startDate, endDate}}
 	}
 	end, err := time.Parse("2006-01-02", endDate)
 	if err != nil {
-		return []dateRange{{start: startDate, end: endDate}}
+		return []dateRange{{startDate, endDate}}
 	}
 
 	var ranges []dateRange
-	currentStart := start
-
-	for currentStart.Before(end) || currentStart.Equal(end) {
-		currentEnd := currentStart.AddDate(0, 0, maxDays-1)
-		if currentEnd.After(end) {
-			currentEnd = end
+	for cur := start; !cur.After(end); {
+		chunkEnd := cur.AddDate(0, 0, maxDays-1)
+		if chunkEnd.After(end) {
+			chunkEnd = end
 		}
-
-		ranges = append(ranges, dateRange{
-			start: currentStart.Format("2006-01-02"),
-			end:   currentEnd.Format("2006-01-02"),
-		})
-
-		currentStart = currentEnd.AddDate(0, 0, 1)
+		ranges = append(ranges, dateRange{cur.Format("2006-01-02"), chunkEnd.Format("2006-01-02")})
+		cur = chunkEnd.AddDate(0, 0, 1)
 	}
 
 	return ranges

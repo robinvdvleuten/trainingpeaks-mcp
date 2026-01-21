@@ -7,30 +7,14 @@ import (
 	"strconv"
 )
 
-// peaksAPIResponse represents the raw API response for peaks.
-type peaksAPIResponse struct {
-	Peaks []PeakData `json:"peaks"`
-}
-
-// PeaksService handles peaks/personal records API operations.
+// PeaksService handles peaks/personal records.
 type PeaksService struct {
 	client *httpClient
-	user   *UserService
 }
 
-// newPeaksService creates a new PeaksService.
-func newPeaksService(client *httpClient, user *UserService) *PeaksService {
-	return &PeaksService{client: client, user: user}
-}
-
-// Get retrieves peaks for a specific sport and type.
-// GET /fitness/v1/athletes/{athleteId}/peaks?sport={sport}&type={type}
-func (s *PeaksService) Get(ctx context.Context, sport PeakSport, peakType PeakType, opts *GetPeaksOptions) (*PeaksResponse, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+// Get retrieves peaks for a sport and type.
+// GET /fitness/v1/athletes/{athleteId}/peaks
+func (s *PeaksService) Get(ctx context.Context, athleteID int, sport PeakSport, peakType PeakType, opts *ListPeaksOptions) (*PeaksResponse, error) {
 	params := url.Values{}
 	params.Set("sport", string(sport))
 	params.Set("type", string(peakType))
@@ -46,26 +30,20 @@ func (s *PeaksService) Get(ctx context.Context, sport PeakSport, peakType PeakTy
 		}
 	}
 
+	var resp struct {
+		Peaks []PeakData `json:"peaks"`
+	}
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/peaks?%s", athleteID, params.Encode())
-	var resp peaksAPIResponse
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
-	return &PeaksResponse{
-		Sport: sport,
-		Peaks: resp.Peaks,
-	}, nil
+	return &PeaksResponse{Sport: sport, Peaks: resp.Peaks}, nil
 }
 
-// GetAll retrieves all peaks for a specific sport.
-// GET /fitness/v1/athletes/{athleteId}/peaks/all?sport={sport}
-func (s *PeaksService) GetAll(ctx context.Context, sport PeakSport, opts *GetPeaksOptions) (*PeaksResponse, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+// GetAll retrieves all peaks for a sport.
+// GET /fitness/v1/athletes/{athleteId}/peaks/all
+func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport PeakSport, opts *ListPeaksOptions) (*PeaksResponse, error) {
 	params := url.Values{}
 	params.Set("sport", string(sport))
 	if opts != nil {
@@ -77,34 +55,27 @@ func (s *PeaksService) GetAll(ctx context.Context, sport PeakSport, opts *GetPea
 		}
 	}
 
+	var resp struct {
+		Peaks []PeakData `json:"peaks"`
+	}
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/peaks/all?%s", athleteID, params.Encode())
-	var resp peaksAPIResponse
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
-	return &PeaksResponse{
-		Sport: sport,
-		Peaks: resp.Peaks,
-	}, nil
+	return &PeaksResponse{Sport: sport, Peaks: resp.Peaks}, nil
 }
 
-// GetForWorkout retrieves peaks achieved in a specific workout.
+// GetForWorkout retrieves peaks from a workout.
 // GET /fitness/v1/athletes/{athleteId}/workouts/{workoutId}/peaks
-func (s *PeaksService) GetForWorkout(ctx context.Context, workoutID int) (*WorkoutPeaks, error) {
-	athleteID, err := s.user.GetAthleteID(ctx)
-	if err != nil {
-		return nil, err
+func (s *PeaksService) GetForWorkout(ctx context.Context, athleteID, workoutID int) (*WorkoutPeaks, error) {
+	var resp struct {
+		Peaks []PeakData `json:"peaks"`
 	}
-
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/workouts/%d/peaks", athleteID, workoutID)
-	var resp peaksAPIResponse
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
-	return &WorkoutPeaks{
-		WorkoutID: workoutID,
-		Peaks:     resp.Peaks,
-	}, nil
+	return &WorkoutPeaks{WorkoutID: workoutID, Peaks: resp.Peaks}, nil
 }

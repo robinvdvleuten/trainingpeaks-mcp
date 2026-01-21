@@ -12,10 +12,6 @@ func TestSettingsService_Get(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"user": {"userId": 123}, "athletes": [{"athleteId": 456}]}`)
-	})
-
 	mux.HandleFunc("/fitness/v1/athletes/456/settings", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		fmt.Fprint(w, `{
@@ -58,7 +54,7 @@ func TestSettingsService_Get(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	settings, err := client.Settings.Get(ctx)
+	settings, err := client.Settings.Get(ctx, 456)
 	if err != nil {
 		t.Fatalf("Settings.Get returned error: %v", err)
 	}

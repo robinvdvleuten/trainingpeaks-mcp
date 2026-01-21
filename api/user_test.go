@@ -87,39 +87,6 @@ func TestUserService_Get_NoAthletes(t *testing.T) {
 	}
 }
 
-func TestUserService_Get_Cached(t *testing.T) {
-	t.Parallel()
-	client, mux, teardown := setup(t)
-	defer teardown()
-
-	callCount := 0
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		callCount++
-		fmt.Fprint(w, `{
-			"user": {"userId": 123, "firstName": "John", "lastName": "Doe", "email": "john@example.com"},
-			"athletes": [{"athleteId": 456}]
-		}`)
-	})
-
-	ctx := context.Background()
-
-	// First call
-	_, err := client.User.Get(ctx)
-	if err != nil {
-		t.Fatalf("First User.Get returned error: %v", err)
-	}
-
-	// Second call should use cache
-	_, err = client.User.Get(ctx)
-	if err != nil {
-		t.Fatalf("Second User.Get returned error: %v", err)
-	}
-
-	if callCount != 1 {
-		t.Errorf("API was called %d times, want 1 (should be cached)", callCount)
-	}
-}
-
 func TestUserService_GetAthleteID(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)

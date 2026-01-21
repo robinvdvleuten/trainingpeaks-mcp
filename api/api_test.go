@@ -18,7 +18,6 @@ func setup(t *testing.T) (*Client, *http.ServeMux, func()) {
 	client, err := NewClient(
 		WithToken(&Token{
 			AccessToken: "test-token",
-			AthleteID:   123,
 		}),
 		WithBaseURL(server.URL),
 	)
