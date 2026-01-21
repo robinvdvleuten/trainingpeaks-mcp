@@ -12,14 +12,14 @@ This document provides context for AI agents working on this codebase.
 |-----------|------------|
 | Language | Go 1.23+ |
 | MCP SDK | `github.com/modelcontextprotocol/go-sdk` |
-| Transport | Stdio (JSON-RPC over stdin/stdout) |
+| Transport | Streamable HTTP (JSON-RPC over HTTP) |
 | Auth | Browser automation via chromedp |
-| Logging | `log/slog` to stderr |
+| Logging | `log/slog` to stdout |
 
 ## Architecture
 
 ```
-main.go                    # Entry point, stdio transport
+main.go                    # Entry point, HTTP server
 ├── mcp/
 │   ├── server.go          # MCP server setup with WithLogger option
 │   └── tools.go           # 15 tool handlers (thin wrappers)
@@ -52,6 +52,10 @@ main.go                    # Entry point, stdio transport
 export TP_USERNAME="your-trainingpeaks-username"
 export TP_PASSWORD="your-trainingpeaks-password"
 
+# Optional: configure host/port (defaults: localhost:8080)
+export HOST="localhost"
+export PORT="8080"
+
 # Run directly
 go run .
 
@@ -60,19 +64,17 @@ go build -o trainingpeaks-mcp .
 ./trainingpeaks-mcp
 ```
 
+The server listens on `http://localhost:8080/mcp` by default.
+
 ### Cursor/Claude Desktop Configuration
+
+**Note:** The server must be started before connecting (run `go run .` first).
 
 ```json
 {
   "mcpServers": {
     "trainingpeaks": {
-      "command": "go",
-      "args": ["run", "."],
-      "cwd": "/path/to/tp-mcp",
-      "env": {
-        "TP_USERNAME": "your-username",
-        "TP_PASSWORD": "your-password"
-      }
+      "url": "http://localhost:8080/mcp"
     }
   }
 }
@@ -195,24 +197,6 @@ type CalendarNotesOutput struct { Notes []api.CalendarNote `json:"notes"` }
 type FitnessMetricsOutput struct { Metrics []api.FitnessMetrics `json:"metrics"` }
 ```
 
-### Stdio Transport Logging
-
-**CRITICAL**: In stdio mode, stdout is reserved for JSON-RPC messages. Any logging to stdout corrupts the protocol stream.
-
-```go
-// ✓ GOOD: All logging to stderr
-logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-
-// ❌ BAD: Corrupts JSON-RPC stream
-fmt.Println("Starting server...")
-log.Println("Something happened")
-```
-
-Error you'll see if logs go to stdout:
-```
-Unexpected token 'S', "Starting server..." is not valid JSON
-```
-
 ### Error Handling
 
 The SDK handles errors automatically:
@@ -275,12 +259,13 @@ go test ./...
 # Run API tests only
 go test ./api/...
 
-# Test server startup (should not panic)
-echo '{}' | TP_USERNAME=test TP_PASSWORD=test go run . 2>&1 | head -5
+# Start server (in one terminal)
+TP_USERNAME=test TP_PASSWORD=test go run .
 
-# Manual JSON-RPC test
-echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | \
-    TP_USERNAME=test TP_PASSWORD=test go run .
+# Test JSON-RPC (in another terminal)
+curl -X POST http://localhost:8080/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"tools/list","id":1}'
 ```
 
 ## Common Tasks
@@ -321,7 +306,6 @@ Key dependencies from `go.mod`:
 
 - File downloads (`download_fit_file`, `download_attachment`) - requires binary handling
 - FIT file parsing - would need FIT parser library
-- HTTP transport - only stdio for now
 
 ## API Endpoints Reference
 

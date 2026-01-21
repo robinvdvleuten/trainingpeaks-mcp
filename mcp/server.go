@@ -16,7 +16,6 @@ type config struct {
 }
 
 // WithLogger sets the logger for the MCP server.
-// The logger should write to stderr (stdout is reserved for JSON-RPC).
 func WithLogger(logger *slog.Logger) Option {
 	return func(c *config) {
 		c.logger = logger
