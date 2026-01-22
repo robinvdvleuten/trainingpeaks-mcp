@@ -27,9 +27,10 @@ import (
 var cli struct {
 	LogLevel    string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
 	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the session file for token persistence." short:"s"`
+	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
 
 	Stdio struct{} `cmd:"" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
-	
+
 	SSE struct {
 		Host   string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
 		Port   int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
@@ -76,7 +77,7 @@ func main() {
 	}
 
 	// Initialize shared resources (auth, API client, MCP server)
-	mcpServer, err := initializeMCPServer(logger, cli.SessionFile)
+	mcpServer, err := initializeMCPServer(logger, cli.SessionFile, cli.ChromePath)
 	if err != nil {
 		logger.Error("initialization failed", "error", err)
 		os.Exit(1)
@@ -101,7 +102,7 @@ func main() {
 }
 
 // initializeMCPServer creates the MCP server with all shared resources.
-func initializeMCPServer(logger *slog.Logger, sessionFile string) (*mcp.Server, error) {
+func initializeMCPServer(logger *slog.Logger, sessionFile string, chromePath string) (*mcp.Server, error) {
 	username := os.Getenv("TP_USERNAME")
 	password := os.Getenv("TP_PASSWORD")
 
@@ -113,13 +114,12 @@ func initializeMCPServer(logger *slog.Logger, sessionFile string) (*mcp.Server, 
 	tokenStore := session.NewFileTokenStore(sessionFile)
 
 	// Create token source for authentication (uses oauth2.ReuseTokenSource for caching)
-	chromeURL := os.Getenv("CHROME_DEVTOOLS_URL")
 	tokenSource := session.NewTokenSource(
 		session.Credentials{Username: username, Password: password},
 		session.WithHeadless(true),
 		session.WithLogger(logger),
 		session.WithTokenStore(tokenStore),
-		session.WithRemoteURL(chromeURL),
+		session.WithChromePath(chromePath),
 	)
 
 	// Warm token cache and validate credentials at startup

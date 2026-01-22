@@ -51,7 +51,7 @@ func createTestMCPServer() *mcp.Server {
 
 // newMCPRequest creates a standard MCP initialize request for testing.
 func newMCPRequest() *http.Request {
-	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{
+	req := httptest.NewRequest(http.MethodPost, "/sse", strings.NewReader(`{
 		"jsonrpc": "2.0",
 		"id": 1,
 		"method": "initialize",
@@ -64,6 +64,16 @@ func newMCPRequest() *http.Request {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	return req
+}
+
+// authTransport adds the test bearer token to every request made by the MCP SSE client.
+type authTransport struct {
+	token string
+}
+
+func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.Header.Set("Authorization", "Bearer "+t.token)
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 // newTestServer creates a server with mock token validator for testing.
@@ -122,24 +132,31 @@ func TestServer_MCPEndpoint(t *testing.T) {
 
 	mcpServer := createTestMCPServer()
 	srv := newTestServer(mcpServer, "test-secret")
+	httpServer := httptest.NewServer(srv.httpServer.Handler)
+	defer httpServer.Close()
 
-	req := newMCPRequest()
-	req.Header.Set("Authorization", "Bearer test-secret")
-
-	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
-
-	// MCP should respond with 200 and JSON-RPC response
-	if rec.Code != http.StatusOK {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+	client := mcp.NewClient(&mcp.Implementation{
+		Name:    "test-client",
+		Version: "1.0.0",
+	}, nil)
+	transport := &mcp.SSEClientTransport{
+		Endpoint: httpServer.URL + "/sse",
+		HTTPClient: &http.Client{
+			Transport: authTransport{token: "test-secret"},
+		},
 	}
 
-	body := rec.Body.String()
-	if !strings.Contains(body, "jsonrpc") {
-		t.Errorf("response body does not contain jsonrpc: %s", body)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	session, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		t.Fatalf("Connect() error = %v", err)
 	}
-	if !strings.Contains(body, "result") {
-		t.Errorf("response body does not contain result: %s", body)
+	defer session.Close()
+
+	if err := session.Ping(ctx, nil); err != nil {
+		t.Fatalf("Ping() error = %v", err)
 	}
 }
 
@@ -270,8 +287,9 @@ func TestServer_Auth_ValidToken(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.httpServer.Handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+	// Auth succeeds, then the SSE handler rejects the incomplete POST because no session exists.
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 }
 
@@ -311,7 +329,7 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 	}
 
 	// Validate fields - resource URL is from APPLICATION_URL config
-	expectedResource := appURL + "/mcp"
+	expectedResource := appURL + "/sse"
 	if metadata.Resource != expectedResource {
 		t.Errorf("resource = %q, want %q", metadata.Resource, expectedResource)
 	}
@@ -353,4 +371,3 @@ func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
 		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
 	}
 }
-

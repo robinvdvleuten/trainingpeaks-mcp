@@ -13,6 +13,8 @@ severity: critical
 tags: [chromedp, docker, headless-shell, remote-allocator, devtools-protocol, authentication, production]
 ---
 
+> **Note:** This approach has been superseded by [on-demand-chrome-authentication-20260122.md](../performance-issues/on-demand-chrome-authentication-20260122.md) which uses exec allocator for better resource efficiency. The remote allocator approach documented here is kept for historical reference.
+
 # Troubleshooting: chromedp fails in Docker with "context deadline exceeded"
 
 ## Problem

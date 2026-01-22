@@ -24,19 +24,18 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # ==============================================================================
 FROM chromedp/headless-shell:stable
 
-# Chrome DevTools URL for connecting to the headless-shell Chrome instance
-ENV CHROME_DEVTOOLS_URL=ws://localhost:9222 \
+# Chrome binary path (picked up by CLI via env:"CHROME_PATH")
+ENV CHROME_PATH=/headless-shell/headless-shell \
     HOST=0.0.0.0
 
-# Install tini for proper signal handling and wget for health checks
+# Install tini for proper signal handling
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
-    wget \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Copy binary and entrypoint script
+# Copy binary from builder
 COPY --from=builder /trainingpeaks-mcp .
 
 # Expose default port
@@ -45,9 +44,5 @@ EXPOSE 8080
 # Use tini as init to handle signals and reap zombies
 ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 
-# Copy custom entrypoint script
-COPY docker/entrypoint.sh .
-RUN chmod +x entrypoint.sh
-
-# Start Chrome and the application via entrypoint script
-CMD ["./entrypoint.sh"]
+# Run the application (Chrome is launched on-demand during authentication)
+CMD ["./trainingpeaks-mcp"]
