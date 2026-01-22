@@ -27,27 +27,26 @@ FROM chromedp/headless-shell:stable
 # Chrome DevTools URL for connecting to the headless-shell Chrome instance
 ENV CHROME_DEVTOOLS_URL=ws://localhost:9222
 
-# Install tini for proper signal handling and zombie reaping
+# Install tini for proper signal handling and wget for health checks
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
+    wget \
     && rm -rf /var/lib/apt/lists/*
-
-# Create non-root user for security
-RUN groupadd -r app && useradd -r -g app app
 
 WORKDIR /app
 
-# Copy binary from builder with correct ownership
-COPY --chown=app:app --from=builder /trainingpeaks-mcp .
-
-# Switch to non-root user
-USER app
+# Copy binary and entrypoint script
+COPY --from=builder /trainingpeaks-mcp .
 
 # Expose default port
 EXPOSE 8080
 
 # Use tini as init to handle signals and reap zombies
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 
-# Run the application
-CMD ["./trainingpeaks-mcp"]
+# Copy custom entrypoint script
+COPY docker/entrypoint.sh .
+RUN chmod +x entrypoint.sh
+
+# Start Chrome and the application via entrypoint script
+CMD ["./entrypoint.sh"]
