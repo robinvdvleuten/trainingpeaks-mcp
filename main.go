@@ -72,6 +72,7 @@ func main() {
 	password := os.Getenv("TP_PASSWORD")
 	clientID := os.Getenv("OAUTH_CLIENT_ID")
 	appURL := os.Getenv("APP_URL")
+	chromeURL := os.Getenv("CHROME_DEVTOOLS_URL")
 
 	if username == "" || password == "" || clientID == "" {
 		logger.Error("missing required environment variables", "required", "TP_USERNAME, TP_PASSWORD, OAUTH_CLIENT_ID")
@@ -87,6 +88,7 @@ func main() {
 		session.WithHeadless(true),
 		session.WithLogger(logger),
 		session.WithTokenStore(tokenStore),
+		session.WithRemoteURL(chromeURL),
 	)
 
 	// Warm token cache and validate credentials at startup

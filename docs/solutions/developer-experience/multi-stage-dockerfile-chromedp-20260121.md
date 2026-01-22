@@ -192,6 +192,7 @@ chromedp.Flag("no-sandbox", true),  // Required in containers
 ## Related Issues
 
 - [token-cache-persistence-20260121.md](./token-cache-persistence-20260121.md) - OAuth2 token caching for faster container startup
+- [chromedp-remote-allocator-docker-20260122.md](../integration-issues/chromedp-remote-allocator-docker-20260122.md) - **Critical**: chromedp must use `NewRemoteAllocator` to connect to headless-shell's running Chrome instance
 - [chromedp/docker-headless-shell](https://github.com/chromedp/docker-headless-shell) - Official Docker image repository
 
 ## Verification

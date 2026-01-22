@@ -66,11 +66,20 @@ func WithTokenStore(store TokenStore) Option {
 	}
 }
 
+// WithRemoteURL sets the Chrome DevTools Protocol URL for connecting to an existing Chrome instance.
+// Use this when running in Docker with chromedp/headless-shell (e.g., "ws://localhost:9222").
+func WithRemoteURL(url string) Option {
+	return func(s *sessionAuthenticator) {
+		s.remoteURL = url
+	}
+}
+
 // sessionAuthenticator performs browser-based authentication.
 // It always authenticates when Token() is called - caching is handled by oauth2.ReuseTokenSource.
 type sessionAuthenticator struct {
 	credentials Credentials
 	headless    bool
+	remoteURL   string // Chrome DevTools URL for Docker (e.g., "ws://localhost:9222")
 	logger      *slog.Logger
 	store       TokenStore
 }
@@ -182,13 +191,23 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 }
 
 func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.CancelFunc) {
-	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("headless", s.headless),
-		chromedp.Flag("disable-gpu", true),
-		chromedp.Flag("no-sandbox", true),
-	)
+	var allocCtx context.Context
+	var allocCancel context.CancelFunc
 
-	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
+	if s.remoteURL != "" {
+		// Connect to existing Chrome instance (Docker with chromedp/headless-shell)
+		s.logger.Debug("connecting to remote Chrome", "url", s.remoteURL)
+		allocCtx, allocCancel = chromedp.NewRemoteAllocator(context.Background(), s.remoteURL)
+	} else {
+		// Launch new Chrome process (local development)
+		opts := append(chromedp.DefaultExecAllocatorOptions[:],
+			chromedp.Flag("headless", s.headless),
+			chromedp.Flag("disable-gpu", true),
+			chromedp.Flag("no-sandbox", true),
+		)
+		allocCtx, allocCancel = chromedp.NewExecAllocator(context.Background(), opts...)
+	}
+
 	ctx, ctxCancel := chromedp.NewContext(allocCtx)
 	ctx, timeoutCancel := context.WithTimeout(ctx, authTimeout)
 
