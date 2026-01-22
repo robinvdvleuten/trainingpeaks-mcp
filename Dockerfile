@@ -24,6 +24,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # ==============================================================================
 FROM chromedp/headless-shell:stable
 
+# Chrome DevTools URL for connecting to the headless-shell Chrome instance
+ENV CHROME_DEVTOOLS_URL=ws://localhost:9222
+
 # Install tini for proper signal handling and zombie reaping
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
