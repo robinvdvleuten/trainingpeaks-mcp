@@ -23,12 +23,8 @@ type FileTokenStore struct {
 	path string
 }
 
-// NewFileTokenStore creates a FileTokenStore.
-// If path is empty, defaults to ".session.json" in the current working directory.
+// NewFileTokenStore creates a FileTokenStore with the given path.
 func NewFileTokenStore(path string) *FileTokenStore {
-	if path == "" {
-		path = ".session.json"
-	}
 	return &FileTokenStore{path: path}
 }
 
