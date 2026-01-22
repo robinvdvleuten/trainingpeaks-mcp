@@ -32,8 +32,7 @@ var cli struct {
 
 // ChatGPT's fixed redirect URIs for OAuth.
 var chatGPTRedirectURIs = []string{
-	"https://chatgpt.com/aip/g/g-a-callback/oauth/callback",
-	"https://platform.openai.com/apps-manage/oauth",
+	"https://chatgpt.com/connector_platform_oauth_redirect",
 }
 
 // newLogger creates a logger with the specified level.
