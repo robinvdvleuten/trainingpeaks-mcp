@@ -24,9 +24,10 @@ import (
 )
 
 var cli struct {
-	Host     string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
-	Port     int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
-	LogLevel string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
+	Host           string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
+	Port           int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
+	LogLevel       string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
+	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the session file for token persistence." short:"s"`
 }
 
 // ChatGPT's fixed redirect URIs for OAuth.
@@ -80,7 +81,7 @@ func main() {
 	}
 
 	// Create token store for persistence (caches tokens across restarts)
-	tokenStore := session.NewFileTokenStore("")
+	tokenStore := session.NewFileTokenStore(cli.SessionFile)
 
 	// Create token source for authentication (uses oauth2.ReuseTokenSource for caching)
 	tokenSource := session.NewTokenSource(

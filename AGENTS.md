@@ -98,6 +98,7 @@ The server listens on `http://localhost:8080/mcp` by default.
 |------|-------|---------|---------|-------------|
 | `--host` | `-H` | `HOST` | `localhost` | Host to bind the server to |
 | `--port` | `-p` | `PORT` | `8080` | Port to bind the server to |
+| `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the session file for token persistence |
 
 **Precedence:** CLI flags > environment variables > defaults
 
