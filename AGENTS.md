@@ -129,6 +129,7 @@ Global flags (available on all commands):
 | `--host` | `-H` | `HOST` | `localhost` | Host to bind the server to |
 | `--port` | `-p` | `PORT` | `8080` | Port to bind the server to |
 | `--app-url` | `-a` | `APP_URL` | `http://HOST:PORT` | Public URL of the application (for OAuth issuer) |
+| `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
 
 **Precedence:** CLI flags > environment variables > defaults
 

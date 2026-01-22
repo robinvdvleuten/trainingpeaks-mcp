@@ -66,11 +66,12 @@ func WithTokenStore(store TokenStore) Option {
 	}
 }
 
-// WithRemoteURL sets the Chrome DevTools Protocol URL for connecting to an existing Chrome instance.
-// Use this when running in Docker with chromedp/headless-shell (e.g., "ws://localhost:9222").
-func WithRemoteURL(url string) Option {
+// WithChromePath sets the path to the Chrome executable.
+// Use this in Docker with chromedp/headless-shell (e.g., "/headless-shell/headless-shell").
+// If not set, chromedp will search standard locations automatically.
+func WithChromePath(path string) Option {
 	return func(s *sessionAuthenticator) {
-		s.remoteURL = url
+		s.chromePath = path
 	}
 }
 
@@ -79,7 +80,7 @@ func WithRemoteURL(url string) Option {
 type sessionAuthenticator struct {
 	credentials Credentials
 	headless    bool
-	remoteURL   string // Chrome DevTools URL for Docker (e.g., "ws://localhost:9222")
+	chromePath  string // Path to Chrome executable (e.g., "/headless-shell/headless-shell")
 	logger      *slog.Logger
 	store       TokenStore
 }
@@ -191,30 +192,34 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 }
 
 func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.CancelFunc) {
-	var allocCtx context.Context
-	var allocCancel context.CancelFunc
+	opts := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.Flag("headless", s.headless),
+		chromedp.Flag("disable-gpu", true),
+		chromedp.Flag("no-sandbox", true),
+		chromedp.Flag("disable-dev-shm-usage", true),
+		// Memory optimization flags
+		chromedp.Flag("disable-software-rasterizer", true),
+		chromedp.Flag("disable-extensions", true),
+		chromedp.Flag("disable-background-networking", true),
+		chromedp.Flag("disable-sync", true),
+		chromedp.Flag("disable-translate", true),
+		chromedp.Flag("no-first-run", true),
+		chromedp.Flag("safebrowsing-disable-auto-update", true),
+	)
 
-	if s.remoteURL != "" {
-		// Connect to existing Chrome instance (Docker with chromedp/headless-shell)
-		s.logger.Debug("connecting to remote Chrome", "url", s.remoteURL)
-		allocCtx, allocCancel = chromedp.NewRemoteAllocator(context.Background(), s.remoteURL)
-	} else {
-		// Launch new Chrome process (local development)
-		opts := append(chromedp.DefaultExecAllocatorOptions[:],
-			chromedp.Flag("headless", s.headless),
-			chromedp.Flag("disable-gpu", true),
-			chromedp.Flag("no-sandbox", true),
-		)
-		allocCtx, allocCancel = chromedp.NewExecAllocator(context.Background(), opts...)
+	if s.chromePath != "" {
+		s.logger.Debug("using custom Chrome path", "path", s.chromePath)
+		opts = append(opts, chromedp.ExecPath(s.chromePath))
 	}
 
+	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
 	ctx, ctxCancel := chromedp.NewContext(allocCtx)
 	ctx, timeoutCancel := context.WithTimeout(ctx, authTimeout)
 
 	return ctx, func() {
 		timeoutCancel()
 		ctxCancel()
-		allocCancel()
+		allocCancel() // This terminates the Chrome process
 	}
 }
 
