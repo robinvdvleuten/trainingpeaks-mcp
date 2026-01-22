@@ -1,7 +1,11 @@
+*.md
 *_test.go
 /.cursor/
+/.dockerignore
 /.env*
 /.git*
 /.session.json
+/Dockerfile
 /docs/
+/fly.toml
 /trainingpeaks-mcp
