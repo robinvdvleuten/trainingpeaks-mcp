@@ -26,6 +26,7 @@ import (
 var cli struct {
 	Host        string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
 	Port        int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
+	AppURL      string `env:"APP_URL" help:"Public URL of the application (for OAuth issuer). Defaults to http://HOST:PORT" short:"a"`
 	LogLevel    string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
 	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the session file for token persistence." short:"s"`
 }
@@ -71,7 +72,6 @@ func main() {
 	username := os.Getenv("TP_USERNAME")
 	password := os.Getenv("TP_PASSWORD")
 	clientID := os.Getenv("OAUTH_CLIENT_ID")
-	appURL := os.Getenv("APP_URL")
 	chromeURL := os.Getenv("CHROME_DEVTOOLS_URL")
 
 	if username == "" || password == "" || clientID == "" {
@@ -121,7 +121,8 @@ func main() {
 	addr := net.JoinHostPort(cli.Host, strconv.Itoa(cli.Port))
 
 	// Application URL (must match how server is accessed externally)
-	// Set APPLICATION_URL for production (e.g., https://your-domain.com)
+	// Set APP_URL for production (e.g., https://your-domain.com)
+	appURL := cli.AppURL
 	if appURL == "" {
 		appURL = fmt.Sprintf("http://%s", addr)
 	}
