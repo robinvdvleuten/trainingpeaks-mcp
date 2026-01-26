@@ -191,8 +191,15 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 	// Register endpoints
 	// IMPORTANT: Register specific routes BEFORE the catch-all OIDC handler
 	mux := http.NewServeMux()
+
 	mux.Handle("/mcp", mcpWithCORSAndAuth)
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
+
+	// Health check endpoint (no auth required)
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
 
 	// CORS handler for OIDC endpoints
 	corsHandler := cors.AllowAll().Handler(oidcHandler)
