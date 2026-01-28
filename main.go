@@ -153,7 +153,7 @@ func main() {
 		}
 	}()
 
-	logger.Info("MCP server started", "addr", addr, "endpoint", "/mcp", "auth", "enabled")
+	logger.Info("MCP server started", "addr", addr, "endpoint", "/sse", "auth", "enabled")
 
 	// Wait for shutdown signal
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
