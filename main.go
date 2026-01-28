@@ -16,19 +16,25 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
-	"github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
+	mcpserver "github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/oauth"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/server"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 )
 
 var cli struct {
-	Host        string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
-	Port        int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
-	AppURL      string `env:"APP_URL" help:"Public URL of the application (for OAuth issuer). Defaults to http://HOST:PORT" short:"a"`
 	LogLevel    string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
 	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the session file for token persistence." short:"s"`
+
+	Stdio struct{} `cmd:"" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
+	
+	SSE struct {
+		Host   string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
+		Port   int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
+		AppURL string `env:"APP_URL" help:"Public URL of the application (for OAuth issuer). Defaults to http://HOST:PORT" short:"a"`
+	} `cmd:"" help:"Serve via SSE endpoint (for ChatGPT integration)."`
 }
 
 // ChatGPT's fixed redirect URIs for OAuth.
@@ -58,7 +64,7 @@ func newLogger(level string) (*slog.Logger, error) {
 }
 
 func main() {
-	kong.Parse(&cli,
+	ctx := kong.Parse(&cli,
 		kong.Name("trainingpeaks-mcp"),
 		kong.Description("MCP server for TrainingPeaks fitness data"),
 	)
@@ -69,20 +75,45 @@ func main() {
 		os.Exit(1)
 	}
 
-	username := os.Getenv("TP_USERNAME")
-	password := os.Getenv("TP_PASSWORD")
-	clientID := os.Getenv("OAUTH_CLIENT_ID")
-	chromeURL := os.Getenv("CHROME_DEVTOOLS_URL")
-
-	if username == "" || password == "" || clientID == "" {
-		logger.Error("missing required environment variables", "required", "TP_USERNAME, TP_PASSWORD, OAUTH_CLIENT_ID")
+	// Initialize shared resources (auth, API client, MCP server)
+	mcpServer, err := initializeMCPServer(logger, cli.SessionFile)
+	if err != nil {
+		logger.Error("initialization failed", "error", err)
 		os.Exit(1)
 	}
 
+	// Route to appropriate transport handler
+	switch ctx.Command() {
+	case "stdio", "":
+		// Default: stdio transport (Claude Desktop, Cursor, etc.)
+		if err := runStdio(mcpServer, logger); err != nil {
+			logger.Error("stdio server error", "error", err)
+			os.Exit(1)
+		}
+
+	case "sse":
+		// SSE transport (ChatGPT integration)
+		if err := runSSE(mcpServer, cli.SSE.Host, cli.SSE.Port, cli.SSE.AppURL, logger); err != nil {
+			logger.Error("sse server error", "error", err)
+			os.Exit(1)
+		}
+	}
+}
+
+// initializeMCPServer creates the MCP server with all shared resources.
+func initializeMCPServer(logger *slog.Logger, sessionFile string) (*mcp.Server, error) {
+	username := os.Getenv("TP_USERNAME")
+	password := os.Getenv("TP_PASSWORD")
+
+	if username == "" || password == "" {
+		return nil, errors.New("missing required environment variables: TP_USERNAME, TP_PASSWORD")
+	}
+
 	// Create token store for persistence (caches tokens across restarts)
-	tokenStore := session.NewFileTokenStore(cli.SessionFile)
+	tokenStore := session.NewFileTokenStore(sessionFile)
 
 	// Create token source for authentication (uses oauth2.ReuseTokenSource for caching)
+	chromeURL := os.Getenv("CHROME_DEVTOOLS_URL")
 	tokenSource := session.NewTokenSource(
 		session.Credentials{Username: username, Password: password},
 		session.WithHeadless(true),
@@ -93,8 +124,7 @@ func main() {
 
 	// Warm token cache and validate credentials at startup
 	if _, err := tokenSource.Token(); err != nil {
-		logger.Error("authentication failed", "error", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("authentication failed: %w", err)
 	}
 
 	// Create API client
@@ -103,26 +133,41 @@ func main() {
 		api.WithLogger(logger),
 	)
 	if err != nil {
-		logger.Error("failed to create API client", "error", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}
 
-	// Create MCP server with all tools
-	mcpServer := mcp.NewServer(client, mcp.WithLogger(logger))
+	// Create and return MCP server with all tools
+	return mcpserver.NewServer(client, mcpserver.WithLogger(logger)), nil
+}
+
+// runStdio serves the MCP protocol via stdin/stdout.
+func runStdio(mcpServer *mcp.Server, logger *slog.Logger) error {
+	logger.Info("MCP server started", "transport", "stdio")
+
+	// Create stdio handler
+	stdioHandler := mcpserver.NewStdioHandler(mcpServer)
+
+	// Run server on stdin/stdout
+	return stdioHandler.Run(context.Background())
+}
+
+// runSSE serves the MCP protocol via Server-Sent Events (HTTP).
+func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, logger *slog.Logger) error {
+	clientID := os.Getenv("OAUTH_CLIENT_ID")
+	if clientID == "" {
+		return errors.New("missing required environment variable: OAUTH_CLIENT_ID")
+	}
 
 	// Generate RSA key for JWT signing
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		logger.Error("failed to generate signing key", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
 	// Server address
-	addr := net.JoinHostPort(cli.Host, strconv.Itoa(cli.Port))
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
 
 	// Application URL (must match how server is accessed externally)
-	// Set APP_URL for production (e.g., https://your-domain.com)
-	appURL := cli.AppURL
 	if appURL == "" {
 		appURL = fmt.Sprintf("http://%s", addr)
 	}
@@ -132,8 +177,7 @@ func main() {
 		oauth.WithStaticClient(clientID, chatGPTRedirectURIs, []string{"openid"}),
 	)
 	if err != nil {
-		logger.Error("failed to create OIDC provider", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to create OIDC provider: %w", err)
 	}
 
 	logger.Debug("OAuth client registered", "client_id", clientID)
@@ -153,26 +197,28 @@ func main() {
 		}
 	}()
 
-	logger.Info("MCP server started", "addr", addr, "endpoint", "/sse", "auth", "enabled")
+	logger.Info("MCP server started", "transport", "sse", "addr", addr, "endpoint", "/sse", "auth", "enabled")
 
 	// Wait for shutdown signal
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	shutdownCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	<-ctx.Done()
+	<-shutdownCtx.Done()
 
 	// Graceful shutdown with fallback to force-close
 	logger.Info("shutting down...")
 
 	// Short timeout - SSE connections won't close gracefully anyway
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	timeout, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	if err := srv.Shutdown(timeout); err != nil {
 		// Timeout expected with active SSE connections - force close
 		logger.Debug("graceful shutdown timed out, forcing close", "error", err)
 		srv.Close()
 	}
 	logger.Info("MCP server stopped")
+
+	return nil
 }
 
 // tokenValidatorAdapter adapts oauth.Provider to server.TokenValidator interface.

@@ -52,53 +52,83 @@ main.go                    # Entry point, wiring only
 
 ## Running the Server
 
+The server supports two transport modes:
+
+### Default Mode: Stdio (Claude Desktop, Cursor, etc.)
+
 ```bash
-# Required environment variables
+# Required environment variables (both modes)
 export TP_USERNAME="your-trainingpeaks-username"
 export TP_PASSWORD="your-trainingpeaks-password"
+
+# For SSE mode (ChatGPT), also required:
 export OAUTH_CLIENT_ID="chatgpt-mcp-client"  # Pre-registered client ID
 
-# Optional: Set public URL for production (behind reverse proxy)
-export APP_URL="https://your-domain.com"
-
-# Run directly (defaults to localhost:8080)
+# Default: serve via stdin/stdout
 go run .
 
-# Or build and run
+# Or with explicit command
+go run . stdio
+
+# Build and run
 go build -o trainingpeaks-mcp .
 ./trainingpeaks-mcp
+```
 
-# Configure host/port via CLI options
-./trainingpeaks-mcp --host 0.0.0.0 --port 9000
-./trainingpeaks-mcp -H 0.0.0.0 -p 9000  # Short form
+### SSE Mode (ChatGPT Integration)
 
-# Or via environment variables (CLI flags take precedence)
-HOST=0.0.0.0 PORT=9000 ./trainingpeaks-mcp
+```bash
+# Serve via HTTP/SSE (requires OAUTH_CLIENT_ID)
+./trainingpeaks-mcp sse
+
+# Configure host/port
+./trainingpeaks-mcp sse --host 0.0.0.0 --port 9000
+./trainingpeaks-mcp sse -H 0.0.0.0 -p 9000
+
+# With environment variables (CLI flags take precedence)
+HOST=0.0.0.0 PORT=9000 ./trainingpeaks-mcp sse
+
+# Set public URL for production (behind reverse proxy)
+./trainingpeaks-mcp sse --app-url https://your-domain.com
 
 # View all options
 ./trainingpeaks-mcp --help
+./trainingpeaks-mcp sse --help
 ```
 
-The server listens on `http://localhost:8080/mcp` by default.
+The SSE server listens on `http://localhost:8080` by default, with MCP endpoint at `/sse`.
 
 ### Server Endpoints
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `/mcp` | Bearer token | MCP protocol endpoint (JSON-RPC) |
+| `/sse` | Bearer token | Server-Sent Events endpoint for ChatGPT integration (uses go-sdk NewSSEHandler) |
 | `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
 | `/.well-known/openid-configuration` | None | OIDC Discovery (RFC 8414) |
 | `/.well-known/jwks.json` | None | JSON Web Key Set for token verification |
 | `/authorize` | None | OAuth 2.0 Authorization endpoint |
 | `/token` | None | OAuth 2.0 Token endpoint |
+| `/health` | None | Health check endpoint |
 
-### CLI Options
+### CLI Structure
+
+Global flags (available on all commands):
+
+| Flag | Short | Env Var | Default | Description |
+|------|-------|---------|---------|-------------|
+| `--log-level` | `-l` | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
+| `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the session file for token persistence |
+
+**Stdio subcommand:** `trainingpeaks-mcp stdio [flags]` (default if no subcommand specified)
+- No additional flags
+
+**SSE subcommand:** `trainingpeaks-mcp sse [flags]`
 
 | Flag | Short | Env Var | Default | Description |
 |------|-------|---------|---------|-------------|
 | `--host` | `-H` | `HOST` | `localhost` | Host to bind the server to |
 | `--port` | `-p` | `PORT` | `8080` | Port to bind the server to |
-| `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the session file for token persistence |
+| `--app-url` | `-a` | `APP_URL` | `http://HOST:PORT` | Public URL of the application (for OAuth issuer) |
 
 **Precedence:** CLI flags > environment variables > defaults
 
@@ -111,7 +141,7 @@ The server uses OAuth 2.0 with PKCE for authentication. A single pre-registered 
 2. Client initiates Authorization Code flow with PKCE to `/authorize`
 3. Server auto-approves (single-user mode) and returns auth code
 4. Client exchanges code for tokens at `/token`
-5. Client accesses `/mcp` with Bearer token
+5. Client accesses `/sse` with Bearer token
 
 **ChatGPT Integration:**
 Configure the MCP connector with:
@@ -309,7 +339,7 @@ curl http://localhost:8080/.well-known/openid-configuration
 curl http://localhost:8080/.well-known/oauth-protected-resource
 ```
 
-**Note:** The MCP endpoint requires OAuth authentication. Use the OAuth flow to obtain a token before calling `/mcp`.
+**Note:** The `/sse` endpoint requires OAuth authentication. Use the OAuth flow to obtain a token before calling it. For stdio transport, no authentication is required.
 
 ## Common Tasks
 
