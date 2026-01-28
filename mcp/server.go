@@ -2,6 +2,7 @@
 package mcp
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,4 +46,19 @@ func NewServer(client *api.Client, opts ...Option) *mcp.Server {
 	registerTools(server, client)
 
 	return server
+}
+
+// NewStdioHandler creates a handler for serving MCP via stdio transport.
+func NewStdioHandler(server *mcp.Server) *StdioHandler {
+	return &StdioHandler{server: server}
+}
+
+// StdioHandler serves MCP protocol via stdin/stdout.
+type StdioHandler struct {
+	server *mcp.Server
+}
+
+// Run starts the MCP server on the stdio transport.
+func (h *StdioHandler) Run(ctx context.Context) error {
+	return h.server.Run(ctx, &mcp.StdioTransport{})
 }
