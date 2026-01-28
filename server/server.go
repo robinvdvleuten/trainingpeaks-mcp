@@ -68,7 +68,7 @@ func WithAppURL(url string) Option {
 // Protected Resource Metadata (RFC 9728).
 func protectedResourceMetadataHandler(appURL string) http.Handler {
 	metadata := &oauthex.ProtectedResourceMetadata{
-		Resource:               appURL + "/mcp",
+		Resource:               appURL + "/sse",
 		AuthorizationServers:   []string{appURL}, // Points to OIDC provider
 		ScopesSupported:        []string{"openid"},
 		BearerMethodsSupported: []string{"header"},
@@ -159,14 +159,10 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		opt(cfg)
 	}
 
-	// Create MCP handler
-	mcpHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
+	// Create SSE handler for ChatGPT integration
+	sseHandler := gomcp.NewSSEHandler(func(r *http.Request) *gomcp.Server {
 		return mcpServer
-	}, &gomcp.StreamableHTTPOptions{
-		// Stateless mode treats each request independently, avoiding session initialization issues
-		Stateless: true,
-		Logger:    cfg.logger,
-	})
+	}, nil)
 
 	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
@@ -176,8 +172,8 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		},
 	)
 
-	// CORS configuration for MCP endpoint (allows browser-based clients like MCP Inspector)
-	mcpCORS := cors.New(cors.Options{
+	// CORS configuration for SSE endpoint (allows browser-based clients like MCP Inspector)
+	sseCORS := cors.New(cors.Options{
 		AllowOriginFunc:  func(origin string) bool { return true },
 		AllowedMethods:   []string{"GET", "POST", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
@@ -185,14 +181,11 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		AllowCredentials: true,
 	})
 
-	// MCP handler with CORS wrapping auth
-	mcpWithCORSAndAuth := mcpCORS.Handler(authMiddleware(mcpHandler))
-
 	// Register endpoints
 	// IMPORTANT: Register specific routes BEFORE the catch-all OIDC handler
 	mux := http.NewServeMux()
 
-	mux.Handle("/mcp", mcpWithCORSAndAuth)
+	mux.Handle("/sse", sseCORS.Handler(authMiddleware(sseHandler)))
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
 
 	// Health check endpoint (no auth required)
@@ -201,12 +194,9 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		w.Write([]byte("OK"))
 	})
 
-	// CORS handler for OIDC endpoints
-	corsHandler := cors.AllowAll().Handler(oidcHandler)
-
 	// Mount OIDC handler LAST with CORS support - it serves:
 	// /.well-known/openid-configuration, /.well-known/jwks.json, /authorize, /token
-	mux.Handle("/", corsHandler)
+	mux.Handle("/", cors.AllowAll().Handler(oidcHandler))
 
 	return &Server{
 		httpServer: &http.Server{
