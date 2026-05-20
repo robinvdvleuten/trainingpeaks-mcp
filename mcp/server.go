@@ -35,6 +35,10 @@ func NewServer(client *api.Client, opts ...Option) *mcp.Server {
 
 	serverOpts := &mcp.ServerOptions{
 		Logger: cfg.logger,
+		// Explicitly set capabilities - disable logging, enable tools
+		Capabilities: &mcp.ServerCapabilities{
+			Tools: &mcp.ToolCapabilities{ListChanged: true},
+		},
 	}
 
 	server := mcp.NewServer(&mcp.Implementation{
