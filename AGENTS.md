@@ -10,9 +10,9 @@ This document provides context for AI agents working on this codebase.
 
 | Component | Technology |
 |-----------|------------|
-| Language | Go 1.23+ |
+| Language | Go 1.24+ |
 | MCP SDK | `github.com/modelcontextprotocol/go-sdk` |
-| Transport | Streamable HTTP (JSON-RPC over HTTP) |
+| Transport | Stdio by default; HTTP/SSE for ChatGPT/OAuth clients |
 | OAuth | `github.com/luikyv/go-oidc` (OIDC provider with PKCE) |
 | TP Auth | Browser automation via chromedp |
 | Logging | `log/slog` to stdout |
@@ -118,6 +118,7 @@ Global flags (available on all commands):
 |------|-------|---------|---------|-------------|
 | `--log-level` | `-l` | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
 | `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the session file for token persistence |
+| `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
 
 **Stdio subcommand:** `trainingpeaks-mcp stdio [flags]` (default if no subcommand specified)
 - No additional flags
@@ -129,7 +130,6 @@ Global flags (available on all commands):
 | `--host` | `-H` | `HOST` | `localhost` | Host to bind the server to |
 | `--port` | `-p` | `PORT` | `8080` | Port to bind the server to |
 | `--app-url` | `-a` | `APP_URL` | `http://HOST:PORT` | Public URL of the application (for OAuth issuer) |
-| `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
 
 **Precedence:** CLI flags > environment variables > defaults
 
@@ -287,18 +287,17 @@ TrainingPeaks is a Single Page Application (SPA) with complex auth:
 3. SPA makes API calls to `tpapi.trainingpeaks.com` (third origin)
 4. CORS prevents reading cross-origin response bodies
 
-### Solution: Request Header Capture
+### Solution: Token Endpoint Response Capture
 
-The token is available in **outgoing request headers**, not response bodies:
+The token is captured from the TrainingPeaks token endpoint response via Chrome DevTools Protocol:
 
 ```go
 // In session/session.go - simplified concept
-page.On("request", func(request) {
-    if request.URL().Contains("tpapi.trainingpeaks.com") {
-        authHeader := request.Headers()["authorization"]
-        if strings.HasPrefix(authHeader, "Bearer ") {
-            token = strings.TrimPrefix(authHeader, "Bearer ")
-        }
+chromedp.ListenTarget(ctx, func(ev any) {
+    e, ok := ev.(*network.EventResponseReceived)
+    if ok && strings.Contains(e.Response.URL, "tpapi.trainingpeaks.com/users/v3/token") {
+        body := network.GetResponseBody(e.RequestID)
+        // Parse token.access_token, token.refresh_token, token.expires_in
     }
 })
 ```
@@ -309,13 +308,13 @@ page.On("request", func(request) {
 |------|--------|
 | Login URL | `https://home.trainingpeaks.com/login` |
 | Uses username | NOT email address |
-| Token location | Request `Authorization: Bearer` header |
+| Token location | `/users/v3/token` response body |
 | API base | `https://tpapi.trainingpeaks.com` |
 | User endpoint | `/users/v3/user` |
 
 ### What Didn't Work
 
-1. **CDP Response Body Interception**: `Network.getResponseBody` fails with "No resource with given identifier"
+1. **Long-running remote Chrome**: Higher memory use and operational complexity in Docker
 2. **Puppeteer `response.text()`**: Cross-origin bodies not accessible
 3. **Stealth plugins**: Over-engineered - TrainingPeaks doesn't need them
 
@@ -330,8 +329,8 @@ go test ./...
 # Run API tests only
 go test ./api/...
 
-# Start server (in one terminal)
-TP_USERNAME=test TP_PASSWORD=test OAUTH_CLIENT_ID=test-client go run .
+# Start SSE server (in one terminal)
+TP_USERNAME=test TP_PASSWORD=test OAUTH_CLIENT_ID=test-client go run . sse
 
 # Test OIDC discovery
 curl http://localhost:8080/.well-known/openid-configuration
@@ -366,7 +365,7 @@ Add new endpoints in `server/server.go` inside the `NewServer()` function:
 ```go
 // Register endpoints
 mux := http.NewServeMux()
-mux.Handle("/mcp", handler)
+mux.Handle("/sse", handler)
 mux.HandleFunc("/health", healthHandler)  // Add new endpoints here
 ```
 

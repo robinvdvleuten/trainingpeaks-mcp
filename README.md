@@ -1,1 +1,235 @@
-# TrainingPeaks MCP
+# TrainingPeaks MCP Server
+
+An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fitness data to AI assistants. Access your workouts, performance metrics (CTL/ATL/TSB), peaks/PRs, equipment, events, and settings through natural language.
+
+## Features
+
+- **15 MCP tools** for comprehensive TrainingPeaks data access
+- **Stdio transport** for local clients like Cursor and Claude Desktop
+- **HTTP/SSE transport with OAuth 2.0 + PKCE** for hosted clients like ChatGPT
+- **Token caching** - browser auth only runs when token expires (~23h)
+- **Docker ready** with chromedp/headless-shell
+
+## Quick Start
+
+```bash
+# Clone and build
+git clone https://github.com/robinvdvleuten/trainingpeaks-mcp.git
+cd trainingpeaks-mcp
+go build -o trainingpeaks-mcp .
+
+# Set TrainingPeaks credentials
+export TP_USERNAME="your-trainingpeaks-username"  # NOT email
+export TP_PASSWORD="your-password"
+
+# Run over stdio (default)
+./trainingpeaks-mcp
+
+# Or run HTTP/SSE mode for ChatGPT-style OAuth clients
+export OAUTH_CLIENT_ID="chatgpt-mcp-client"
+./trainingpeaks-mcp sse
+```
+
+## Configuration
+
+### Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `TP_USERNAME` | Yes | TrainingPeaks username (not email) |
+| `TP_PASSWORD` | Yes | TrainingPeaks password |
+| `OAUTH_CLIENT_ID` | SSE only | Pre-registered OAuth client ID |
+| `HOST` | No | SSE host, default `localhost` |
+| `PORT` | No | SSE port, default `8080` |
+| `APP_URL` | No | Public URL used as OAuth issuer/resource base |
+| `SESSION_FILE` | No | Token cache path, default `.session.json` |
+| `CHROME_PATH` | No | Chrome executable path for browser automation |
+| `LOG_LEVEL` | No | `debug`, `info`, `warn`, or `error` |
+
+### CLI Options
+
+```
+Usage: trainingpeaks-mcp [flags] <command>
+
+Commands:
+  stdio   Serve via stdin/stdout (default)
+  sse     Serve via HTTP/SSE
+
+Global flags:
+  -l, --log-level="info"               Log level ($LOG_LEVEL)
+  -s, --session-file=".session.json"   Token cache path ($SESSION_FILE)
+      --chrome-path=STRING             Chrome executable path ($CHROME_PATH)
+
+SSE flags:
+  -H, --host="localhost"               Host to bind ($HOST)
+  -p, --port=8080                      Port to bind ($PORT)
+  -a, --app-url=STRING                 Public application URL ($APP_URL)
+```
+
+CLI flags take precedence over environment variables.
+
+## Client Setup
+
+### Cursor (Local Stdio)
+
+Add to `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "trainingpeaks": {
+      "command": "/path/to/trainingpeaks-mcp",
+      "env": {
+        "TP_USERNAME": "your-trainingpeaks-username",
+        "TP_PASSWORD": "your-password"
+      }
+    }
+  }
+}
+```
+
+### Claude Desktop (Local Stdio)
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "trainingpeaks": {
+      "command": "/path/to/trainingpeaks-mcp",
+      "env": {
+        "TP_USERNAME": "your-trainingpeaks-username",
+        "TP_PASSWORD": "your-password"
+      }
+    }
+  }
+}
+```
+
+### ChatGPT (HTTP/SSE)
+
+Run the server in SSE mode and configure the MCP connector with:
+
+- Server URL: `http://localhost:8080` or your public `APP_URL`
+- OAuth Client ID: your `OAUTH_CLIENT_ID` value
+
+The MCP endpoint itself is `/sse`; clients discover OAuth metadata from the server root.
+
+## Docker
+
+```bash
+# Build
+docker build -t trainingpeaks-mcp .
+
+# Run (--shm-size is required for Chromium)
+docker run -d \
+  -p 8080:8080 \
+  -e TP_USERNAME="user" \
+  -e TP_PASSWORD="pass" \
+  -e OAUTH_CLIENT_ID="chatgpt-mcp-client" \
+  --shm-size=2g \
+  trainingpeaks-mcp ./trainingpeaks-mcp sse --host 0.0.0.0
+```
+
+The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal handling via tini.
+
+## MCP Tools
+
+### User & Settings
+
+| Tool | Description |
+|------|-------------|
+| `get_user` | Get current user profile |
+| `get_athlete_id` | Get athlete ID for subsequent calls |
+| `get_settings` | Get training zones, thresholds, profile |
+| `get_workout_types` | Get master list of workout types |
+
+### Workouts & Calendar
+
+| Tool | Description |
+|------|-------------|
+| `get_workouts` | List workouts in date range |
+| `get_workout` | Get single workout summary |
+| `get_workout_details` | Get workout with detailed metrics |
+| `get_availability` | Get availability periods |
+| `get_calendar_notes` | Get calendar notes |
+
+### Performance & Peaks
+
+| Tool | Description |
+|------|-------------|
+| `get_performance_data` | Get CTL/ATL/TSB fitness metrics |
+| `get_peaks` | Get peaks for sport+type (power, HR, etc.) |
+| `get_all_peaks` | Get all peaks for a sport |
+| `get_workout_peaks` | Get PRs from a specific workout |
+
+### Equipment & Events
+
+| Tool | Description |
+|------|-------------|
+| `get_equipment` | List bikes, shoes, etc. |
+| `get_events` | List races and events |
+
+Most tools require `athleteId` - call `get_athlete_id` first.
+
+## Architecture
+
+```
+main.go           # Entry point, CLI parsing, wiring
+├── server/       # HTTP/SSE server with OAuth middleware
+├── mcp/          # MCP server + 15 tool handlers
+├── api/          # TrainingPeaks API client (9 services)
+└── session/      # Browser-based TrainingPeaks token capture
+```
+
+**Design principles:**
+
+- `api/` has zero MCP knowledge
+- `mcp/` tool handlers are thin wrappers (no business logic)
+- Token caching in `.session.json` survives restarts
+
+## Development
+
+```bash
+# Run tests
+go test ./...
+
+# Run stdio mode
+TP_USERNAME=user TP_PASSWORD=pass go run .
+
+# Run SSE mode
+TP_USERNAME=user TP_PASSWORD=pass OAUTH_CLIENT_ID=test-client go run . sse
+
+# Check HTTP health in SSE mode
+curl http://localhost:8080/health
+```
+
+### Adding a Tool
+
+1. Add method to `api/{service}.go`
+2. Create input struct in `mcp/tools.go` (json tags only)
+3. Add output wrapper if return is slice/primitive
+4. Register with `mcp.AddTool()` in appropriate function
+
+## Authentication Flow
+
+TrainingPeaks uses complex SPA authentication. The server captures TrainingPeaks API tokens via browser automation:
+
+1. Headless Chrome navigates to `home.trainingpeaks.com/login`
+2. Submits credentials, follows redirects to `app.trainingpeaks.com`
+3. Captures the `/users/v3/token` API response via Chrome DevTools Protocol
+4. Caches token to `.session.json` (valid ~23h)
+
+Subsequent startups load cached token - browser only runs when expired.
+
+## Endpoints
+
+| Endpoint | Auth | Description |
+|----------|------|-------------|
+| `/sse` | OAuth bearer token | MCP SSE transport |
+| `/.well-known/oauth-protected-resource` | None | RFC 9728 metadata |
+| `/.well-known/openid-configuration` | None | OIDC discovery |
+| `/.well-known/jwks.json` | None | JSON Web Key Set |
+| `/authorize` | None | OAuth authorization endpoint |
+| `/token` | None | OAuth token endpoint |
+| `/health` | None | Health check |
