@@ -29,7 +29,7 @@ var cli struct {
 	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the session file for token persistence." short:"s"`
 	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
 
-	Stdio struct{} `cmd:"" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
+	Stdio struct{} `cmd:"" default:"1" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
 
 	SSE struct {
 		Host   string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
@@ -59,7 +59,7 @@ func newLogger(level string) (*slog.Logger, error) {
 		return nil, fmt.Errorf("invalid log level %q, must be one of: debug, info, warn, error", level)
 	}
 
-	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 		Level: logLevel,
 	})), nil
 }
