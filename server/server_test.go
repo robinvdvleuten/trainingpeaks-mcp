@@ -347,9 +347,10 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 		t.Errorf("authorization_servers = %v, want [%s]", metadata.AuthorizationServers, appURL)
 	}
 
-	// Check scopes_supported
-	if len(metadata.ScopesSupported) != 1 || metadata.ScopesSupported[0] != "openid" {
-		t.Errorf("scopes_supported = %v, want [openid]", metadata.ScopesSupported)
+	for _, scope := range []string{"openid", "offline_access"} {
+		if !contains(metadata.ScopesSupported, scope) {
+			t.Errorf("scopes_supported = %v, want to contain %q", metadata.ScopesSupported, scope)
+		}
 	}
 }
 
@@ -370,4 +371,78 @@ func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
 	if cors != "*" {
 		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
 	}
+}
+
+func TestServer_AuthorizationServerMetadata(t *testing.T) {
+	t.Parallel()
+
+	mcpServer := createTestMCPServer()
+	appURL := "https://api.example.com"
+	srv := newTestServer(mcpServer, "test-secret", WithAppURL(appURL))
+
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil)
+
+	rec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	contentType := rec.Header().Get("Content-Type")
+	if contentType != "application/json" {
+		t.Errorf("Content-Type = %q, want %q", contentType, "application/json")
+	}
+
+	cors := rec.Header().Get("Access-Control-Allow-Origin")
+	if cors != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
+	}
+
+	var metadata oauthex.AuthServerMeta
+	if err := json.NewDecoder(rec.Body).Decode(&metadata); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if metadata.Issuer != appURL {
+		t.Errorf("issuer = %q, want %q", metadata.Issuer, appURL)
+	}
+	if metadata.AuthorizationEndpoint != appURL+"/authorize" {
+		t.Errorf("authorization_endpoint = %q, want %q", metadata.AuthorizationEndpoint, appURL+"/authorize")
+	}
+	if metadata.TokenEndpoint != appURL+"/token" {
+		t.Errorf("token_endpoint = %q, want %q", metadata.TokenEndpoint, appURL+"/token")
+	}
+	if metadata.JWKSURI != appURL+"/.well-known/jwks.json" {
+		t.Errorf("jwks_uri = %q, want %q", metadata.JWKSURI, appURL+"/.well-known/jwks.json")
+	}
+
+	if len(metadata.ResponseTypesSupported) != 1 || metadata.ResponseTypesSupported[0] != "code" {
+		t.Errorf("response_types_supported = %v, want [code]", metadata.ResponseTypesSupported)
+	}
+	for _, grantType := range []string{"authorization_code", "refresh_token"} {
+		if !contains(metadata.GrantTypesSupported, grantType) {
+			t.Errorf("grant_types_supported = %v, want to contain %q", metadata.GrantTypesSupported, grantType)
+		}
+	}
+	if len(metadata.TokenEndpointAuthMethodsSupported) != 1 || metadata.TokenEndpointAuthMethodsSupported[0] != "none" {
+		t.Errorf("token_endpoint_auth_methods_supported = %v, want [none]", metadata.TokenEndpointAuthMethodsSupported)
+	}
+	if len(metadata.CodeChallengeMethodsSupported) != 1 || metadata.CodeChallengeMethodsSupported[0] != "S256" {
+		t.Errorf("code_challenge_methods_supported = %v, want [S256]", metadata.CodeChallengeMethodsSupported)
+	}
+	for _, scope := range []string{"openid", "offline_access"} {
+		if !contains(metadata.ScopesSupported, scope) {
+			t.Errorf("scopes_supported = %v, want to contain %q", metadata.ScopesSupported, scope)
+		}
+	}
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }

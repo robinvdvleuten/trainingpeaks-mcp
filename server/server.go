@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -70,11 +71,45 @@ func protectedResourceMetadataHandler(appURL string) http.Handler {
 	metadata := &oauthex.ProtectedResourceMetadata{
 		Resource:               appURL + "/sse",
 		AuthorizationServers:   []string{appURL}, // Points to OIDC provider
-		ScopesSupported:        []string{"openid"},
+		ScopesSupported:        []string{"openid", "offline_access"},
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           "TrainingPeaks MCP Server",
 	}
 	return auth.ProtectedResourceMetadataHandler(metadata)
+}
+
+// authorizationServerMetadataHandler returns a handler that serves OAuth 2.0
+// Authorization Server Metadata (RFC 8414).
+func authorizationServerMetadataHandler(issuerURL, endpointBaseURL string) http.Handler {
+	metadata := &oauthex.AuthServerMeta{
+		Issuer:                            issuerURL,
+		AuthorizationEndpoint:             endpointBaseURL + "/authorize",
+		TokenEndpoint:                     endpointBaseURL + "/token",
+		JWKSURI:                           endpointBaseURL + "/.well-known/jwks.json",
+		ResponseTypesSupported:            []string{"code"},
+		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
+		TokenEndpointAuthMethodsSupported: []string{"none"},
+		CodeChallengeMethodsSupported:     []string{"S256"},
+		ScopesSupported:                   []string{"openid", "offline_access"},
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		if err := json.NewEncoder(w).Encode(metadata); err != nil {
+			http.Error(w, "failed to encode metadata", http.StatusInternalServerError)
+		}
+	})
 }
 
 // tokenValidatorAdapter adapts TokenValidator to auth.TokenVerifier.
@@ -187,6 +222,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	mux.Handle("/sse", sseCORS.Handler(authMiddleware(sseHandler)))
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
+	mux.Handle("/.well-known/oauth-authorization-server", authorizationServerMetadataHandler(cfg.appURL, cfg.appURL))
 
 	// Health check endpoint (no auth required)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
