@@ -44,5 +44,5 @@ EXPOSE 8080
 # Use tini as init to handle signals and reap zombies
 ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 
-# Run the application (Chrome is launched on-demand during authentication)
-CMD ["./trainingpeaks-mcp"]
+# Run the HTTP/SSE server
+CMD ["./trainingpeaks-mcp", "sse"]
