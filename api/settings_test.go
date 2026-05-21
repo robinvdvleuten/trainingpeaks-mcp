@@ -75,3 +75,24 @@ func TestSettingsService_Get(t *testing.T) {
 		t.Errorf("PowerZones count = %d, want 1", len(settings.PowerZones))
 	}
 }
+
+func TestSettingsService_GetPoolLengthSettings(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v1/athletes/456/poollengthsettings", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `{"defaultPoolLength": 25, "units": "meters"}`)
+	})
+
+	ctx := context.Background()
+	settings, err := client.Settings.GetPoolLengthSettings(ctx, 456)
+	if err != nil {
+		t.Fatalf("Settings.GetPoolLengthSettings returned error: %v", err)
+	}
+
+	if settings["defaultPoolLength"] != float64(25) {
+		t.Errorf("defaultPoolLength = %v, want 25", settings["defaultPoolLength"])
+	}
+}

@@ -34,6 +34,42 @@ func (s *CalendarService) GetNotes(ctx context.Context, athleteID int, startDate
 	return notes, nil
 }
 
+// GetNote retrieves a calendar note by ID.
+// GET /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}
+func (s *CalendarService) GetNote(ctx context.Context, athleteID, noteID int) (*CalendarNote, error) {
+	var note CalendarNote
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%d", athleteID, noteID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &note); err != nil {
+		return nil, err
+	}
+
+	return &note, nil
+}
+
+// GetNoteComments retrieves comments for a calendar note.
+// GET /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}/comments
+func (s *CalendarService) GetNoteComments(ctx context.Context, athleteID, noteID int) ([]map[string]any, error) {
+	var comments []map[string]any
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%d/comments", athleteID, noteID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &comments); err != nil {
+		return nil, err
+	}
+
+	return comments, nil
+}
+
+// GetATP retrieves Annual Training Plan entries.
+// GET /fitness/v1/athletes/{athleteId}/atp/{startDate}/{endDate}
+func (s *CalendarService) GetATP(ctx context.Context, athleteID int, startDate, endDate string) ([]map[string]any, error) {
+	var atp []map[string]any
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/atp/%s/%s", athleteID, startDate, endDate)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &atp); err != nil {
+		return nil, err
+	}
+
+	return atp, nil
+}
+
 // GetWorkoutTypes retrieves workout types.
 // GET /fitness/v6/workouttypes
 func (s *CalendarService) GetWorkoutTypes(ctx context.Context) ([]WorkoutType, error) {

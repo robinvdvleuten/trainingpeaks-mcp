@@ -37,14 +37,14 @@ func TestPerformanceDataResponse_Marshal(t *testing.T) {
 	t.Parallel()
 
 	m := &PerformanceDataResponse{
-		Data: []map[string]any{{
-			"workoutDay": "2025-01-15T00:00:00",
-			"ctl":        50.5,
-			"atl":        45.2,
-			"tsb":        5.3,
+		Data: []PerformanceDataPoint{{
+			WorkoutDay: "2025-01-15T00:00:00",
+			CTL:        Ptr(50.5),
+			ATL:        Ptr(45.2),
+			TSB:        Ptr(5.3),
 		}},
 	}
-	want := `{"data":[{"atl":45.2,"ctl":50.5,"tsb":5.3,"workoutDay":"2025-01-15T00:00:00"}]}`
+	want := `{"data":[{"workoutDay":"2025-01-15T00:00:00","ctl":50.5,"atl":45.2,"tsb":5.3,"tssActual":null,"tssPlanned":null,"ifActual":null,"ifPlanned":null}]}`
 	testJSONMarshal(t, m, want)
 }
 

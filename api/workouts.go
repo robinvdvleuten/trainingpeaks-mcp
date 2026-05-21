@@ -57,3 +57,15 @@ func (s *WorkoutsService) GetDetailData(ctx context.Context, athleteID, workoutI
 
 	return &data, nil
 }
+
+// GetPrivateWorkoutNote retrieves a workout's private note.
+// GET /fitness/v6/workouts/{workoutId}/privateWorkoutNote
+func (s *WorkoutsService) GetPrivateWorkoutNote(ctx context.Context, workoutID int) (map[string]any, error) {
+	var note map[string]any
+	endpoint := fmt.Sprintf("/fitness/v6/workouts/%d/privateWorkoutNote", workoutID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &note); err != nil {
+		return nil, err
+	}
+
+	return note, nil
+}

@@ -30,8 +30,8 @@ type WorkoutSummary struct {
 	Description                       *string              `json:"description,omitempty"`
 	UserTags                          *string              `json:"userTags,omitempty"`
 	CoachComments                     *string              `json:"coachComments,omitempty"`
-	WorkoutComments                   []WorkoutComment     `json:"workoutComments,omitempty"`
-	NewComment                        *WorkoutComment      `json:"newComment,omitempty"`
+	WorkoutComments                   []map[string]any     `json:"workoutComments,omitempty"`
+	NewComment                        map[string]any       `json:"newComment,omitempty"`
 	HasPrivateWorkoutNoteForCaller    bool                 `json:"hasPrivateWorkoutNoteForCaller"`
 	UnreadCommentCount                int                  `json:"unreadCommentCount"`
 	PublicSettingValue                *int                 `json:"publicSettingValue,omitempty"`
@@ -92,16 +92,6 @@ type WorkoutSummary struct {
 	WorkoutSubTypeID                  *int                 `json:"workoutSubTypeId,omitempty"`
 	WorkoutDeviceSource               *WorkoutDeviceSource `json:"workoutDeviceSource,omitempty"`
 	IsDeleted                         *bool                `json:"isDeleted,omitempty"`
-}
-
-// WorkoutComment represents a TrainingPeaks workout comment.
-type WorkoutComment struct {
-	ID           *int    `json:"id,omitempty"`
-	AthleteID    *int    `json:"athleteId,omitempty"`
-	WorkoutID    *int    `json:"workoutId,omitempty"`
-	Comment      *string `json:"comment,omitempty"`
-	CreatedDate  *string `json:"createdDate,omitempty"`
-	ModifiedDate *string `json:"modifiedDate,omitempty"`
 }
 
 // WorkoutDeviceSource identifies the device that uploaded a workout.
@@ -208,7 +198,21 @@ type MinMaxAvg struct {
 
 // PerformanceDataResponse represents the performance data endpoint payload.
 type PerformanceDataResponse struct {
-	Data []map[string]any `json:"data"`
+	Data []PerformanceDataPoint `json:"data"`
+}
+
+// PerformanceDataPoint contains one day of TrainingPeaks performance metrics.
+// Missing, null, or NaN values are represented as nil; values are never estimated.
+type PerformanceDataPoint struct {
+	WorkoutDay string         `json:"workoutDay"`
+	CTL        *float64       `json:"ctl"`
+	ATL        *float64       `json:"atl"`
+	TSB        *float64       `json:"tsb"`
+	TSSActual  *float64       `json:"tssActual"`
+	TSSPlanned *float64       `json:"tssPlanned"`
+	IFActual   *float64       `json:"ifActual"`
+	IFPlanned  *float64       `json:"ifPlanned"`
+	Raw        map[string]any `json:"raw,omitempty"`
 }
 
 // PeakData represents a peak/PR record.

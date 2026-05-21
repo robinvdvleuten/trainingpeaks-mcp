@@ -339,6 +339,8 @@ curl http://localhost:8080/.well-known/oauth-protected-resource
 
 ### Adding a New Tool
 
+Before adding a new tool, check whether the data already belongs to an existing TrainingPeaks endpoint/tool response. If a field such as `lapStats` is already part of an existing API response like `get_workout_detail_data`, update that existing API type/tool schema/description instead of creating a duplicate tool.
+
 1. Add method to appropriate service in `api/`
 2. Create input struct in `mcp/tools.go` (json tags only, no jsonschema)
 3. If return is slice/primitive, create output wrapper struct
@@ -347,10 +349,15 @@ curl http://localhost:8080/.well-known/oauth-protected-resource
 
 ### Modifying Existing Tools
 
-1. MCP layer (`mcp/tools.go`) should only change if:
+1. Keep endpoint/tool boundaries aligned. When exposing newly discovered fields from an existing API response, modify the existing tool rather than adding a new one.
+2. MCP layer (`mcp/tools.go`) should only change if:
    - Input/output schema changes
    - Tool name/description changes
-2. Business logic changes go in `api/` package only
+3. Business logic changes go in `api/` package only
+
+### Data Fidelity
+
+MCP tools must report TrainingPeaks data as returned by TrainingPeaks. Do not estimate, infer, or synthesize missing values for metrics such as CTL, ATL, TSB, TSS, IF, pace, power, or heart rate. If TrainingPeaks omits a field or returns `null`/`NaN`, expose it as unavailable and preserve enough raw/diagnostic context to understand what the API returned.
 
 ### Adding HTTP Endpoints
 
