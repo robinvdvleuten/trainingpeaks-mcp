@@ -174,7 +174,7 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, logger 
 
 	// Create OIDC provider with pre-registered ChatGPT client (PKCE-only, no secret)
 	oidcProvider, err := oauth.NewProvider(appURL, privateKey,
-		oauth.WithStaticClient(clientID, chatGPTRedirectURIs, []string{"openid"}),
+		oauth.WithStaticClient(clientID, chatGPTRedirectURIs, []string{"openid", "offline_access"}),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create OIDC provider: %w", err)

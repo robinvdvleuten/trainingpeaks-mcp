@@ -6,12 +6,15 @@ import (
 	"crypto/rsa"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/luikyv/go-oidc/pkg/goidc"
 	"github.com/luikyv/go-oidc/pkg/provider"
 )
+
+const refreshTokenLifetimeSecs = 30 * 24 * 60 * 60
 
 // Provider wraps luikyv/go-oidc provider with token validation support.
 type Provider struct {
@@ -85,6 +88,7 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Pr
 		// Authenticate: auto-approve for single-user mode
 		func(w http.ResponseWriter, r *http.Request, as *goidc.AuthnSession) (goidc.Status, error) {
 			as.Subject = "owner" // Single user
+			as.GrantScopes(as.Scopes)
 			return goidc.StatusSuccess, nil
 		},
 	)
@@ -103,7 +107,7 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Pr
 		ID: cfg.clientID,
 		ClientMeta: goidc.ClientMeta{
 			RedirectURIs:     cfg.redirectURIs,
-			GrantTypes:       []goidc.GrantType{goidc.GrantAuthorizationCode},
+			GrantTypes:       []goidc.GrantType{goidc.GrantAuthorizationCode, goidc.GrantRefreshToken},
 			ResponseTypes:    []goidc.ResponseType{goidc.ResponseTypeCode},
 			ScopeIDs:         scopeIDs,
 			TokenAuthnMethod: goidc.ClientAuthnNone, // PKCE-only public client
@@ -115,6 +119,7 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Pr
 		issuer,
 		jwkFunc,
 		provider.WithAuthorizationCodeGrant(),
+		provider.WithRefreshTokenGrant(shouldIssueRefreshToken, refreshTokenLifetimeSecs),
 		provider.WithPKCERequired(goidc.CodeChallengeMethodSHA256),
 		provider.WithStaticClient(staticClient),
 		provider.WithPolicies(policy),
@@ -125,6 +130,10 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Pr
 	}
 
 	return &Provider{Provider: p}, nil
+}
+
+func shouldIssueRefreshToken(_ context.Context, _ *goidc.Client, grantInfo goidc.GrantInfo) bool {
+	return slices.Contains(strings.Fields(grantInfo.GrantedScopes), string(goidc.ScopeOfflineAccess.ID))
 }
 
 // ValidateToken validates an access token and returns token info.
