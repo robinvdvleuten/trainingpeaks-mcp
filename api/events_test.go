@@ -87,3 +87,61 @@ func TestEventsService_List_Empty(t *testing.T) {
 		t.Errorf("Events.List returned %d events, want 0", len(events))
 	}
 }
+
+func TestEventsService_GetFocusEvent(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/athletes/456/events/focusevent", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `{
+			"id": 1001,
+			"personId": 456,
+			"eventDate": "2025-04-15",
+			"name": "A Race",
+			"eventType": "Race",
+			"isHidden": false,
+			"isLocked": false
+		}`)
+	})
+
+	ctx := context.Background()
+	event, err := client.Events.GetFocusEvent(ctx, 456)
+	if err != nil {
+		t.Fatalf("Events.GetFocusEvent returned error: %v", err)
+	}
+
+	if event.Name != "A Race" {
+		t.Errorf("Focus event name = %s, want A Race", event.Name)
+	}
+}
+
+func TestEventsService_GetNextPlannedEvent(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/athletes/456/events/nextplannedevent", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `{
+			"id": 1002,
+			"personId": 456,
+			"eventDate": "2025-05-15",
+			"name": "Next Race",
+			"eventType": "Race",
+			"isHidden": false,
+			"isLocked": false
+		}`)
+	})
+
+	ctx := context.Background()
+	event, err := client.Events.GetNextPlannedEvent(ctx, 456)
+	if err != nil {
+		t.Fatalf("Events.GetNextPlannedEvent returned error: %v", err)
+	}
+
+	if event.Name != "Next Race" {
+		t.Errorf("Next event name = %s, want Next Race", event.Name)
+	}
+}

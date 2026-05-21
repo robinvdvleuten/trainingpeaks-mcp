@@ -21,3 +21,27 @@ func (s *EventsService) List(ctx context.Context, athleteID int, startDate, endD
 
 	return events, nil
 }
+
+// GetFocusEvent retrieves the athlete's focus event.
+// GET /fitness/v6/athletes/{athleteId}/events/focusevent
+func (s *EventsService) GetFocusEvent(ctx context.Context, athleteID int) (*RaceEvent, error) {
+	var event RaceEvent
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/events/focusevent", athleteID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &event); err != nil {
+		return nil, err
+	}
+
+	return &event, nil
+}
+
+// GetNextPlannedEvent retrieves the athlete's next planned event.
+// GET /fitness/v6/athletes/{athleteId}/events/nextplannedevent
+func (s *EventsService) GetNextPlannedEvent(ctx context.Context, athleteID int) (*RaceEvent, error) {
+	var event RaceEvent
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/events/nextplannedevent", athleteID)
+	if err := s.client.do(ctx, "GET", endpoint, nil, &event); err != nil {
+		return nil, err
+	}
+
+	return &event, nil
+}

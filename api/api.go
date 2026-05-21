@@ -12,12 +12,14 @@ type Client struct {
 	User        *UserService
 	Workouts    *WorkoutsService
 	Performance *PerformanceService
+	Metrics     *MetricsService
 	Peaks       *PeaksService
 	Files       *FilesService
 	Equipment   *EquipmentService
 	Events      *EventsService
 	Settings    *SettingsService
 	Calendar    *CalendarService
+	Library     *LibraryService
 
 	http *httpClient
 }
@@ -44,12 +46,14 @@ func NewClient(opts ...Option) (*Client, error) {
 	c.User = &UserService{client: h}
 	c.Workouts = &WorkoutsService{client: h}
 	c.Performance = &PerformanceService{client: h}
+	c.Metrics = &MetricsService{client: h}
 	c.Peaks = &PeaksService{client: h}
 	c.Files = &FilesService{client: h}
 	c.Equipment = &EquipmentService{client: h}
 	c.Events = &EventsService{client: h}
 	c.Settings = &SettingsService{client: h}
 	c.Calendar = &CalendarService{client: h}
+	c.Library = &LibraryService{client: h}
 
 	return c, nil
 }

@@ -181,7 +181,22 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 				"averageHeartRate": 141,
 				"averagePower": 297,
 				"powerPulseDecoupling": 4.2
-			}
+			},
+			"lapStats": [{
+				"begin": 0,
+				"end": 300000,
+				"elapsedTime": 300000,
+				"name": "Lap 1",
+				"averageHeartRate": 135,
+				"averagePower": 280,
+				"averageSpeed": 3.5,
+				"distance": 1050.5,
+				"tss": 6.2,
+				"minMaxAvgs": {
+					"heartRate": {"min": 120, "max": 145, "avg": 135},
+					"power": {"min": 220, "max": 320, "avg": 280}
+				}
+			}]
 		}`)
 	})
 
@@ -199,5 +214,39 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 	}
 	if *data.TotalStats.MinMaxAvgs["heartRate"].Avg != 141 {
 		t.Errorf("heartRate avg = %v, want 141", *data.TotalStats.MinMaxAvgs["heartRate"].Avg)
+	}
+	if len(data.LapStats) != 1 {
+		t.Fatalf("LapStats length = %d, want 1", len(data.LapStats))
+	}
+	lap := data.LapStats[0]
+	if lap.Name == nil || *lap.Name != "Lap 1" {
+		t.Errorf("lap name = %v, want Lap 1", lap.Name)
+	}
+	if lap.AverageHeartRate == nil || *lap.AverageHeartRate != 135 {
+		t.Errorf("lap averageHeartRate = %v, want 135", lap.AverageHeartRate)
+	}
+	if lap.Distance == nil || *lap.Distance != 1050.5 {
+		t.Errorf("lap distance = %v, want 1050.5", lap.Distance)
+	}
+}
+
+func TestWorkoutsService_GetPrivateWorkoutNote(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/workouts/1001/privateWorkoutNote", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `{"workoutId": 1001, "note": "Private context"}`)
+	})
+
+	ctx := context.Background()
+	note, err := client.Workouts.GetPrivateWorkoutNote(ctx, 1001)
+	if err != nil {
+		t.Fatalf("Workouts.GetPrivateWorkoutNote returned error: %v", err)
+	}
+
+	if note["note"] != "Private context" {
+		t.Errorf("private note = %v, want Private context", note["note"])
 	}
 }
