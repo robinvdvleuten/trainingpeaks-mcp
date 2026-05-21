@@ -26,43 +26,18 @@ func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDa
 	case []any:
 		for _, item := range v {
 			if m, ok := item.(map[string]any); ok {
-				data.Data = append(data.Data, performanceDataPoint(m))
+				data.Data = append(data.Data, m)
 			}
 		}
 	case map[string]any:
 		if items, ok := v["data"].([]any); ok {
 			for _, item := range items {
 				if m, ok := item.(map[string]any); ok {
-					data.Data = append(data.Data, performanceDataPoint(m))
+					data.Data = append(data.Data, m)
 				}
 			}
 		}
 	}
 
 	return &data, nil
-}
-
-func performanceDataPoint(fields map[string]any) PerformanceDataPoint {
-	point := PerformanceDataPoint{Fields: map[string]any{}}
-	if workoutDay, ok := fields["workoutDay"].(string); ok {
-		point.WorkoutDay = workoutDay
-	}
-	point.CTL = fields["ctl"]
-	point.ATL = fields["atl"]
-	point.TSB = fields["tsb"]
-	point.TSSActual = fields["tssActual"]
-
-	for key, value := range fields {
-		switch key {
-		case "workoutDay", "ctl", "atl", "tsb", "tssActual":
-			continue
-		default:
-			point.Fields[key] = value
-		}
-	}
-	if len(point.Fields) == 0 {
-		point.Fields = nil
-	}
-
-	return point
 }

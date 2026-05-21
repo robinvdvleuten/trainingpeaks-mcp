@@ -208,72 +208,17 @@ type MinMaxAvg struct {
 
 // PerformanceDataResponse represents the performance data endpoint payload.
 type PerformanceDataResponse struct {
-	Data []PerformanceDataPoint `json:"data"`
+	Data []map[string]any `json:"data"`
 }
-
-// PerformanceDataPoint contains one performance data row.
-type PerformanceDataPoint struct {
-	WorkoutDay string         `json:"workoutDay"`
-	CTL        any            `json:"ctl,omitempty"`
-	ATL        any            `json:"atl,omitempty"`
-	TSB        any            `json:"tsb,omitempty"`
-	TSSActual  any            `json:"tssActual,omitempty"`
-	Fields     map[string]any `json:"fields,omitempty"`
-}
-
-// PeakSport is the sport type for peaks.
-type PeakSport string
-
-const (
-	PeakSportBike PeakSport = "Bike"
-	PeakSportRun  PeakSport = "Run"
-)
-
-// PeakType is the type of peak/PR.
-type PeakType string
-
-// Power peak types.
-const (
-	PeakTypePower5Sec  PeakType = "power5sec"
-	PeakTypePower10Sec PeakType = "power10sec"
-	PeakTypePower20Sec PeakType = "power20sec"
-	PeakTypePower30Sec PeakType = "power30sec"
-	PeakTypePower1Min  PeakType = "power1min"
-	PeakTypePower2Min  PeakType = "power2min"
-	PeakTypePower5Min  PeakType = "power5min"
-	PeakTypePower10Min PeakType = "power10min"
-	PeakTypePower20Min PeakType = "power20min"
-	PeakTypePower30Min PeakType = "power30min"
-	PeakTypePower60Min PeakType = "power60min"
-	PeakTypePower90Min PeakType = "power90min"
-)
-
-// Speed/pace peak types.
-const (
-	PeakTypeSpeed400m PeakType = "speed400m"
-	PeakTypeSpeed800m PeakType = "speed800m"
-	PeakTypeSpeed1K   PeakType = "speed1K"
-	PeakTypeSpeed1Mi  PeakType = "speed1mi"
-	PeakTypeSpeed2K   PeakType = "speed2K"
-	PeakTypeSpeed5K   PeakType = "speed5K"
-	PeakTypeSpeed10K  PeakType = "speed10K"
-	PeakTypeSpeed15K  PeakType = "speed15K"
-	PeakTypeSpeed20K  PeakType = "speed20K"
-	PeakTypeSpeedHM   PeakType = "speedHM"
-	PeakTypeSpeed25K  PeakType = "speed25K"
-	PeakTypeSpeed30K  PeakType = "speed30K"
-	PeakTypeSpeedM    PeakType = "speedM"
-	PeakTypeSpeed50K  PeakType = "speed50K"
-)
 
 // PeakData represents a peak/PR record.
 type PeakData struct {
-	Type         PeakType `json:"type"`
-	Value        float64  `json:"value"`
-	Unit         string   `json:"unit"`
-	WorkoutID    *int     `json:"workoutId,omitempty"`
-	WorkoutDate  *string  `json:"workoutDate,omitempty"`
-	WorkoutTitle *string  `json:"workoutTitle,omitempty"`
+	Type         string  `json:"type"`
+	Value        float64 `json:"value"`
+	Unit         string  `json:"unit"`
+	WorkoutID    *int    `json:"workoutId,omitempty"`
+	WorkoutDate  *string `json:"workoutDate,omitempty"`
+	WorkoutTitle *string `json:"workoutTitle,omitempty"`
 }
 
 // PeaksResponse contains the /fitness/v1 peaks endpoint payload.
@@ -451,11 +396,6 @@ type WorkoutType struct {
 	ID       int              `json:"id"`
 	Name     string           `json:"name"`
 	SubTypes []WorkoutSubType `json:"subTypes"`
-}
-
-// ListWorkoutsOptions configures workout listing.
-type ListWorkoutsOptions struct {
-	IncludeDeleted bool
 }
 
 // ListPeaksOptions configures peaks listing.

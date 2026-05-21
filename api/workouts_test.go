@@ -37,7 +37,7 @@ func TestWorkoutsService_List(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07", nil)
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Workouts.List returned error: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestWorkoutsService_List(t *testing.T) {
 	}
 }
 
-func TestWorkoutsService_List_ExcludeDeleted(t *testing.T) {
+func TestWorkoutsService_List_PreservesEndpointResponse(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
@@ -67,36 +67,13 @@ func TestWorkoutsService_List_ExcludeDeleted(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07", nil)
-	if err != nil {
-		t.Fatalf("Workouts.List returned error: %v", err)
-	}
-
-	if len(workouts) != 1 {
-		t.Fatalf("Workouts.List returned %d workouts, want 1 (deleted should be excluded)", len(workouts))
-	}
-}
-
-func TestWorkoutsService_List_IncludeDeleted(t *testing.T) {
-	t.Parallel()
-	client, mux, teardown := setup(t)
-	defer teardown()
-
-	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `[
-			{"workoutId": 1001, "athleteId": 456, "workoutDay": "2025-01-02", "isDeleted": false},
-			{"workoutId": 1002, "athleteId": 456, "workoutDay": "2025-01-03", "isDeleted": true}
-		]`)
-	})
-
-	ctx := context.Background()
-	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07", &ListWorkoutsOptions{IncludeDeleted: true})
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Workouts.List returned error: %v", err)
 	}
 
 	if len(workouts) != 2 {
-		t.Fatalf("Workouts.List returned %d workouts, want 2 (including deleted)", len(workouts))
+		t.Fatalf("Workouts.List returned %d workouts, want 2 (endpoint response preserved)", len(workouts))
 	}
 }
 

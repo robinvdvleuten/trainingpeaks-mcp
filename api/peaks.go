@@ -14,10 +14,10 @@ type PeaksService struct {
 
 // Get retrieves peaks for a sport and type.
 // GET /fitness/v1/athletes/{athleteId}/peaks
-func (s *PeaksService) Get(ctx context.Context, athleteID int, sport PeakSport, peakType PeakType, opts *ListPeaksOptions) (*PeaksResponse, error) {
+func (s *PeaksService) Get(ctx context.Context, athleteID int, sport, peakType string, opts *ListPeaksOptions) (*PeaksResponse, error) {
 	params := url.Values{}
-	params.Set("sport", string(sport))
-	params.Set("type", string(peakType))
+	params.Set("sport", sport)
+	params.Set("type", peakType)
 	if opts != nil {
 		if opts.StartDate != "" {
 			params.Set("startDate", opts.StartDate)
@@ -30,22 +30,20 @@ func (s *PeaksService) Get(ctx context.Context, athleteID int, sport PeakSport, 
 		}
 	}
 
-	var resp struct {
-		Peaks []PeakData `json:"peaks"`
-	}
+	var resp PeaksResponse
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/peaks?%s", athleteID, params.Encode())
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
-	return &PeaksResponse{Peaks: resp.Peaks}, nil
+	return &resp, nil
 }
 
 // GetAll retrieves all peaks for a sport.
 // GET /fitness/v1/athletes/{athleteId}/peaks/all
-func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport PeakSport, opts *ListPeaksOptions) (*PeaksResponse, error) {
+func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport string, opts *ListPeaksOptions) (*PeaksResponse, error) {
 	params := url.Values{}
-	params.Set("sport", string(sport))
+	params.Set("sport", sport)
 	if opts != nil {
 		if opts.StartDate != "" {
 			params.Set("startDate", opts.StartDate)
@@ -55,15 +53,13 @@ func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport PeakSpor
 		}
 	}
 
-	var resp struct {
-		Peaks []PeakData `json:"peaks"`
-	}
+	var resp PeaksResponse
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/peaks/all?%s", athleteID, params.Encode())
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
-	return &PeaksResponse{Peaks: resp.Peaks}, nil
+	return &resp, nil
 }
 
 // GetPersonalRecordWorkout retrieves personal records from a workout.
