@@ -36,12 +36,8 @@ func registerTools(server *mcp.Server, client *api.Client) {
 }
 
 // =============================================================================
-// Output Wrappers (MCP requires object type outputs)
+// Output Wrappers (MCP requires object type outputs for slices)
 // =============================================================================
-
-type AthleteIDOutput struct {
-	AthleteID int `json:"athleteId"`
-}
 
 type WorkoutTypesOutput struct {
 	WorkoutTypes []api.WorkoutType `json:"workoutTypes"`
@@ -57,10 +53,6 @@ type CalendarNotesOutput struct {
 
 type WorkoutsOutput struct {
 	Workouts []api.WorkoutSummary `json:"workouts"`
-}
-
-type FitnessMetricsOutput struct {
-	Metrics []api.FitnessMetrics `json:"metrics"`
 }
 
 type EquipmentOutput struct {
@@ -85,20 +77,6 @@ func registerUserTools(server *mcp.Server, client *api.Client) {
 	) {
 		user, err := client.User.Get(ctx)
 		return nil, user, err
-	})
-
-	// get_athlete_id - Get just the athlete ID
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_athlete_id",
-		Description: "Get the current user's athlete ID",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
-		*mcp.CallToolResult, *AthleteIDOutput, error,
-	) {
-		athleteID, err := client.User.GetAthleteID(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-		return nil, &AthleteIDOutput{AthleteID: athleteID}, nil
 	})
 }
 
@@ -183,6 +161,11 @@ type GetWorkoutDetailsInput struct {
 	WorkoutID int `json:"workoutId"`
 }
 
+type GetWorkoutDetailDataInput struct {
+	AthleteID int `json:"athleteId"`
+	WorkoutID int `json:"workoutId"`
+}
+
 func registerWorkoutTools(server *mcp.Server, client *api.Client) {
 	// get_workouts - List workouts in date range
 	mcp.AddTool(server, &mcp.Tool{
@@ -213,12 +196,23 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client) {
 	// get_workout_details - Get detailed workout information
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_workout_details",
-		Description: "Get detailed workout information including metrics. Requires athleteId and workoutId",
+		Description: "Get workout details from /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details. Requires athleteId and workoutId",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutDetailsInput) (
-		*mcp.CallToolResult, *api.WorkoutDetail, error,
+		*mcp.CallToolResult, *api.WorkoutDetails, error,
 	) {
 		details, err := client.Workouts.GetDetails(ctx, input.AthleteID, input.WorkoutID)
 		return nil, details, err
+	})
+
+	// get_workout_detail_data - Get detailed workout data
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_workout_detail_data",
+		Description: "Get workout detail data from /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata. Requires athleteId and workoutId",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutDetailDataInput) (
+		*mcp.CallToolResult, *api.WorkoutDetailData, error,
+	) {
+		detailData, err := client.Workouts.GetDetailData(ctx, input.AthleteID, input.WorkoutID)
+		return nil, detailData, err
 	})
 }
 
@@ -238,13 +232,10 @@ func registerPerformanceTools(server *mcp.Server, client *api.Client) {
 		Name:        "get_performance_data",
 		Description: "Get fitness metrics (CTL, ATL, TSB) for a date range. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetPerformanceDataInput) (
-		*mcp.CallToolResult, *FitnessMetricsOutput, error,
+		*mcp.CallToolResult, *api.PerformanceDataResponse, error,
 	) {
 		metrics, err := client.Performance.GetData(ctx, input.AthleteID, input.StartDate, input.EndDate)
-		if err != nil {
-			return nil, nil, err
-		}
-		return nil, &FitnessMetricsOutput{Metrics: metrics}, nil
+		return nil, metrics, err
 	})
 }
 
@@ -269,7 +260,7 @@ type GetAllPeaksInput struct {
 	Limit     int    `json:"limit,omitempty"`
 }
 
-type GetWorkoutPeaksInput struct {
+type GetPersonalRecordWorkoutInput struct {
 	AthleteID int `json:"athleteId"`
 	WorkoutID int `json:"workoutId"`
 }
@@ -307,15 +298,15 @@ func registerPeaksTools(server *mcp.Server, client *api.Client) {
 		return nil, peaks, err
 	})
 
-	// get_workout_peaks - Get peaks from a specific workout
+	// get_personalrecord_workout - Get personal records from a workout
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_workout_peaks",
-		Description: "Get peaks/PRs achieved in a specific workout. Requires athleteId and workoutId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutPeaksInput) (
-		*mcp.CallToolResult, *api.WorkoutPeaks, error,
+		Name:        "get_personalrecord_workout",
+		Description: "Get personal records for a workout from /personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}. Requires athleteId and workoutId",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetPersonalRecordWorkoutInput) (
+		*mcp.CallToolResult, *api.PersonalRecordWorkout, error,
 	) {
-		peaks, err := client.Peaks.GetForWorkout(ctx, input.AthleteID, input.WorkoutID)
-		return nil, peaks, err
+		records, err := client.Peaks.GetPersonalRecordWorkout(ctx, input.AthleteID, input.WorkoutID)
+		return nil, records, err
 	})
 }
 

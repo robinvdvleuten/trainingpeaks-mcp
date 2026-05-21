@@ -38,7 +38,7 @@ func (s *PeaksService) Get(ctx context.Context, athleteID int, sport PeakSport, 
 		return nil, err
 	}
 
-	return &PeaksResponse{Sport: sport, Peaks: resp.Peaks}, nil
+	return &PeaksResponse{Peaks: resp.Peaks}, nil
 }
 
 // GetAll retrieves all peaks for a sport.
@@ -63,19 +63,17 @@ func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport PeakSpor
 		return nil, err
 	}
 
-	return &PeaksResponse{Sport: sport, Peaks: resp.Peaks}, nil
+	return &PeaksResponse{Peaks: resp.Peaks}, nil
 }
 
-// GetForWorkout retrieves peaks from a workout.
-// GET /fitness/v1/athletes/{athleteId}/workouts/{workoutId}/peaks
-func (s *PeaksService) GetForWorkout(ctx context.Context, athleteID, workoutID int) (*WorkoutPeaks, error) {
-	var resp struct {
-		Peaks []PeakData `json:"peaks"`
-	}
-	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/workouts/%d/peaks", athleteID, workoutID)
+// GetPersonalRecordWorkout retrieves personal records from a workout.
+// GET /personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}?displayPeaksForBasic=true
+func (s *PeaksService) GetPersonalRecordWorkout(ctx context.Context, athleteID, workoutID int) (*PersonalRecordWorkout, error) {
+	var resp PersonalRecordWorkout
+	endpoint := fmt.Sprintf("/personalrecord/v2/athletes/%d/workouts/%d?displayPeaksForBasic=true", athleteID, workoutID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
-	return &WorkoutPeaks{WorkoutID: workoutID, Peaks: resp.Peaks}, nil
+	return &resp, nil
 }

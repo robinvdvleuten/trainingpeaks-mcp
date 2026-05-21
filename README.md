@@ -140,7 +140,6 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 | Tool | Description |
 |------|-------------|
 | `get_user` | Get current user profile |
-| `get_athlete_id` | Get athlete ID for subsequent calls |
 | `get_settings` | Get training zones, thresholds, profile |
 | `get_workout_types` | Get master list of workout types |
 
@@ -148,9 +147,10 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 
 | Tool | Description |
 |------|-------------|
-| `get_workouts` | List workouts in date range |
-| `get_workout` | Get single workout summary |
-| `get_workout_details` | Get workout with detailed metrics |
+| `get_workouts` | List workouts in a date range from `/fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}` |
+| `get_workout` | Get a single workout summary from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}` |
+| `get_workout_details` | Get workout zones, mean-maxes, and file info from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details` |
+| `get_workout_detail_data` | Get detailed workout stats from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata` |
 | `get_availability` | Get availability periods |
 | `get_calendar_notes` | Get calendar notes |
 
@@ -161,7 +161,7 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 | `get_performance_data` | Get CTL/ATL/TSB fitness metrics |
 | `get_peaks` | Get peaks for sport+type (power, HR, etc.) |
 | `get_all_peaks` | Get all peaks for a sport |
-| `get_workout_peaks` | Get PRs from a specific workout |
+| `get_personalrecord_workout` | Get personal records from `/personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}` |
 
 ### Equipment & Events
 
@@ -170,7 +170,7 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 | `get_equipment` | List bikes, shoes, etc. |
 | `get_events` | List races and events |
 
-Most tools require `athleteId` - call `get_athlete_id` first.
+Most tools require `athleteId`; call `get_user` and read `athleteId` from that response first.
 
 ## Architecture
 

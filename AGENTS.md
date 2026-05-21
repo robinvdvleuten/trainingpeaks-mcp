@@ -157,7 +157,6 @@ Configure the MCP connector with:
 | Tool | Description |
 |------|-------------|
 | `get_user` | Get current user profile |
-| `get_athlete_id` | Get athlete ID for subsequent calls |
 | `get_workout_types` | Get master list of workout types |
 
 ### Requires athleteId
@@ -165,11 +164,12 @@ Configure the MCP connector with:
 |------|-------------|
 | `get_workouts` | List workouts in date range |
 | `get_workout` | Get single workout summary |
-| `get_workout_details` | Get workout with metrics |
+| `get_workout_details` | Get workout zones, mean-maxes, and file info |
+| `get_workout_detail_data` | Get detailed workout stats including native fields like `powerPulseDecoupling` |
 | `get_performance_data` | Get CTL/ATL/TSB metrics |
 | `get_peaks` | Get peaks for sport+type |
 | `get_all_peaks` | Get all peaks for sport |
-| `get_workout_peaks` | Get PRs from specific workout |
+| `get_personalrecord_workout` | Get PRs from specific workout |
 | `get_equipment` | List bikes, shoes, etc. |
 | `get_events` | List races and events |
 | `get_settings` | Get training zones, profile |
@@ -190,7 +190,7 @@ Primitives (`int`, `string`, `bool`) and slices (`[]T`) are NOT allowed as direc
 
 ```go
 // ❌ BAD: Panics with "output schema must have type object"
-mcp.AddTool(server, &mcp.Tool{Name: "get_athlete_id"},
+mcp.AddTool(server, &mcp.Tool{Name: "get_count"},
     func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
         *mcp.CallToolResult, int, error,  // int is not an object
     ) {
@@ -210,8 +210,8 @@ mcp.AddTool(server, &mcp.Tool{Name: "get_workouts"},
 
 ```go
 // ✓ GOOD: Wrapper structs for primitives and slices
-type AthleteIDOutput struct {
-    AthleteID int `json:"athleteId"`
+type CountOutput struct {
+    Count int `json:"count"`
 }
 
 type WorkoutsOutput struct {
@@ -219,15 +219,11 @@ type WorkoutsOutput struct {
 }
 
 // Use pointer to struct as return type
-mcp.AddTool(server, &mcp.Tool{Name: "get_athlete_id"},
+mcp.AddTool(server, &mcp.Tool{Name: "get_count"},
     func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
-        *mcp.CallToolResult, *AthleteIDOutput, error,  // ✓ pointer to struct
+        *mcp.CallToolResult, *CountOutput, error,  // ✓ pointer to struct
     ) {
-        id, err := client.User.GetAthleteID(ctx)
-        if err != nil {
-            return nil, nil, err
-        }
-        return nil, &AthleteIDOutput{AthleteID: id}, nil
+        return nil, &CountOutput{Count: 123}, nil
     })
 ```
 
@@ -258,14 +254,12 @@ mcp.AddTool(server, &mcp.Tool{
 
 ```go
 // Pattern: {Resource}Output for all non-struct returns
-type AthleteIDOutput struct { AthleteID int `json:"athleteId"` }
 type WorkoutsOutput struct { Workouts []api.WorkoutSummary `json:"workouts"` }
 type WorkoutTypesOutput struct { WorkoutTypes []api.WorkoutType `json:"workoutTypes"` }
 type EquipmentOutput struct { Equipment []api.Equipment `json:"equipment"` }
 type EventsOutput struct { Events []api.RaceEvent `json:"events"` }
 type AvailabilityOutput struct { Availability []api.Availability `json:"availability"` }
 type CalendarNotesOutput struct { Notes []api.CalendarNote `json:"notes"` }
-type FitnessMetricsOutput struct { Metrics []api.FitnessMetrics `json:"metrics"` }
 ```
 
 ### Error Handling

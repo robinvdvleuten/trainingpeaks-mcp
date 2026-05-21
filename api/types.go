@@ -14,56 +14,211 @@ type User struct {
 	IsPremium   *bool   `json:"isPremium,omitempty"`
 }
 
-// WorkoutSummary represents a workout.
+// WorkoutSummary represents the /fitness/v6 workout summary payload.
 type WorkoutSummary struct {
-	WorkoutID            int      `json:"workoutId"`
-	AthleteID            int      `json:"athleteId"`
-	Title                *string  `json:"title,omitempty"`
-	WorkoutDay           string   `json:"workoutDay"`
-	WorkoutType          string   `json:"workoutType"`
-	CompletedDate        *string  `json:"completedDate,omitempty"`
-	Description          *string  `json:"description,omitempty"`
-	TotalTimePlanned     *float64 `json:"totalTimePlanned,omitempty"`
-	TotalTime            *float64 `json:"totalTime,omitempty"`
-	TotalDistancePlanned *float64 `json:"totalDistancePlanned,omitempty"`
-	TotalDistance        *float64 `json:"totalDistance,omitempty"`
-	TSSPlanned           *float64 `json:"tssPlanned,omitempty"`
-	TSSActual            *float64 `json:"tssActual,omitempty"`
-	IFPlanned            *float64 `json:"ifPlanned,omitempty"`
-	IFActual             *float64 `json:"ifActual,omitempty"`
-	EnergyPlanned        *float64 `json:"energyPlanned,omitempty"`
-	Energy               *float64 `json:"energy,omitempty"`
-	ElevationGain        *float64 `json:"elevationGain,omitempty"`
-	ElevationLoss        *float64 `json:"elevationLoss,omitempty"`
-	HasFile              bool     `json:"hasFile"`
+	WorkoutID                         int                  `json:"workoutId"`
+	AthleteID                         int                  `json:"athleteId"`
+	Title                             *string              `json:"title,omitempty"`
+	WorkoutTypeValueID                *int                 `json:"workoutTypeValueId,omitempty"`
+	Code                              *string              `json:"code,omitempty"`
+	WorkoutDay                        string               `json:"workoutDay"`
+	StartTime                         *string              `json:"startTime,omitempty"`
+	StartTimePlanned                  *string              `json:"startTimePlanned,omitempty"`
+	IsItAnOr                          bool                 `json:"isItAnOr"`
+	IsHidden                          *bool                `json:"isHidden,omitempty"`
+	Completed                         *bool                `json:"completed,omitempty"`
+	Description                       *string              `json:"description,omitempty"`
+	UserTags                          *string              `json:"userTags,omitempty"`
+	CoachComments                     *string              `json:"coachComments,omitempty"`
+	WorkoutComments                   []WorkoutComment     `json:"workoutComments,omitempty"`
+	NewComment                        *WorkoutComment      `json:"newComment,omitempty"`
+	HasPrivateWorkoutNoteForCaller    bool                 `json:"hasPrivateWorkoutNoteForCaller"`
+	UnreadCommentCount                int                  `json:"unreadCommentCount"`
+	PublicSettingValue                *int                 `json:"publicSettingValue,omitempty"`
+	SharedWorkoutInformationKey       *string              `json:"sharedWorkoutInformationKey,omitempty"`
+	SharedWorkoutInformationExpireKey *string              `json:"sharedWorkoutInformationExpireKey,omitempty"`
+	Distance                          *float64             `json:"distance,omitempty"`
+	DistancePlanned                   *float64             `json:"distancePlanned,omitempty"`
+	DistanceCustomized                *float64             `json:"distanceCustomized,omitempty"`
+	DistanceUnitsCustomized           *string              `json:"distanceUnitsCustomized,omitempty"`
+	TotalTime                         *float64             `json:"totalTime,omitempty"`
+	TotalTimePlanned                  *float64             `json:"totalTimePlanned,omitempty"`
+	HeartRateMinimum                  *float64             `json:"heartRateMinimum,omitempty"`
+	HeartRateMaximum                  *float64             `json:"heartRateMaximum,omitempty"`
+	HeartRateAverage                  *float64             `json:"heartRateAverage,omitempty"`
+	Calories                          *float64             `json:"calories,omitempty"`
+	CaloriesPlanned                   *float64             `json:"caloriesPlanned,omitempty"`
+	TSSActual                         *float64             `json:"tssActual,omitempty"`
+	TSSPlanned                        *float64             `json:"tssPlanned,omitempty"`
+	TSSSource                         *int                 `json:"tssSource,omitempty"`
+	IF                                *float64             `json:"if,omitempty"`
+	IFPlanned                         *float64             `json:"ifPlanned,omitempty"`
+	VelocityAverage                   *float64             `json:"velocityAverage,omitempty"`
+	VelocityPlanned                   *float64             `json:"velocityPlanned,omitempty"`
+	VelocityMaximum                   *float64             `json:"velocityMaximum,omitempty"`
+	NormalizedSpeedActual             *float64             `json:"normalizedSpeedActual,omitempty"`
+	NormalizedPowerActual             *float64             `json:"normalizedPowerActual,omitempty"`
+	PowerAverage                      *float64             `json:"powerAverage,omitempty"`
+	PowerMaximum                      *float64             `json:"powerMaximum,omitempty"`
+	Energy                            *float64             `json:"energy,omitempty"`
+	EnergyPlanned                     *float64             `json:"energyPlanned,omitempty"`
+	ElevationGain                     *float64             `json:"elevationGain,omitempty"`
+	ElevationGainPlanned              *float64             `json:"elevationGainPlanned,omitempty"`
+	ElevationLoss                     *float64             `json:"elevationLoss,omitempty"`
+	ElevationMinimum                  *float64             `json:"elevationMinimum,omitempty"`
+	ElevationAverage                  *float64             `json:"elevationAverage,omitempty"`
+	ElevationMaximum                  *float64             `json:"elevationMaximum,omitempty"`
+	TorqueAverage                     *float64             `json:"torqueAverage,omitempty"`
+	TorqueMaximum                     *float64             `json:"torqueMaximum,omitempty"`
+	TempMin                           *float64             `json:"tempMin,omitempty"`
+	TempAvg                           *float64             `json:"tempAvg,omitempty"`
+	TempMax                           *float64             `json:"tempMax,omitempty"`
+	CadenceAverage                    *float64             `json:"cadenceAverage,omitempty"`
+	CadenceMaximum                    *float64             `json:"cadenceMaximum,omitempty"`
+	LastModifiedDate                  *string              `json:"lastModifiedDate,omitempty"`
+	EquipmentBikeID                   *int                 `json:"equipmentBikeId,omitempty"`
+	EquipmentShoeID                   *int                 `json:"equipmentShoeId,omitempty"`
+	IsLocked                          *bool                `json:"isLocked,omitempty"`
+	ComplianceDurationPercent         *float64             `json:"complianceDurationPercent,omitempty"`
+	ComplianceDistancePercent         *float64             `json:"complianceDistancePercent,omitempty"`
+	ComplianceTSSPercent              *float64             `json:"complianceTssPercent,omitempty"`
+	RPE                               *float64             `json:"rpe,omitempty"`
+	Feeling                           *int                 `json:"feeling,omitempty"`
+	Structure                         map[string]any       `json:"structure,omitempty"`
+	OrderOnDay                        *int                 `json:"orderOnDay,omitempty"`
+	PersonalRecordCount               *int                 `json:"personalRecordCount,omitempty"`
+	SyncedTo                          map[string]any       `json:"syncedTo,omitempty"`
+	PoolLengthOptionID                *int                 `json:"poolLengthOptionId,omitempty"`
+	WorkoutSubTypeID                  *int                 `json:"workoutSubTypeId,omitempty"`
+	WorkoutDeviceSource               *WorkoutDeviceSource `json:"workoutDeviceSource,omitempty"`
+	IsDeleted                         *bool                `json:"isDeleted,omitempty"`
 }
 
-// WorkoutMetrics contains workout metrics.
-type WorkoutMetrics struct {
-	AverageHeartRate *float64 `json:"averageHeartRate,omitempty"`
-	MaxHeartRate     *float64 `json:"maxHeartRate,omitempty"`
-	AveragePower     *float64 `json:"averagePower,omitempty"`
-	MaxPower         *float64 `json:"maxPower,omitempty"`
-	NormalizedPower  *float64 `json:"normalizedPower,omitempty"`
-	AverageCadence   *float64 `json:"averageCadence,omitempty"`
-	MaxCadence       *float64 `json:"maxCadence,omitempty"`
-	AverageSpeed     *float64 `json:"averageSpeed,omitempty"`
-	MaxSpeed         *float64 `json:"maxSpeed,omitempty"`
+// WorkoutComment represents a TrainingPeaks workout comment.
+type WorkoutComment struct {
+	ID           *int    `json:"id,omitempty"`
+	AthleteID    *int    `json:"athleteId,omitempty"`
+	WorkoutID    *int    `json:"workoutId,omitempty"`
+	Comment      *string `json:"comment,omitempty"`
+	CreatedDate  *string `json:"createdDate,omitempty"`
+	ModifiedDate *string `json:"modifiedDate,omitempty"`
 }
 
-// WorkoutDetail extends WorkoutSummary with metrics.
-type WorkoutDetail struct {
-	WorkoutSummary
-	Metrics *WorkoutMetrics `json:"metrics,omitempty"`
+// WorkoutDeviceSource identifies the device that uploaded a workout.
+type WorkoutDeviceSource struct {
+	DeviceMake             *string `json:"deviceMake,omitempty"`
+	DeviceModel            *string `json:"deviceModel,omitempty"`
+	NormalizedUploadClient *string `json:"normalizedUploadClient,omitempty"`
 }
 
-// FitnessMetrics represents CTL/ATL/TSB data.
-type FitnessMetrics struct {
-	Date     string   `json:"date"`
-	CTL      float64  `json:"ctl"`
-	ATL      float64  `json:"atl"`
-	TSB      float64  `json:"tsb"`
-	DailyTSS *float64 `json:"dailyTss,omitempty"`
+// WorkoutDetails represents /fitness/v6 workout detail metadata.
+type WorkoutDetails struct {
+	WorkoutID               int               `json:"workoutId"`
+	TimeInHeartRateZones    *TimeInZones      `json:"timeInHeartRateZones,omitempty"`
+	TimeInPowerZones        *TimeInZones      `json:"timeInPowerZones,omitempty"`
+	TimeInSpeedZones        *TimeInZones      `json:"timeInSpeedZones,omitempty"`
+	MeanMaxHeartRates       *MeanMaxSeries    `json:"meanMaxHeartRates,omitempty"`
+	MeanMaxPowers           *MeanMaxSeries    `json:"meanMaxPowers,omitempty"`
+	MeanMaxCadences         *MeanMaxSeries    `json:"meanMaxCadences,omitempty"`
+	MeanMaxSpeeds           *MeanMaxSeries    `json:"meanMaxSpeeds,omitempty"`
+	MeanMaxSpeedsByDistance *MeanMaxSeries    `json:"meanMaxSpeedsByDistance,omitempty"`
+	WorkoutDeviceFileInfos  []WorkoutFileInfo `json:"workoutDeviceFileInfos,omitempty"`
+	AttachmentFileInfos     []WorkoutFileInfo `json:"attachmentFileInfos,omitempty"`
+}
+
+// TimeInZones contains time spent in athlete zones for one metric.
+type TimeInZones struct {
+	TimeInZones []TimeInZone `json:"timeInZones"`
+	Maximum     float64      `json:"maximum"`
+	Threshold   float64      `json:"threshold"`
+	Resting     float64      `json:"resting"`
+}
+
+// TimeInZone is a single zone bucket.
+type TimeInZone struct {
+	Seconds float64 `json:"seconds"`
+	Minimum float64 `json:"minimum"`
+	Maximum float64 `json:"maximum"`
+	Label   string  `json:"label"`
+}
+
+// MeanMaxSeries contains TrainingPeaks mean-max values.
+type MeanMaxSeries struct {
+	MeanMaxes []MeanMaxValue `json:"meanMaxes"`
+}
+
+// MeanMaxValue is one labeled mean-max value.
+type MeanMaxValue struct {
+	Label string   `json:"label"`
+	Value *float64 `json:"value,omitempty"`
+}
+
+// WorkoutFileInfo describes a workout device or attachment file.
+type WorkoutFileInfo struct {
+	FileID       *int    `json:"fileId,omitempty"`
+	FileSystemID *string `json:"fileSystemId,omitempty"`
+	FileName     *string `json:"fileName,omitempty"`
+	DateUploaded *string `json:"dateUploaded,omitempty"`
+}
+
+// WorkoutDetailData represents /fitness/v6 workout detaildata.
+type WorkoutDetailData struct {
+	WorkoutID  int                  `json:"workoutId"`
+	TotalStats *WorkoutDetailStats  `json:"totalStats,omitempty"`
+	LapStats   []WorkoutDetailStats `json:"lapStats,omitempty"`
+	Details    map[string]any       `json:"details,omitempty"`
+}
+
+// WorkoutDetailStats contains detailed TrainingPeaks stats for a workout or lap.
+type WorkoutDetailStats struct {
+	MinMaxAvgs           map[string]MinMaxAvg `json:"minMaxAvgs,omitempty"`
+	Begin                *int                 `json:"begin,omitempty"`
+	End                  *int                 `json:"end,omitempty"`
+	StoppedTime          *int                 `json:"stoppedTime,omitempty"`
+	ElapsedTime          *int                 `json:"elapsedTime,omitempty"`
+	Name                 *string              `json:"name,omitempty"`
+	AverageCadence       *float64             `json:"averageCadence,omitempty"`
+	AverageElevation     *float64             `json:"averageElevation,omitempty"`
+	AverageHeartRate     *float64             `json:"averageHeartRate,omitempty"`
+	AveragePower         *float64             `json:"averagePower,omitempty"`
+	AverageSpeed         *float64             `json:"averageSpeed,omitempty"`
+	AverageTemp          *float64             `json:"averageTemp,omitempty"`
+	AverageTorque        *float64             `json:"averageTorque,omitempty"`
+	Calories             *float64             `json:"calories,omitempty"`
+	Distance             *float64             `json:"distance,omitempty"`
+	Energy               *float64             `json:"energy,omitempty"`
+	ElevationGain        *float64             `json:"elevationGain,omitempty"`
+	ElevationLoss        *float64             `json:"elevationLoss,omitempty"`
+	IF                   *float64             `json:"if,omitempty"`
+	NormalizedPower      *float64             `json:"normalizedPower,omitempty"`
+	NormalizedSpeed      *float64             `json:"normalizedSpeed,omitempty"`
+	PowerPulseDecoupling *float64             `json:"powerPulseDecoupling,omitempty"`
+	SpeedPulseDecoupling *float64             `json:"speedPulseDecoupling,omitempty"`
+	TSS                  *float64             `json:"tss,omitempty"`
+	VI                   *float64             `json:"vi,omitempty"`
+	WattsPerKg           *float64             `json:"wattsPerKg,omitempty"`
+}
+
+// MinMaxAvg contains a metric's minimum, maximum, and average.
+type MinMaxAvg struct {
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
+	Avg *float64 `json:"avg,omitempty"`
+}
+
+// PerformanceDataResponse represents the performance data endpoint payload.
+type PerformanceDataResponse struct {
+	Data []PerformanceDataPoint `json:"data"`
+}
+
+// PerformanceDataPoint contains one performance data row.
+type PerformanceDataPoint struct {
+	WorkoutDay string         `json:"workoutDay"`
+	CTL        any            `json:"ctl,omitempty"`
+	ATL        any            `json:"atl,omitempty"`
+	TSB        any            `json:"tsb,omitempty"`
+	TSSActual  any            `json:"tssActual,omitempty"`
+	Fields     map[string]any `json:"fields,omitempty"`
 }
 
 // PeakSport is the sport type for peaks.
@@ -121,16 +276,44 @@ type PeakData struct {
 	WorkoutTitle *string  `json:"workoutTitle,omitempty"`
 }
 
-// PeaksResponse contains peaks for a sport.
+// PeaksResponse contains the /fitness/v1 peaks endpoint payload.
 type PeaksResponse struct {
-	Sport PeakSport  `json:"sport"`
 	Peaks []PeakData `json:"peaks"`
 }
 
-// WorkoutPeaks contains peaks from a workout.
-type WorkoutPeaks struct {
-	WorkoutID int        `json:"workoutId"`
-	Peaks     []PeakData `json:"peaks"`
+// PersonalRecordWorkout contains personal records for a workout.
+type PersonalRecordWorkout struct {
+	CalcsPending        bool             `json:"calcsPending"`
+	WorkoutID           int              `json:"workoutId"`
+	PersonalRecordCount int              `json:"personalRecordCount"`
+	PersonalRecords     []PersonalRecord `json:"personalRecords"`
+}
+
+// PersonalRecord represents one personal record from TrainingPeaks.
+type PersonalRecord struct {
+	ID            int                     `json:"id"`
+	AthleteID     int                     `json:"athleteId"`
+	WorkoutID     int                     `json:"workoutId"`
+	WorkoutDate   string                  `json:"workoutDate"`
+	WorkoutTypeID int                     `json:"workoutTypeId"`
+	WorkoutTitle  string                  `json:"workoutTitle"`
+	Class         string                  `json:"class"`
+	Type          string                  `json:"type"`
+	TimeFrame     PersonalRecordTimeFrame `json:"timeFrame"`
+	Value         float64                 `json:"value"`
+	Invalid       bool                    `json:"invalid"`
+	Rank          int                     `json:"rank"`
+	EventName     *string                 `json:"eventName,omitempty"`
+}
+
+// PersonalRecordTimeFrame describes the ranking window for a record.
+type PersonalRecordTimeFrame struct {
+	ID        int    `json:"id"`
+	AthleteID int    `json:"athleteId"`
+	Name      string `json:"name"`
+	StartDate string `json:"startDate"`
+	EndDate   string `json:"endDate"`
+	IsSystem  bool   `json:"isSystem"`
 }
 
 // Equipment represents gear (bike, shoes, etc.).

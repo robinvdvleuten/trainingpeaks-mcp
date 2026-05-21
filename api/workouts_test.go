@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-
-	"github.com/google/go-cmp/cmp"
 )
 
 func TestWorkoutsService_List(t *testing.T) {
@@ -51,8 +49,8 @@ func TestWorkoutsService_List(t *testing.T) {
 	if workouts[0].WorkoutID != 1001 {
 		t.Errorf("First workout ID = %d, want 1001", workouts[0].WorkoutID)
 	}
-	if workouts[0].WorkoutType != "Run" {
-		t.Errorf("First workout type = %s, want Run", workouts[0].WorkoutType)
+	if workouts[0].UserTags == nil || *workouts[0].UserTags != "Run,Easy" {
+		t.Errorf("First workout userTags = %v, want Run,Easy", workouts[0].UserTags)
 	}
 }
 
@@ -117,7 +115,8 @@ func TestWorkoutsService_Get(t *testing.T) {
 			"userTags": "Run",
 			"totalTime": 3600,
 			"distance": 10000,
-			"tssActual": 75.5
+			"tssActual": 75.5,
+			"workoutDeviceSource": {"deviceMake": "Garmin", "deviceModel": "Fenix7ProSolar", "normalizedUploadClient": "Garmin"}
 		}`)
 	})
 
@@ -133,6 +132,9 @@ func TestWorkoutsService_Get(t *testing.T) {
 	if *workout.TSSActual != 75.5 {
 		t.Errorf("Workout TSSActual = %v, want 75.5", *workout.TSSActual)
 	}
+	if workout.WorkoutDeviceSource == nil || *workout.WorkoutDeviceSource.DeviceMake != "Garmin" {
+		t.Errorf("Workout device make = %+v, want Garmin", workout.WorkoutDeviceSource)
+	}
 }
 
 func TestWorkoutsService_GetDetails(t *testing.T) {
@@ -140,19 +142,25 @@ func TestWorkoutsService_GetDetails(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/fitness/v6/athletes/456/workouts/1001", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/fitness/v6/athletes/456/workouts/1001/details", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
 		fmt.Fprint(w, `{
 			"workoutId": 1001,
-			"athleteId": 456,
-			"title": "Morning Run",
-			"workoutDay": "2025-01-02",
-			"heartRateAverage": 145.5,
-			"heartRateMaximum": 175,
-			"powerAverage": 250,
-			"powerMaximum": 400,
-			"normalizedPowerActual": 265,
-			"cadenceAverage": 85,
-			"velocityAverage": 4.5
+			"timeInHeartRateZones": {
+				"timeInZones": [{"seconds": 120.5, "minimum": 119, "maximum": 134, "label": "Zone 1"}],
+				"maximum": 188,
+				"threshold": 165,
+				"resting": 0
+			},
+			"meanMaxPowers": {
+				"meanMaxes": [{"label": "MM5Minutes", "value": 365}]
+			},
+			"workoutDeviceFileInfos": [{
+				"fileId": -123,
+				"fileSystemId": "-123",
+				"fileName": "workout.FIT.gz",
+				"dateUploaded": "2026-05-20T12:47:47"
+			}]
 		}`)
 	})
 
@@ -162,64 +170,57 @@ func TestWorkoutsService_GetDetails(t *testing.T) {
 		t.Fatalf("Workouts.GetDetails returned error: %v", err)
 	}
 
-	if detail.Metrics == nil {
-		t.Fatal("Workouts.GetDetails returned nil metrics")
+	if detail.WorkoutID != 1001 {
+		t.Errorf("WorkoutID = %d, want 1001", detail.WorkoutID)
 	}
-
-	want := &WorkoutMetrics{
-		AverageHeartRate: Ptr(145.5),
-		MaxHeartRate:     Ptr(175.0),
-		AveragePower:     Ptr(250.0),
-		MaxPower:         Ptr(400.0),
-		NormalizedPower:  Ptr(265.0),
-		AverageCadence:   Ptr(85.0),
-		AverageSpeed:     Ptr(4.5),
+	if detail.TimeInHeartRateZones == nil || len(detail.TimeInHeartRateZones.TimeInZones) != 1 {
+		t.Fatalf("TimeInHeartRateZones = %+v, want one zone", detail.TimeInHeartRateZones)
 	}
-
-	if !cmp.Equal(detail.Metrics, want) {
-		t.Errorf("Workouts.GetDetails metrics = %+v, want %+v", detail.Metrics, want)
+	if detail.TimeInHeartRateZones.TimeInZones[0].Seconds != 120.5 {
+		t.Errorf("HR zone seconds = %v, want 120.5", detail.TimeInHeartRateZones.TimeInZones[0].Seconds)
+	}
+	if detail.MeanMaxPowers == nil || *detail.MeanMaxPowers.MeanMaxes[0].Value != 365 {
+		t.Errorf("MeanMaxPowers = %+v, want MM5Minutes 365", detail.MeanMaxPowers)
+	}
+	if len(detail.WorkoutDeviceFileInfos) != 1 || *detail.WorkoutDeviceFileInfos[0].FileName != "workout.FIT.gz" {
+		t.Errorf("WorkoutDeviceFileInfos = %+v, want file info", detail.WorkoutDeviceFileInfos)
 	}
 }
 
-func TestChunkDateRange(t *testing.T) {
+func TestWorkoutsService_GetDetailData(t *testing.T) {
 	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
 
-	tests := []struct {
-		name      string
-		startDate string
-		endDate   string
-		maxDays   int
-		wantCount int
-	}{
-		{
-			name:      "single chunk",
-			startDate: "2025-01-01",
-			endDate:   "2025-01-30",
-			maxDays:   90,
-			wantCount: 1,
-		},
-		{
-			name:      "two chunks",
-			startDate: "2025-01-01",
-			endDate:   "2025-04-30",
-			maxDays:   90,
-			wantCount: 2,
-		},
-		{
-			name:      "exact boundary",
-			startDate: "2025-01-01",
-			endDate:   "2025-03-31",
-			maxDays:   90,
-			wantCount: 1,
-		},
+	mux.HandleFunc("/fitness/v6/athletes/456/workouts/1001/detaildata", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `{
+			"workoutId": 1001,
+			"totalStats": {
+				"minMaxAvgs": {
+					"heartRate": {"min": 58, "max": 168, "avg": 141},
+					"power": {"min": 0, "max": 410, "avg": 297}
+				},
+				"averageHeartRate": 141,
+				"averagePower": 297,
+				"powerPulseDecoupling": 4.2
+			}
+		}`)
+	})
+
+	ctx := context.Background()
+	data, err := client.Workouts.GetDetailData(ctx, 456, 1001)
+	if err != nil {
+		t.Fatalf("Workouts.GetDetailData returned error: %v", err)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ranges := chunkDateRange(tt.startDate, tt.endDate, tt.maxDays)
-			if len(ranges) != tt.wantCount {
-				t.Errorf("chunkDateRange() returned %d ranges, want %d", len(ranges), tt.wantCount)
-			}
-		})
+	if data.TotalStats == nil {
+		t.Fatal("TotalStats is nil")
+	}
+	if *data.TotalStats.PowerPulseDecoupling != 4.2 {
+		t.Errorf("PowerPulseDecoupling = %v, want 4.2", *data.TotalStats.PowerPulseDecoupling)
+	}
+	if *data.TotalStats.MinMaxAvgs["heartRate"].Avg != 141 {
+		t.Errorf("heartRate avg = %v, want 141", *data.TotalStats.MinMaxAvgs["heartRate"].Avg)
 	}
 }

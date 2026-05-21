@@ -38,9 +38,6 @@ func TestPeaksService_Get(t *testing.T) {
 		t.Fatalf("Peaks.Get returned error: %v", err)
 	}
 
-	if resp.Sport != PeakSportBike {
-		t.Errorf("Sport = %s, want Bike", resp.Sport)
-	}
 	if len(resp.Peaks) != 1 {
 		t.Fatalf("Peaks count = %d, want 1", len(resp.Peaks))
 	}
@@ -110,30 +107,66 @@ func TestPeaksService_GetAll(t *testing.T) {
 	}
 }
 
-func TestPeaksService_GetForWorkout(t *testing.T) {
+func TestPeaksService_GetPersonalRecordWorkout(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/fitness/v1/athletes/456/workouts/1001/peaks", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/personalrecord/v2/athletes/456/workouts/1001", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
+		if got := r.URL.Query().Get("displayPeaksForBasic"); got != "true" {
+			t.Errorf("displayPeaksForBasic = %s, want true", got)
+		}
 		fmt.Fprint(w, `{
-			"peaks": [
-				{"type": "power5min", "value": 320, "unit": "watts"}
+			"calcsPending": false,
+			"workoutId": 1001,
+			"personalRecordCount": 1,
+			"personalRecords": [
+				{
+					"id": 99,
+					"athleteId": 456,
+					"workoutId": 1001,
+					"workoutDate": "2026-05-20T00:00:00",
+					"workoutTypeId": 3,
+					"workoutTitle": "Running",
+					"class": "Speed",
+					"type": "Pr5Kilometer",
+					"timeFrame": {
+						"id": -90,
+						"athleteId": 0,
+						"name": "Last 90 Days",
+						"startDate": "2026-02-20T00:00:00",
+						"endDate": "2026-05-21T00:00:00",
+						"isSystem": true
+					},
+					"value": 3.95,
+					"invalid": false,
+					"rank": 1,
+					"eventName": null
+				}
 			]
 		}`)
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.GetForWorkout(ctx, 456, 1001)
+	resp, err := client.Peaks.GetPersonalRecordWorkout(ctx, 456, 1001)
 	if err != nil {
-		t.Fatalf("Peaks.GetForWorkout returned error: %v", err)
+		t.Fatalf("Peaks.GetPersonalRecordWorkout returned error: %v", err)
 	}
 
 	if resp.WorkoutID != 1001 {
 		t.Errorf("WorkoutID = %d, want 1001", resp.WorkoutID)
 	}
-	if len(resp.Peaks) != 1 {
-		t.Errorf("Peaks count = %d, want 1", len(resp.Peaks))
+	if resp.PersonalRecordCount != 1 {
+		t.Errorf("PersonalRecordCount = %d, want 1", resp.PersonalRecordCount)
+	}
+	if len(resp.PersonalRecords) != 1 {
+		t.Fatalf("PersonalRecords count = %d, want 1", len(resp.PersonalRecords))
+	}
+	if resp.PersonalRecords[0].Type != "Pr5Kilometer" {
+		t.Errorf("PersonalRecord type = %s, want Pr5Kilometer", resp.PersonalRecords[0].Type)
+	}
+	if resp.PersonalRecords[0].TimeFrame.Name != "Last 90 Days" {
+		t.Errorf("TimeFrame name = %s, want Last 90 Days", resp.PersonalRecords[0].TimeFrame.Name)
 	}
 }
