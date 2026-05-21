@@ -24,26 +24,25 @@ func TestWorkoutSummary_Marshal(t *testing.T) {
 	t.Parallel()
 
 	w := &WorkoutSummary{
-		WorkoutID:   1001,
-		AthleteID:   456,
-		WorkoutDay:  "2025-01-15",
-		WorkoutType: "Run",
-		HasFile:     true,
+		WorkoutID:  1001,
+		AthleteID:  456,
+		WorkoutDay: "2025-01-15",
+		UserTags:   Ptr("Run"),
 	}
-	want := `{"workoutId":1001,"athleteId":456,"workoutDay":"2025-01-15","workoutType":"Run","hasFile":true}`
+	want := `{"workoutId":1001,"athleteId":456,"workoutDay":"2025-01-15","isItAnOr":false,"hasPrivateWorkoutNoteForCaller":false,"unreadCommentCount":0,"userTags":"Run"}`
 	testJSONMarshal(t, w, want)
 }
 
-func TestFitnessMetrics_Marshal(t *testing.T) {
+func TestPerformanceDataPoint_Marshal(t *testing.T) {
 	t.Parallel()
 
-	m := &FitnessMetrics{
-		Date: "2025-01-15",
-		CTL:  50.5,
-		ATL:  45.2,
-		TSB:  5.3,
+	m := &PerformanceDataPoint{
+		WorkoutDay: "2025-01-15T00:00:00",
+		CTL:        50.5,
+		ATL:        45.2,
+		TSB:        5.3,
 	}
-	want := `{"date":"2025-01-15","ctl":50.5,"atl":45.2,"tsb":5.3}`
+	want := `{"workoutDay":"2025-01-15T00:00:00","ctl":50.5,"atl":45.2,"tsb":5.3}`
 	testJSONMarshal(t, m, want)
 }
 

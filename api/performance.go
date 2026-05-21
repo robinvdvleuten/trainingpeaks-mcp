@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"math"
-	"strings"
 )
 
 // PerformanceService handles performance metrics (CTL/ATL/TSB).
@@ -14,7 +12,7 @@ type PerformanceService struct {
 
 // GetData retrieves performance metrics for a date range.
 // POST /fitness/v1/athletes/{athleteId}/reporting/performancedata/{startDate}/{endDate}
-func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDate, endDate string) ([]FitnessMetrics, error) {
+func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDate, endDate string) (*PerformanceDataResponse, error) {
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/reporting/performancedata/%s/%s", athleteID, startDate, endDate)
 	body := map[string][]string{"types": {"ctl", "atl", "tsb", "tss"}}
 
@@ -23,66 +21,48 @@ func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDa
 		return nil, err
 	}
 
-	// API may return array or {data: []}
-	var items []map[string]any
+	data := PerformanceDataResponse{}
 	switch v := raw.(type) {
 	case []any:
 		for _, item := range v {
 			if m, ok := item.(map[string]any); ok {
-				items = append(items, m)
+				data.Data = append(data.Data, performanceDataPoint(m))
 			}
 		}
 	case map[string]any:
-		if data, ok := v["data"].([]any); ok {
-			for _, item := range data {
+		if items, ok := v["data"].([]any); ok {
+			for _, item := range items {
 				if m, ok := item.(map[string]any); ok {
-					items = append(items, m)
+					data.Data = append(data.Data, performanceDataPoint(m))
 				}
 			}
 		}
 	}
 
-	metrics := make([]FitnessMetrics, 0, len(items))
-	for _, item := range items {
-		date, _ := item["workoutDay"].(string)
-		if idx := strings.Index(date, "T"); idx > 0 {
-			date = date[:idx]
-		}
-
-		var dailyTSS *float64
-		if v, ok := item["tssActual"].(float64); ok {
-			dailyTSS = &v
-		}
-
-		metrics = append(metrics, FitnessMetrics{
-			Date:     date,
-			CTL:      parseFloat(item["ctl"]),
-			ATL:      parseFloat(item["atl"]),
-			TSB:      parseFloat(item["tsb"]),
-			DailyTSS: dailyTSS,
-		})
-	}
-
-	return metrics, nil
+	return &data, nil
 }
 
-func parseFloat(v any) float64 {
-	switch val := v.(type) {
-	case float64:
-		if math.IsNaN(val) {
-			return 0
-		}
-		return val
-	case int:
-		return float64(val)
-	case string:
-		if val == "" || val == "NaN" {
-			return 0
-		}
-		var f float64
-		fmt.Sscanf(val, "%f", &f)
-		return f
-	default:
-		return 0
+func performanceDataPoint(fields map[string]any) PerformanceDataPoint {
+	point := PerformanceDataPoint{Fields: map[string]any{}}
+	if workoutDay, ok := fields["workoutDay"].(string); ok {
+		point.WorkoutDay = workoutDay
 	}
+	point.CTL = fields["ctl"]
+	point.ATL = fields["atl"]
+	point.TSB = fields["tsb"]
+	point.TSSActual = fields["tssActual"]
+
+	for key, value := range fields {
+		switch key {
+		case "workoutDay", "ctl", "atl", "tsb", "tssActual":
+			continue
+		default:
+			point.Fields[key] = value
+		}
+	}
+	if len(point.Fields) == 0 {
+		point.Fields = nil
+	}
+
+	return point
 }

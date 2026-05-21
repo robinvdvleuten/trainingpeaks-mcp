@@ -58,12 +58,3 @@ func (s *UserService) Get(ctx context.Context) (*User, error) {
 		IsPremium:   isPremium,
 	}, nil
 }
-
-// GetAthleteID retrieves the current user's athlete ID.
-func (s *UserService) GetAthleteID(ctx context.Context) (int, error) {
-	u, err := s.Get(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return u.AthleteID, nil
-}

@@ -1,0 +1,81 @@
+package mcp
+
+import (
+	"context"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
+	"golang.org/x/oauth2"
+)
+
+func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
+	t.Parallel()
+
+	apiClient, err := api.NewClient(api.WithToken(&oauth2.Token{AccessToken: "test-token"}))
+	if err != nil {
+		t.Fatalf("api.NewClient returned error: %v", err)
+	}
+
+	serverTransport, clientTransport := mcpsdk.NewInMemoryTransports()
+	server := NewServer(apiClient)
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	errc := make(chan error, 1)
+	go func() {
+		_, err := server.Connect(ctx, serverTransport, nil)
+		errc <- err
+	}()
+
+	session, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("client.Connect returned error: %v", err)
+	}
+	defer session.Close()
+
+	result, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools returned error: %v", err)
+	}
+
+	tools := make(map[string]bool, len(result.Tools))
+	for _, tool := range result.Tools {
+		tools[tool.Name] = true
+	}
+
+	for _, name := range []string{
+		"get_user",
+		"get_workout_types",
+		"get_availability",
+		"get_calendar_notes",
+		"get_workouts",
+		"get_workout",
+		"get_workout_details",
+		"get_workout_detail_data",
+		"get_performance_data",
+		"get_peaks",
+		"get_all_peaks",
+		"get_personalrecord_workout",
+		"get_equipment",
+		"get_events",
+		"get_settings",
+	} {
+		if !tools[name] {
+			t.Fatalf("tool %q is not registered; registered tools: %v", name, tools)
+		}
+	}
+
+	for _, name := range []string{"get_athlete_id", "get_workout_peaks"} {
+		if tools[name] {
+			t.Fatalf("removed tool %q is still registered", name)
+		}
+	}
+
+	cancel()
+	if err := <-errc; err != nil && err != context.Canceled {
+		t.Fatalf("server.Connect returned error: %v", err)
+	}
+}

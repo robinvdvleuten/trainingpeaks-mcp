@@ -87,29 +87,6 @@ func TestUserService_Get_NoAthletes(t *testing.T) {
 	}
 }
 
-func TestUserService_GetAthleteID(t *testing.T) {
-	t.Parallel()
-	client, mux, teardown := setup(t)
-	defer teardown()
-
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{
-			"user": {"userId": 123, "firstName": "John", "lastName": "Doe", "email": "john@example.com"},
-			"athletes": [{"athleteId": 456}]
-		}`)
-	})
-
-	ctx := context.Background()
-	athleteID, err := client.User.GetAthleteID(ctx)
-	if err != nil {
-		t.Fatalf("User.GetAthleteID returned error: %v", err)
-	}
-
-	if athleteID != 456 {
-		t.Errorf("User.GetAthleteID = %d, want 456", athleteID)
-	}
-}
-
 func TestUserService_Get_Error(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)

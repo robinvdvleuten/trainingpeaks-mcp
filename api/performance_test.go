@@ -21,26 +21,26 @@ func TestPerformanceService_GetData(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	if len(metrics) != 2 {
-		t.Fatalf("Performance.GetData returned %d items, want 2", len(metrics))
+	if len(resp.Data) != 2 {
+		t.Fatalf("Performance.GetData returned %d items, want 2", len(resp.Data))
 	}
 
-	if metrics[0].Date != "2025-01-01" {
-		t.Errorf("First metric date = %s, want 2025-01-01", metrics[0].Date)
+	if resp.Data[0].WorkoutDay != "2025-01-01T00:00:00" {
+		t.Errorf("First workoutDay = %s, want 2025-01-01T00:00:00", resp.Data[0].WorkoutDay)
 	}
-	if metrics[0].CTL != 50.5 {
-		t.Errorf("First metric CTL = %f, want 50.5", metrics[0].CTL)
+	if resp.Data[0].CTL != 50.5 {
+		t.Errorf("First metric CTL = %v, want 50.5", resp.Data[0].CTL)
 	}
-	if metrics[0].ATL != 45.2 {
-		t.Errorf("First metric ATL = %f, want 45.2", metrics[0].ATL)
+	if resp.Data[0].ATL != 45.2 {
+		t.Errorf("First metric ATL = %v, want 45.2", resp.Data[0].ATL)
 	}
-	if metrics[0].TSB != 5.3 {
-		t.Errorf("First metric TSB = %f, want 5.3", metrics[0].TSB)
+	if resp.Data[0].TSB != 5.3 {
+		t.Errorf("First metric TSB = %v, want 5.3", resp.Data[0].TSB)
 	}
 }
 
@@ -59,13 +59,13 @@ func TestPerformanceService_GetData_WrappedResponse(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	if len(metrics) != 1 {
-		t.Fatalf("Performance.GetData returned %d items, want 1", len(metrics))
+	if len(resp.Data) != 1 {
+		t.Fatalf("Performance.GetData returned %d items, want 1", len(resp.Data))
 	}
 }
 
@@ -82,13 +82,13 @@ func TestPerformanceService_GetData_StringValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	if metrics[0].CTL != 50.5 {
-		t.Errorf("CTL = %f, want 50.5 (parsed from string)", metrics[0].CTL)
+	if resp.Data[0].CTL != "50.5" {
+		t.Errorf("CTL = %v, want 50.5 string", resp.Data[0].CTL)
 	}
 }
 
@@ -105,19 +105,18 @@ func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	metrics, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	// NaN values should be converted to 0
-	if metrics[0].CTL != 0 {
-		t.Errorf("CTL = %f, want 0 (NaN converted)", metrics[0].CTL)
+	if resp.Data[0].CTL != "NaN" {
+		t.Errorf("CTL = %v, want NaN string", resp.Data[0].CTL)
 	}
-	if metrics[0].ATL != 0 {
-		t.Errorf("ATL = %f, want 0 (NaN converted)", metrics[0].ATL)
+	if resp.Data[0].ATL != "NaN" {
+		t.Errorf("ATL = %v, want NaN string", resp.Data[0].ATL)
 	}
-	if metrics[0].TSB != 0 {
-		t.Errorf("TSB = %f, want 0 (NaN converted)", metrics[0].TSB)
+	if resp.Data[0].TSB != "NaN" {
+		t.Errorf("TSB = %v, want NaN string", resp.Data[0].TSB)
 	}
 }
