@@ -33,16 +33,18 @@ func TestWorkoutSummary_Marshal(t *testing.T) {
 	testJSONMarshal(t, w, want)
 }
 
-func TestPerformanceDataPoint_Marshal(t *testing.T) {
+func TestPerformanceDataResponse_Marshal(t *testing.T) {
 	t.Parallel()
 
-	m := &PerformanceDataPoint{
-		WorkoutDay: "2025-01-15T00:00:00",
-		CTL:        50.5,
-		ATL:        45.2,
-		TSB:        5.3,
+	m := &PerformanceDataResponse{
+		Data: []map[string]any{{
+			"workoutDay": "2025-01-15T00:00:00",
+			"ctl":        50.5,
+			"atl":        45.2,
+			"tsb":        5.3,
+		}},
 	}
-	want := `{"workoutDay":"2025-01-15T00:00:00","ctl":50.5,"atl":45.2,"tsb":5.3}`
+	want := `{"data":[{"atl":45.2,"ctl":50.5,"tsb":5.3,"workoutDay":"2025-01-15T00:00:00"}]}`
 	testJSONMarshal(t, m, want)
 }
 
@@ -50,7 +52,7 @@ func TestPeakData_Marshal(t *testing.T) {
 	t.Parallel()
 
 	p := &PeakData{
-		Type:  PeakTypePower5Min,
+		Type:  "power5min",
 		Value: 350,
 		Unit:  "watts",
 	}

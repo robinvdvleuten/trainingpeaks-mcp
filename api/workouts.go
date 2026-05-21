@@ -12,18 +12,14 @@ type WorkoutsService struct {
 
 // List retrieves workouts within a date range.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}
-func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, endDate string, opts *ListWorkoutsOptions) ([]WorkoutSummary, error) {
+func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, endDate string) ([]WorkoutSummary, error) {
 	var workouts []WorkoutSummary
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &workouts); err != nil {
 		return nil, err
 	}
 
-	if opts != nil && opts.IncludeDeleted {
-		return workouts, nil
-	}
-
-	return excludeDeletedWorkouts(workouts), nil
+	return workouts, nil
 }
 
 // Get retrieves a single workout.
@@ -60,16 +56,4 @@ func (s *WorkoutsService) GetDetailData(ctx context.Context, athleteID, workoutI
 	}
 
 	return &data, nil
-}
-
-func excludeDeletedWorkouts(workouts []WorkoutSummary) []WorkoutSummary {
-	active := workouts[:0]
-	for _, workout := range workouts {
-		if workout.IsDeleted != nil && *workout.IsDeleted {
-			continue
-		}
-		active = append(active, workout)
-	}
-
-	return active
 }

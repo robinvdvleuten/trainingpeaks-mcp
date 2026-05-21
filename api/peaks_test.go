@@ -33,7 +33,7 @@ func TestPeaksService_Get(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.Get(ctx, 456, PeakSportBike, PeakTypePower5Min, nil)
+	resp, err := client.Peaks.Get(ctx, 456, "Bike", "power5min", nil)
 	if err != nil {
 		t.Fatalf("Peaks.Get returned error: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestPeaksService_Get_WithOptions(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	_, err := client.Peaks.Get(ctx, 456, PeakSportBike, PeakTypePower5Min, &ListPeaksOptions{
+	_, err := client.Peaks.Get(ctx, 456, "Bike", "power5min", &ListPeaksOptions{
 		StartDate: "2025-01-01",
 		EndDate:   "2025-01-31",
 		Limit:     10,
@@ -97,7 +97,7 @@ func TestPeaksService_GetAll(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.GetAll(ctx, 456, PeakSportBike, nil)
+	resp, err := client.Peaks.GetAll(ctx, 456, "Bike", nil)
 	if err != nil {
 		t.Fatalf("Peaks.GetAll returned error: %v", err)
 	}

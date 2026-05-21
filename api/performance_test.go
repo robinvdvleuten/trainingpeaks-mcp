@@ -30,17 +30,17 @@ func TestPerformanceService_GetData(t *testing.T) {
 		t.Fatalf("Performance.GetData returned %d items, want 2", len(resp.Data))
 	}
 
-	if resp.Data[0].WorkoutDay != "2025-01-01T00:00:00" {
-		t.Errorf("First workoutDay = %s, want 2025-01-01T00:00:00", resp.Data[0].WorkoutDay)
+	if resp.Data[0]["workoutDay"] != "2025-01-01T00:00:00" {
+		t.Errorf("First workoutDay = %s, want 2025-01-01T00:00:00", resp.Data[0]["workoutDay"])
 	}
-	if resp.Data[0].CTL != 50.5 {
-		t.Errorf("First metric CTL = %v, want 50.5", resp.Data[0].CTL)
+	if resp.Data[0]["ctl"] != 50.5 {
+		t.Errorf("First metric CTL = %v, want 50.5", resp.Data[0]["ctl"])
 	}
-	if resp.Data[0].ATL != 45.2 {
-		t.Errorf("First metric ATL = %v, want 45.2", resp.Data[0].ATL)
+	if resp.Data[0]["atl"] != 45.2 {
+		t.Errorf("First metric ATL = %v, want 45.2", resp.Data[0]["atl"])
 	}
-	if resp.Data[0].TSB != 5.3 {
-		t.Errorf("First metric TSB = %v, want 5.3", resp.Data[0].TSB)
+	if resp.Data[0]["tsb"] != 5.3 {
+		t.Errorf("First metric TSB = %v, want 5.3", resp.Data[0]["tsb"])
 	}
 }
 
@@ -87,8 +87,8 @@ func TestPerformanceService_GetData_StringValues(t *testing.T) {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	if resp.Data[0].CTL != "50.5" {
-		t.Errorf("CTL = %v, want 50.5 string", resp.Data[0].CTL)
+	if resp.Data[0]["ctl"] != "50.5" {
+		t.Errorf("CTL = %v, want 50.5 string", resp.Data[0]["ctl"])
 	}
 }
 
@@ -110,13 +110,13 @@ func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
 
-	if resp.Data[0].CTL != "NaN" {
-		t.Errorf("CTL = %v, want NaN string", resp.Data[0].CTL)
+	if resp.Data[0]["ctl"] != "NaN" {
+		t.Errorf("CTL = %v, want NaN string", resp.Data[0]["ctl"])
 	}
-	if resp.Data[0].ATL != "NaN" {
-		t.Errorf("ATL = %v, want NaN string", resp.Data[0].ATL)
+	if resp.Data[0]["atl"] != "NaN" {
+		t.Errorf("ATL = %v, want NaN string", resp.Data[0]["atl"])
 	}
-	if resp.Data[0].TSB != "NaN" {
-		t.Errorf("TSB = %v, want NaN string", resp.Data[0].TSB)
+	if resp.Data[0]["tsb"] != "NaN" {
+		t.Errorf("TSB = %v, want NaN string", resp.Data[0]["tsb"])
 	}
 }

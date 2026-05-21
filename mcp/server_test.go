@@ -46,7 +46,7 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		tools[tool.Name] = true
 	}
 
-	for _, name := range []string{
+	want := []string{
 		"get_user",
 		"get_workout_types",
 		"get_availability",
@@ -62,10 +62,14 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		"get_equipment",
 		"get_events",
 		"get_settings",
-	} {
+	}
+	for _, name := range want {
 		if !tools[name] {
 			t.Fatalf("tool %q is not registered; registered tools: %v", name, tools)
 		}
+	}
+	if len(tools) != len(want) {
+		t.Fatalf("registered %d tools, want %d: %v", len(tools), len(want), tools)
 	}
 
 	for _, name := range []string{"get_athlete_id", "get_workout_peaks"} {
