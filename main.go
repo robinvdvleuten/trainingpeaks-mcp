@@ -137,7 +137,7 @@ func initializeMCPServer(logger *slog.Logger, sessionFile string, chromePath str
 	}
 
 	// Create and return MCP server with all tools
-	return mcpserver.NewServer(client, mcpserver.WithLogger(logger)), nil
+	return mcpserver.NewServer(client, mcpserver.WithLogger(logger.With("component", "mcp"))), nil
 }
 
 // runStdio serves the MCP protocol via stdin/stdout.
@@ -183,7 +183,7 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, logger 
 	logger.Debug("OAuth client registered", "client_id", clientID)
 
 	// Create HTTP server with MCP + OIDC endpoints
-	srv := server.NewServer(mcpServer, &tokenValidatorAdapter{oidcProvider}, oidcProvider.Handler(),
+	srv := server.NewServer(mcpServer, &tokenValidatorAdapter{oidcProvider}, oidcProvider.Handler(server.OIDCLoggingMiddleware(logger)),
 		server.WithAddr(addr),
 		server.WithLogger(logger),
 		server.WithAppURL(appURL),
