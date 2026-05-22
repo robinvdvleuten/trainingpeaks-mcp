@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/luikyv/go-oidc/pkg/goidc"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -113,7 +114,7 @@ func authorizationServerMetadataHandler(issuerURL, endpointBaseURL string) http.
 }
 
 // tokenValidatorAdapter adapts TokenValidator to auth.TokenVerifier.
-func tokenValidatorAdapter(v TokenValidator) auth.TokenVerifier {
+func tokenValidatorAdapter(v TokenValidator, logger *slog.Logger) auth.TokenVerifier {
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
 		if token == "" {
 			return nil, fmt.Errorf("%w: no token provided", auth.ErrInvalidToken)
@@ -121,6 +122,11 @@ func tokenValidatorAdapter(v TokenValidator) auth.TokenVerifier {
 
 		info, err := v.ValidateToken(ctx, token)
 		if err != nil {
+			logger.Warn("bearer token validation failed",
+				"method", req.Method,
+				"path", req.URL.Path,
+				"error", err,
+			)
 			return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
 		}
 
@@ -131,39 +137,58 @@ func tokenValidatorAdapter(v TokenValidator) auth.TokenVerifier {
 	}
 }
 
-// loggingMiddleware logs HTTP requests and responses.
-func loggingMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
+// OIDCLoggingMiddleware logs requests handled by the go-oidc provider.
+func OIDCLoggingMiddleware(logger *slog.Logger) goidc.MiddlewareFunc {
+	logger = logger.With("component", "oidc")
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			wrapped := &responseWriter{ResponseWriter: w, status: http.StatusOK}
 
-		// Log request immediately (important for SSE which may run for hours)
-		logger.Info("request",
-			"method", r.Method,
-			"path", r.URL.Path,
-		)
+			next.ServeHTTP(wrapped, r)
 
-		// Wrap ResponseWriter to capture status code
-		wrapped := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+			logger.Info("oidc request completed",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", wrapped.status,
+				"bytes", wrapped.bytes,
+				"duration", time.Since(start),
+			)
+		})
+	}
+}
 
-		next.ServeHTTP(wrapped, r)
+// slogPrintfLogger adapts slog to libraries that accept a Printf-style logger.
+type slogPrintfLogger struct {
+	logger *slog.Logger
+}
 
-		// Log response when complete
-		logger.Info("response",
-			"method", r.Method,
-			"path", r.URL.Path,
-			"status", wrapped.status,
-			"duration", time.Since(start),
-		)
-	})
+func (l slogPrintfLogger) Printf(format string, args ...any) {
+	l.logger.Debug(fmt.Sprintf(format, args...))
 }
 
 // responseWriter wraps http.ResponseWriter to capture status code.
 type responseWriter struct {
 	http.ResponseWriter
-	status int
+	status      int
+	bytes       int
+	wroteHeader bool
+}
+
+func (rw *responseWriter) Write(b []byte) (int, error) {
+	if !rw.wroteHeader {
+		rw.WriteHeader(http.StatusOK)
+	}
+	n, err := rw.ResponseWriter.Write(b)
+	rw.bytes += n
+	return n, err
 }
 
 func (rw *responseWriter) WriteHeader(code int) {
+	if rw.wroteHeader {
+		return
+	}
+	rw.wroteHeader = true
 	rw.status = code
 	rw.ResponseWriter.WriteHeader(code)
 }
@@ -201,7 +226,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
-		tokenValidatorAdapter(tokenValidator),
+		tokenValidatorAdapter(tokenValidator, cfg.logger.With("component", "auth")),
 		&auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: "/.well-known/oauth-protected-resource",
 		},
@@ -214,6 +239,22 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		AllowedHeaders:   []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
 		ExposedHeaders:   []string{"WWW-Authenticate"},
 		AllowCredentials: true,
+		Logger:           slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "sse")},
+	})
+
+	oidcCORS := cors.New(cors.Options{
+		AllowedOrigins: []string{"*"},
+		AllowedMethods: []string{
+			http.MethodHead,
+			http.MethodGet,
+			http.MethodPost,
+			http.MethodPut,
+			http.MethodPatch,
+			http.MethodDelete,
+		},
+		AllowedHeaders:   []string{"*"},
+		AllowCredentials: false,
+		Logger:           slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "oidc")},
 	})
 
 	// Register endpoints
@@ -232,12 +273,12 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	// Mount OIDC handler LAST with CORS support - it serves:
 	// /.well-known/openid-configuration, /.well-known/jwks.json, /authorize, /token
-	mux.Handle("/", cors.AllowAll().Handler(oidcHandler))
+	mux.Handle("/", oidcCORS.Handler(oidcHandler))
 
 	return &Server{
 		httpServer: &http.Server{
 			Addr:    cfg.addr,
-			Handler: loggingMiddleware(cfg.logger, mux),
+			Handler: mux,
 		},
 		logger: cfg.logger,
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,6 +125,139 @@ func TestNewServer_WithOptions(t *testing.T) {
 	}
 	if srv.logger != logger {
 		t.Error("logger not set correctly")
+	}
+}
+
+func TestSlogPrintfLogger(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	slogPrintfLogger{logger: logger}.Printf("cors %s", "message")
+
+	logs := buf.String()
+	if !strings.Contains(logs, "cors message") {
+		t.Errorf("logs = %q, want CORS message", logs)
+	}
+}
+
+func TestOIDCLoggingMiddleware(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	handler := OIDCLoggingMiddleware(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "teapot", http.StatusTeapot)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/token", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusTeapot)
+	}
+
+	logs := buf.String()
+	for _, want := range []string{
+		"oidc request completed",
+		"component=oidc",
+		"method=POST",
+		"path=/token",
+		"status=418",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs = %q, want to contain %q", logs, want)
+		}
+	}
+}
+
+func TestTokenValidatorAdapter_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	verifier := tokenValidatorAdapter(&mockTokenValidator{validToken: "valid"}, logger)
+
+	req := httptest.NewRequest(http.MethodPost, "/sse", nil)
+	_, err := verifier(req.Context(), "secret-token-value", req)
+	if err == nil {
+		t.Fatal("verifier returned nil error, want invalid token error")
+	}
+
+	logs := buf.String()
+	for _, want := range []string{
+		"bearer token validation failed",
+		"method=POST",
+		"path=/sse",
+		"error=\"invalid token\"",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs = %q, want to contain %q", logs, want)
+		}
+	}
+	if strings.Contains(logs, "secret-token-value") {
+		t.Errorf("logs leaked token value: %q", logs)
+	}
+}
+
+func TestResponseWriterCapturesStatusAndBytes(t *testing.T) {
+	t.Parallel()
+
+	rec := httptest.NewRecorder()
+	wrapped := &responseWriter{ResponseWriter: rec, status: http.StatusOK}
+
+	wrapped.WriteHeader(http.StatusCreated)
+	n, err := wrapped.Write([]byte("created"))
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	if n != len("created") {
+		t.Errorf("Write() bytes = %d, want %d", n, len("created"))
+	}
+	if wrapped.status != http.StatusCreated {
+		t.Errorf("status = %d, want %d", wrapped.status, http.StatusCreated)
+	}
+	if wrapped.bytes != len("created") {
+		t.Errorf("bytes = %d, want %d", wrapped.bytes, len("created"))
+	}
+}
+
+func TestResponseWriterDefaultsToOKOnWrite(t *testing.T) {
+	t.Parallel()
+
+	rec := httptest.NewRecorder()
+	wrapped := &responseWriter{ResponseWriter: rec, status: http.StatusOK}
+
+	if _, err := wrapped.Write([]byte("ok")); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+	if wrapped.status != http.StatusOK {
+		t.Errorf("status = %d, want %d", wrapped.status, http.StatusOK)
+	}
+}
+
+type flushRecorder struct {
+	*httptest.ResponseRecorder
+	flushed bool
+}
+
+func (r *flushRecorder) Flush() {
+	r.flushed = true
+}
+
+func TestResponseWriterFlush(t *testing.T) {
+	t.Parallel()
+
+	rec := &flushRecorder{ResponseRecorder: httptest.NewRecorder()}
+	wrapped := &responseWriter{ResponseWriter: rec, status: http.StatusOK}
+
+	wrapped.Flush()
+
+	if !rec.flushed {
+		t.Error("Flush() did not call underlying flusher")
 	}
 }
 
