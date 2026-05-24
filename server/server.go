@@ -219,7 +219,6 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		opt(cfg)
 	}
 
-	// Create SSE handler for ChatGPT integration
 	sseHandler := gomcp.NewSSEHandler(func(r *http.Request) *gomcp.Server {
 		return mcpServer
 	}, nil)
@@ -228,7 +227,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 	authMiddleware := auth.RequireBearerToken(
 		tokenValidatorAdapter(tokenValidator, cfg.logger.With("component", "auth")),
 		&auth.RequireBearerTokenOptions{
-			ResourceMetadataURL: "/.well-known/oauth-protected-resource",
+			ResourceMetadataURL: cfg.appURL + "/.well-known/oauth-protected-resource",
 		},
 	)
 
