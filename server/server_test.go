@@ -50,9 +50,8 @@ func createTestMCPServer() *mcp.Server {
 	}, nil)
 }
 
-// newMCPRequest creates a standard MCP initialize request for testing.
-func newMCPRequest() *http.Request {
-	req := httptest.NewRequest(http.MethodPost, "/sse", strings.NewReader(`{
+func newMCPRequestTo(path string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{
 		"jsonrpc": "2.0",
 		"id": 1,
 		"method": "initialize",
@@ -65,6 +64,11 @@ func newMCPRequest() *http.Request {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	return req
+}
+
+// newMCPRequest creates a standard MCP initialize request for testing.
+func newMCPRequest() *http.Request {
+	return newMCPRequestTo("/sse")
 }
 
 // authTransport adds the test bearer token to every request made by the MCP SSE client.
@@ -389,6 +393,11 @@ func TestServer_Auth_NoToken(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+
+	wantChallenge := `resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource"`
+	if got := rec.Header().Get("WWW-Authenticate"); !strings.Contains(got, wantChallenge) {
+		t.Errorf("WWW-Authenticate = %q, want to contain %q", got, wantChallenge)
 	}
 }
 

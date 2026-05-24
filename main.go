@@ -40,7 +40,7 @@ var cli struct {
 
 // ChatGPT's fixed redirect URIs for OAuth.
 var chatGPTRedirectURIs = []string{
-	"https://chatgpt.com/connector_platform_oauth_redirect",
+	"https://chatgpt.com/connector/oauth/krtOw8i2YDmG",
 }
 
 // newLogger creates a logger with the specified level.
