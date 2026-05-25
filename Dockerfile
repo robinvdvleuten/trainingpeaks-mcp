@@ -28,8 +28,9 @@ FROM chromedp/headless-shell:stable
 ENV CHROME_PATH=/headless-shell/headless-shell \
     HOST=0.0.0.0
 
-# Install tini for proper signal handling
+# Install tini for proper signal handling + additional system packages
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     tini \
     && rm -rf /var/lib/apt/lists/*
 
