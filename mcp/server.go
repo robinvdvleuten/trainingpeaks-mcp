@@ -47,7 +47,7 @@ func NewServer(client *api.Client, opts ...Option) *mcp.Server {
 	}, serverOpts)
 
 	// Register all tools
-	registerTools(server, client)
+	registerTools(server, client, cfg.logger)
 
 	return server
 }

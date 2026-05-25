@@ -1,7 +1,11 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -113,4 +117,122 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	if err := <-errc; err != nil && err != context.Canceled {
 		t.Fatalf("server.Connect returned error: %v", err)
 	}
+}
+
+type logToolOutput struct {
+	OK bool `json:"ok"`
+}
+
+func TestAddToolLogsSuccessfulCall(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
+
+	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"}, readOnlyToolAnnotations(),
+		func(ctx context.Context, req *mcpsdk.CallToolRequest, input struct{}) (
+			*mcpsdk.CallToolResult, *logToolOutput, error,
+		) {
+			return nil, &logToolOutput{OK: true}, nil
+		})
+
+	session, cleanup := connectTestClient(t, server)
+	defer cleanup()
+
+	result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "test_tool"})
+	if err != nil {
+		t.Fatalf("CallTool returned error: %v", err)
+	}
+	if result.IsError {
+		t.Fatalf("CallTool IsError = true, want false")
+	}
+
+	logs := buf.String()
+	for _, want := range []string{
+		`msg="tool call started"`,
+		`msg="tool call completed"`,
+		`tool=test_tool`,
+		`duration=`,
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("logs missing %q:\n%s", want, logs)
+		}
+	}
+	if strings.Contains(logs, `msg="tool call failed"`) {
+		t.Fatalf("logs include failure for successful call:\n%s", logs)
+	}
+}
+
+func TestAddToolLogsFailedCall(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
+	handlerErr := errors.New("boom")
+
+	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"}, readOnlyToolAnnotations(),
+		func(ctx context.Context, req *mcpsdk.CallToolRequest, input struct{}) (
+			*mcpsdk.CallToolResult, *logToolOutput, error,
+		) {
+			return nil, nil, handlerErr
+		})
+
+	session, cleanup := connectTestClient(t, server)
+	defer cleanup()
+
+	result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "test_tool"})
+	if err != nil {
+		t.Fatalf("CallTool returned protocol error: %v", err)
+	}
+	if !result.IsError {
+		t.Fatalf("CallTool IsError = false, want true")
+	}
+
+	logs := buf.String()
+	for _, want := range []string{
+		`msg="tool call started"`,
+		`msg="tool call failed"`,
+		`tool=test_tool`,
+		`duration=`,
+		`error=boom`,
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("logs missing %q:\n%s", want, logs)
+		}
+	}
+	if strings.Contains(logs, `msg="tool call completed"`) {
+		t.Fatalf("logs include completion for failed call:\n%s", logs)
+	}
+}
+
+func connectTestClient(t *testing.T, server *mcpsdk.Server) (*mcpsdk.ClientSession, func()) {
+	t.Helper()
+
+	serverTransport, clientTransport := mcpsdk.NewInMemoryTransports()
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() {
+		_, err := server.Connect(ctx, serverTransport, nil)
+		errc <- err
+	}()
+
+	session, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		cancel()
+		t.Fatalf("client.Connect returned error: %v", err)
+	}
+
+	cleanup := func() {
+		session.Close()
+		cancel()
+		if err := <-errc; err != nil && err != context.Canceled {
+			t.Fatalf("server.Connect returned error: %v", err)
+		}
+	}
+
+	return session, cleanup
 }
