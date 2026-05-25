@@ -56,6 +56,42 @@ func TestNewProvider_DiscoveryAdvertisesOfflineAccessAndRefreshToken(t *testing.
 	}
 }
 
+func TestNewProvider_WithGrantSessionStore(t *testing.T) {
+	t.Parallel()
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("rsa.GenerateKey returned error: %v", err)
+	}
+
+	store, err := NewFileOAuthStore(t.TempDir() + "/oauth.json")
+	if err != nil {
+		t.Fatalf("NewFileOAuthStore returned error: %v", err)
+	}
+
+	provider, err := NewProvider("https://api.example.com", privateKey,
+		WithStaticClient(
+			"test-client",
+			[]string{"https://chatgpt.com/connector_platform_oauth_redirect"},
+			[]string{"openid", "offline_access"},
+		),
+		WithAuthnSessionStore(store.AuthnSessionStore()),
+		WithGrantSessionStore(store.GrantSessionStore()),
+	)
+	if err != nil {
+		t.Fatalf("NewProvider returned error: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/openid-configuration", nil)
+	rec := httptest.NewRecorder()
+
+	provider.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status code = %d, want %d", rec.Code, http.StatusOK)
+	}
+}
+
 func TestShouldIssueRefreshToken(t *testing.T) {
 	t.Parallel()
 

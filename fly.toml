@@ -5,6 +5,7 @@ primary_region = 'ams'
 
 [env]
   APP_URL = 'https://trainingpeaks.fly.dev'
+  OAUTH_FILE = '/data/oauth.json'
   SESSION_FILE = '/data/session.json'
 
 [[mounts]]
