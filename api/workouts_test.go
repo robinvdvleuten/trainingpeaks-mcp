@@ -77,6 +77,70 @@ func TestWorkoutsService_List_PreservesEndpointResponse(t *testing.T) {
 	}
 }
 
+func TestWorkoutsService_List_DecodesSyncedToArray(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `[
+			{
+				"workoutId": 1001,
+				"athleteId": 456,
+				"workoutDay": "2025-01-02",
+				"syncedTo": [{"destination": "Garmin"}]
+			}
+		]`)
+	})
+
+	ctx := context.Background()
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07")
+	if err != nil {
+		t.Fatalf("Workouts.List returned error: %v", err)
+	}
+
+	syncedTo, ok := workouts[0].SyncedTo.([]any)
+	if !ok {
+		t.Fatalf("syncedTo type = %T, want []any", workouts[0].SyncedTo)
+	}
+	if len(syncedTo) != 1 {
+		t.Fatalf("syncedTo length = %d, want 1", len(syncedTo))
+	}
+}
+
+func TestWorkoutsService_List_DecodesSyncedToObject(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `[
+			{
+				"workoutId": 1001,
+				"athleteId": 456,
+				"workoutDay": "2025-01-02",
+				"syncedTo": {"destination": "Garmin"}
+			}
+		]`)
+	})
+
+	ctx := context.Background()
+	workouts, err := client.Workouts.List(ctx, 456, "2025-01-01", "2025-01-07")
+	if err != nil {
+		t.Fatalf("Workouts.List returned error: %v", err)
+	}
+
+	syncedTo, ok := workouts[0].SyncedTo.(map[string]any)
+	if !ok {
+		t.Fatalf("syncedTo type = %T, want map[string]any", workouts[0].SyncedTo)
+	}
+	if syncedTo["destination"] != "Garmin" {
+		t.Errorf("syncedTo destination = %v, want Garmin", syncedTo["destination"])
+	}
+}
+
 func TestWorkoutsService_Get(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)

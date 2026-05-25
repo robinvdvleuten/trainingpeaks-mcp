@@ -87,7 +87,7 @@ type WorkoutSummary struct {
 	Structure                         map[string]any       `json:"structure,omitempty"`
 	OrderOnDay                        *int                 `json:"orderOnDay,omitempty"`
 	PersonalRecordCount               *int                 `json:"personalRecordCount,omitempty"`
-	SyncedTo                          map[string]any       `json:"syncedTo,omitempty"`
+	SyncedTo                          any                  `json:"syncedTo,omitempty"`
 	PoolLengthOptionID                *int                 `json:"poolLengthOptionId,omitempty"`
 	WorkoutSubTypeID                  *int                 `json:"workoutSubTypeId,omitempty"`
 	WorkoutDeviceSource               *WorkoutDeviceSource `json:"workoutDeviceSource,omitempty"`
