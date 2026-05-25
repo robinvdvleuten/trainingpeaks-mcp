@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -158,10 +156,13 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, logger 
 		return errors.New("missing required environment variable: OAUTH_CLIENT_ID")
 	}
 
-	// Generate RSA key for JWT signing
-	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	keyPEM := os.Getenv("OAUTH_PRIVATE_KEY")
+	if keyPEM == "" {
+		return errors.New("missing required environment variable: OAUTH_PRIVATE_KEY")
+	}
+	privateKey, err := oauth.ParseRSAPrivateKeyPEM([]byte(keyPEM))
 	if err != nil {
-		return fmt.Errorf("failed to generate signing key: %w", err)
+		return fmt.Errorf("load OAuth private key: %w", err)
 	}
 
 	// Server address
