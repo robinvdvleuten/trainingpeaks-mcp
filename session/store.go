@@ -58,5 +58,8 @@ func (f *FileTokenStore) Save(token *oauth2.Token) error {
 		return err
 	}
 
-	return os.Rename(tmp, f.path)
+	if err := os.Rename(tmp, f.path); err != nil {
+		return err
+	}
+	return os.Chmod(f.path, 0600)
 }

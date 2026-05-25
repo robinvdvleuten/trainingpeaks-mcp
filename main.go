@@ -24,7 +24,8 @@ import (
 
 var cli struct {
 	LogLevel    string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
-	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the session file for token persistence." short:"s"`
+	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the TrainingPeaks API token cache file." short:"s"`
+	OAuthFile   string `default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth grant session cache file."`
 	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
 
 	Stdio struct{} `cmd:"" default:"1" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
@@ -92,7 +93,7 @@ func main() {
 
 	case "sse":
 		// SSE transport (ChatGPT integration)
-		if err := runSSE(mcpServer, cli.SSE.Host, cli.SSE.Port, cli.SSE.AppURL, logger); err != nil {
+		if err := runSSE(mcpServer, cli.SSE.Host, cli.SSE.Port, cli.SSE.AppURL, cli.OAuthFile, logger); err != nil {
 			logger.Error("sse server error", "error", err)
 			os.Exit(1)
 		}
@@ -150,7 +151,7 @@ func runStdio(mcpServer *mcp.Server, logger *slog.Logger) error {
 }
 
 // runSSE serves the MCP protocol via Server-Sent Events (HTTP).
-func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, logger *slog.Logger) error {
+func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, oauthFile string, logger *slog.Logger) error {
 	clientID := os.Getenv("OAUTH_CLIENT_ID")
 	if clientID == "" {
 		return errors.New("missing required environment variable: OAUTH_CLIENT_ID")
@@ -173,9 +174,16 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, logger 
 		appURL = fmt.Sprintf("http://%s", addr)
 	}
 
+	oauthStore, err := oauth.NewFileOAuthStore(oauthFile)
+	if err != nil {
+		return fmt.Errorf("load OAuth session store: %w", err)
+	}
+
 	// Create OIDC provider with pre-registered ChatGPT client (PKCE-only, no secret)
 	oidcProvider, err := oauth.NewProvider(appURL, privateKey,
 		oauth.WithStaticClient(clientID, chatGPTRedirectURIs, []string{"openid", "offline_access"}),
+		oauth.WithAuthnSessionStore(oauthStore.AuthnSessionStore()),
+		oauth.WithGrantSessionStore(oauthStore.GrantSessionStore()),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create OIDC provider: %w", err)

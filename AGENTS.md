@@ -117,7 +117,8 @@ Global flags (available on all commands):
 | Flag | Short | Env Var | Default | Description |
 |------|-------|---------|---------|-------------|
 | `--log-level` | `-l` | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
-| `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the session file for token persistence |
+| `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the TrainingPeaks API token cache |
+| `--oauth-file` | | `OAUTH_FILE` | `.oauth.json` | Path to the OAuth grant session cache |
 | `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
 
 **Stdio subcommand:** `trainingpeaks-mcp stdio [flags]` (default if no subcommand specified)

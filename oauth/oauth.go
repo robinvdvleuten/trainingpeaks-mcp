@@ -30,9 +30,11 @@ type TokenInfo struct {
 
 // config holds provider configuration.
 type config struct {
-	clientID     string
-	redirectURIs []string
-	scopes       []string
+	clientID          string
+	redirectURIs      []string
+	scopes            []string
+	authnSessionStore goidc.AuthnSessionManager
+	grantSessionStore goidc.GrantSessionManager
 }
 
 // Option configures the Provider.
@@ -45,6 +47,20 @@ func WithStaticClient(clientID string, redirectURIs []string, scopes []string) O
 		c.clientID = clientID
 		c.redirectURIs = redirectURIs
 		c.scopes = scopes
+	}
+}
+
+// WithGrantSessionStore configures persistent storage for issued OAuth grant sessions.
+func WithGrantSessionStore(store goidc.GrantSessionManager) Option {
+	return func(c *config) {
+		c.grantSessionStore = store
+	}
+}
+
+// WithAuthnSessionStore configures persistent storage for OAuth authorization sessions.
+func WithAuthnSessionStore(store goidc.AuthnSessionManager) Option {
+	return func(c *config) {
+		c.authnSessionStore = store
 	}
 }
 
@@ -114,16 +130,26 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Pr
 		},
 	}
 
-	p, err := provider.New(
-		goidc.ProfileOpenID,
-		issuer,
-		jwkFunc,
+	providerOpts := []provider.Option{
 		provider.WithAuthorizationCodeGrant(),
 		provider.WithRefreshTokenGrant(shouldIssueRefreshToken, refreshTokenLifetimeSecs),
 		provider.WithPKCERequired(goidc.CodeChallengeMethodSHA256),
 		provider.WithStaticClient(staticClient),
 		provider.WithPolicies(policy),
 		provider.WithScopes(providerScopes...),
+	}
+	if cfg.grantSessionStore != nil {
+		providerOpts = append(providerOpts, provider.WithGrantSessionStorage(cfg.grantSessionStore))
+	}
+	if cfg.authnSessionStore != nil {
+		providerOpts = append(providerOpts, provider.WithAuthnSessionStorage(cfg.authnSessionStore))
+	}
+
+	p, err := provider.New(
+		goidc.ProfileOpenID,
+		issuer,
+		jwkFunc,
+		providerOpts...,
 	)
 	if err != nil {
 		return nil, err
