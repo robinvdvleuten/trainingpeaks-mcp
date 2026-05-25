@@ -22,6 +22,21 @@ func registerTools(server *mcp.Server, client *api.Client) {
 	registerLibraryTools(server, client)
 }
 
+func addTool[In, Out any](server *mcp.Server, tool *mcp.Tool, annotations *mcp.ToolAnnotations, handler mcp.ToolHandlerFor[In, Out]) {
+	tool.Annotations = annotations
+	mcp.AddTool(server, tool, handler)
+}
+
+func readOnlyToolAnnotations() *mcp.ToolAnnotations {
+	destructive := false
+	openWorld := true
+	return &mcp.ToolAnnotations{
+		ReadOnlyHint:    true,
+		DestructiveHint: &destructive,
+		OpenWorldHint:   &openWorld,
+	}
+}
+
 type WorkoutTypesOutput struct {
 	WorkoutTypes []api.WorkoutType `json:"workoutTypes"`
 }
@@ -89,10 +104,10 @@ type DateRangeInput struct {
 }
 
 func registerUserTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_user",
 		Description: "Get the current user profile including athlete ID",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
 		*mcp.CallToolResult, *api.User, error,
 	) {
 		user, err := client.User.Get(ctx)
@@ -101,10 +116,10 @@ func registerUserTools(server *mcp.Server, client *api.Client) {
 }
 
 func registerCalendarTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_workout_types",
 		Description: "Get the master list of workout types and subtypes",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
 		*mcp.CallToolResult, *WorkoutTypesOutput, error,
 	) {
 		types, err := client.Calendar.GetWorkoutTypes(ctx)
@@ -114,10 +129,10 @@ func registerCalendarTools(server *mcp.Server, client *api.Client) {
 		return nil, &WorkoutTypesOutput{WorkoutTypes: types}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_availability",
 		Description: "Get athlete availability periods for a date range. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *AvailabilityOutput, error,
 	) {
 		availability, err := client.Calendar.GetAvailability(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -127,10 +142,10 @@ func registerCalendarTools(server *mcp.Server, client *api.Client) {
 		return nil, &AvailabilityOutput{Availability: availability}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_calendar_notes",
 		Description: "Get calendar notes and announcements for a date range. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *CalendarNotesOutput, error,
 	) {
 		notes, err := client.Calendar.GetNotes(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -140,10 +155,10 @@ func registerCalendarTools(server *mcp.Server, client *api.Client) {
 		return nil, &CalendarNotesOutput{Notes: notes}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_atp",
 		Description: "Get Annual Training Plan data from /fitness/v1/athletes/{athleteId}/atp/{startDate}/{endDate}. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *ATPOutput, error,
 	) {
 		atp, err := client.Calendar.GetATP(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -153,20 +168,20 @@ func registerCalendarTools(server *mcp.Server, client *api.Client) {
 		return nil, &ATPOutput{ATP: atp}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_calendar_note",
 		Description: "Get a calendar note from /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}. Requires athleteId and noteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input NoteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input NoteIDInput) (
 		*mcp.CallToolResult, *api.CalendarNote, error,
 	) {
 		note, err := client.Calendar.GetNote(ctx, input.AthleteID, input.NoteID)
 		return nil, note, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_calendar_note_comments",
 		Description: "Get calendar note comments from /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}/comments. Requires athleteId and noteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input NoteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input NoteIDInput) (
 		*mcp.CallToolResult, *CalendarNoteCommentsOutput, error,
 	) {
 		comments, err := client.Calendar.GetNoteComments(ctx, input.AthleteID, input.NoteID)
@@ -205,10 +220,10 @@ type LibraryItemIDInput struct {
 }
 
 func registerWorkoutTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_workouts",
 		Description: "Get a list of workouts within a date range. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutsInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutsInput) (
 		*mcp.CallToolResult, *WorkoutsOutput, error,
 	) {
 		workouts, err := client.Workouts.List(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -218,40 +233,40 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client) {
 		return nil, &WorkoutsOutput{Workouts: workouts}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_workout",
 		Description: "Get a single workout summary by ID. Requires athleteId and workoutId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
 		*mcp.CallToolResult, *api.WorkoutSummary, error,
 	) {
 		workout, err := client.Workouts.Get(ctx, input.AthleteID, input.WorkoutID)
 		return nil, workout, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_workout_details",
 		Description: "Get workout details from /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details. Requires athleteId and workoutId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
 		*mcp.CallToolResult, *api.WorkoutDetails, error,
 	) {
 		details, err := client.Workouts.GetDetails(ctx, input.AthleteID, input.WorkoutID)
 		return nil, details, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_workout_detail_data",
 		Description: "Get workout detail data from /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata, including totalStats and lapStats when TrainingPeaks returns them. Requires athleteId and workoutId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
 		*mcp.CallToolResult, *api.WorkoutDetailData, error,
 	) {
 		detailData, err := client.Workouts.GetDetailData(ctx, input.AthleteID, input.WorkoutID)
 		return nil, detailData, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_private_workout_note",
 		Description: "Get private workout note from /fitness/v6/workouts/{workoutId}/privateWorkoutNote. Requires workoutId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (
 		*mcp.CallToolResult, *RawObjectOutput, error,
 	) {
 		note, err := client.Workouts.GetPrivateWorkoutNote(ctx, input.WorkoutID)
@@ -269,10 +284,10 @@ type PerformanceDataInput struct {
 }
 
 func registerPerformanceTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_performance_data",
 		Description: "Get TrainingPeaks performance data for a date range, including CTL, ATL, TSB, TSS, and IF when TrainingPeaks returns them. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD). Optional atlConstant (default 7), ctlConstant (default 42)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input PerformanceDataInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input PerformanceDataInput) (
 		*mcp.CallToolResult, *api.PerformanceDataResponse, error,
 	) {
 		opts := &api.PerformanceDataOptions{
@@ -285,10 +300,10 @@ func registerPerformanceTools(server *mcp.Server, client *api.Client) {
 }
 
 func registerMetricsTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_consolidated_timed_metrics",
 		Description: "Get health metrics from /metrics/v3/athletes/{athleteId}/consolidatedtimedmetrics/{startDate}/{endDate}. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *ConsolidatedTimedMetricsOutput, error,
 	) {
 		metrics, err := client.Metrics.GetConsolidatedTimedMetrics(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -298,10 +313,10 @@ func registerMetricsTools(server *mcp.Server, client *api.Client) {
 		return nil, &ConsolidatedTimedMetricsOutput{Metrics: metrics}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_nutrition",
 		Description: "Get nutrition data from /fitness/v1/athletes/{athleteId}/nutrition/{startDate}/{endDate}. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *NutritionOutput, error,
 	) {
 		nutrition, err := client.Metrics.GetNutrition(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -329,10 +344,10 @@ type GetAllPeaksInput struct {
 }
 
 func registerPeaksTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_peaks",
 		Description: "Get peaks/personal records for a specific sport and type. Requires athleteId, sport (Bike/Run), type (e.g. power5min, speed5K). Optional: startDate, endDate, limit",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetPeaksInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetPeaksInput) (
 		*mcp.CallToolResult, *api.PeaksResponse, error,
 	) {
 		opts := &api.ListPeaksOptions{
@@ -344,10 +359,10 @@ func registerPeaksTools(server *mcp.Server, client *api.Client) {
 		return nil, peaks, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_all_peaks",
 		Description: "Get all peaks/personal records for a sport. Requires athleteId, sport (Bike/Run). Optional: startDate, endDate",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetAllPeaksInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetAllPeaksInput) (
 		*mcp.CallToolResult, *api.PeaksResponse, error,
 	) {
 		opts := &api.ListPeaksOptions{
@@ -358,10 +373,10 @@ func registerPeaksTools(server *mcp.Server, client *api.Client) {
 		return nil, peaks, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_personalrecord_workout",
 		Description: "Get personal records for a workout from /personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}. Requires athleteId and workoutId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
 		*mcp.CallToolResult, *api.PersonalRecordWorkout, error,
 	) {
 		records, err := client.Peaks.GetPersonalRecordWorkout(ctx, input.AthleteID, input.WorkoutID)
@@ -370,10 +385,10 @@ func registerPeaksTools(server *mcp.Server, client *api.Client) {
 }
 
 func registerEquipmentTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_equipment",
 		Description: "Get all equipment (shoes, bikes, etc.) with distance tracking. Requires athleteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
 		*mcp.CallToolResult, *EquipmentOutput, error,
 	) {
 		equipment, err := client.Equipment.List(ctx, input.AthleteID)
@@ -385,10 +400,10 @@ func registerEquipmentTools(server *mcp.Server, client *api.Client) {
 }
 
 func registerEventsTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_events",
 		Description: "Get races and events for a date range. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *EventsOutput, error,
 	) {
 		events, err := client.Events.List(ctx, input.AthleteID, input.StartDate, input.EndDate)
@@ -398,20 +413,20 @@ func registerEventsTools(server *mcp.Server, client *api.Client) {
 		return nil, &EventsOutput{Events: events}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_focus_event",
 		Description: "Get focus event from /fitness/v6/athletes/{athleteId}/events/focusevent. Requires athleteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
 		*mcp.CallToolResult, *api.RaceEvent, error,
 	) {
 		event, err := client.Events.GetFocusEvent(ctx, input.AthleteID)
 		return nil, event, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_next_planned_event",
 		Description: "Get next planned event from /fitness/v6/athletes/{athleteId}/events/nextplannedevent. Requires athleteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
 		*mcp.CallToolResult, *api.RaceEvent, error,
 	) {
 		event, err := client.Events.GetNextPlannedEvent(ctx, input.AthleteID)
@@ -420,20 +435,20 @@ func registerEventsTools(server *mcp.Server, client *api.Client) {
 }
 
 func registerSettingsTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_settings",
 		Description: "Get athlete settings including profile info and training zones. Requires athleteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
 		*mcp.CallToolResult, *api.AthleteSettings, error,
 	) {
 		settings, err := client.Settings.Get(ctx, input.AthleteID)
 		return nil, settings, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_pool_length_settings",
 		Description: "Get pool length settings from /fitness/v1/athletes/{athleteId}/poollengthsettings. Requires athleteId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input AthleteIDInput) (
 		*mcp.CallToolResult, *RawObjectOutput, error,
 	) {
 		settings, err := client.Settings.GetPoolLengthSettings(ctx, input.AthleteID)
@@ -445,10 +460,10 @@ func registerSettingsTools(server *mcp.Server, client *api.Client) {
 }
 
 func registerLibraryTools(server *mcp.Server, client *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_libraries",
 		Description: "Get workout libraries from /exerciselibrary/v2/libraries",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
 		*mcp.CallToolResult, *LibrariesOutput, error,
 	) {
 		libraries, err := client.Library.GetLibraries(ctx)
@@ -458,10 +473,10 @@ func registerLibraryTools(server *mcp.Server, client *api.Client) {
 		return nil, &LibrariesOutput{Libraries: libraries}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_library_items",
 		Description: "Get workout library items from /exerciselibrary/v2/libraries/{libraryId}/items. Requires libraryId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input LibraryIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input LibraryIDInput) (
 		*mcp.CallToolResult, *LibraryItemsOutput, error,
 	) {
 		items, err := client.Library.GetLibraryItems(ctx, input.LibraryID)
@@ -471,10 +486,10 @@ func registerLibraryTools(server *mcp.Server, client *api.Client) {
 		return nil, &LibraryItemsOutput{Items: items}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	addTool(server, &mcp.Tool{
 		Name:        "get_library_item",
 		Description: "Get one workout library item from /exerciselibrary/v2/libraries/{libraryId}/items by itemId. Requires libraryId and itemId",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, input LibraryItemIDInput) (
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input LibraryItemIDInput) (
 		*mcp.CallToolResult, *LibraryItemOutput, error,
 	) {
 		item, err := client.Library.GetLibraryItem(ctx, input.LibraryID, input.ItemID)

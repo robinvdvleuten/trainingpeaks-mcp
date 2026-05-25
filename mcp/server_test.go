@@ -44,6 +44,25 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	tools := make(map[string]bool, len(result.Tools))
 	for _, tool := range result.Tools {
 		tools[tool.Name] = true
+
+		if tool.Annotations == nil {
+			t.Fatalf("tool %q annotations are nil", tool.Name)
+		}
+		if !tool.Annotations.ReadOnlyHint {
+			t.Fatalf("tool %q readOnlyHint = false, want true", tool.Name)
+		}
+		if tool.Annotations.DestructiveHint == nil {
+			t.Fatalf("tool %q destructiveHint is nil", tool.Name)
+		}
+		if *tool.Annotations.DestructiveHint {
+			t.Fatalf("tool %q destructiveHint = true, want false", tool.Name)
+		}
+		if tool.Annotations.OpenWorldHint == nil {
+			t.Fatalf("tool %q openWorldHint is nil", tool.Name)
+		}
+		if !*tool.Annotations.OpenWorldHint {
+			t.Fatalf("tool %q openWorldHint = false, want true", tool.Name)
+		}
 	}
 
 	want := []string{
