@@ -11,6 +11,7 @@ import (
 type Client struct {
 	User        *UserService
 	Workouts    *WorkoutsService
+	Analysis    *AnalysisService
 	Performance *PerformanceService
 	Metrics     *MetricsService
 	Peaks       *PeaksService
@@ -27,9 +28,10 @@ type Client struct {
 // NewClient creates a new TrainingPeaks API client.
 func NewClient(opts ...Option) (*Client, error) {
 	cfg := &config{
-		baseURL:    defaultBaseURL,
-		httpClient: http.DefaultClient,
-		logger:     slog.Default(),
+		baseURL:         defaultBaseURL,
+		analysisBaseURL: defaultAnalysisBaseURL,
+		httpClient:      http.DefaultClient,
+		logger:          slog.Default(),
 	}
 
 	for _, opt := range opts {
@@ -40,11 +42,12 @@ func NewClient(opts ...Option) (*Client, error) {
 		return nil, errors.New("api: token source required (use WithTokenSource or WithToken)")
 	}
 
-	h := newHTTPClient(cfg.baseURL, cfg.httpClient, cfg.tokenSource, cfg.logger)
+	h := newHTTPClient(cfg.baseURL, cfg.analysisBaseURL, cfg.httpClient, cfg.tokenSource, cfg.logger)
 
 	c := &Client{http: h}
 	c.User = &UserService{client: h}
 	c.Workouts = &WorkoutsService{client: h}
+	c.Analysis = &AnalysisService{client: h}
 	c.Performance = &PerformanceService{client: h}
 	c.Metrics = &MetricsService{client: h}
 	c.Peaks = &PeaksService{client: h}

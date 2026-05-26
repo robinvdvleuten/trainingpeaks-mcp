@@ -9,10 +9,11 @@ import (
 
 // config holds client configuration.
 type config struct {
-	baseURL     string
-	httpClient  *http.Client
-	tokenSource oauth2.TokenSource
-	logger      *slog.Logger
+	baseURL         string
+	analysisBaseURL string
+	httpClient      *http.Client
+	tokenSource     oauth2.TokenSource
+	logger          *slog.Logger
 }
 
 // Option configures the Client.
@@ -31,6 +32,11 @@ func WithToken(token *oauth2.Token) Option {
 // WithBaseURL sets a custom base URL for the API.
 func WithBaseURL(url string) Option {
 	return func(c *config) { c.baseURL = url }
+}
+
+// WithAnalysisBaseURL sets a custom base URL for the workout analysis API.
+func WithAnalysisBaseURL(url string) Option {
+	return func(c *config) { c.analysisBaseURL = url }
 }
 
 // WithHTTPClient sets a custom HTTP client.
