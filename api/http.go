@@ -13,25 +13,43 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const defaultBaseURL = "https://tpapi.trainingpeaks.com"
+const (
+	defaultBaseURL         = "https://tpapi.trainingpeaks.com"
+	defaultAnalysisBaseURL = "https://api.peakswaresb.com"
+)
 
 type httpClient struct {
-	client      *http.Client
-	baseURL     string
-	tokenSource oauth2.TokenSource
-	logger      *slog.Logger
+	client          *http.Client
+	baseURL         string
+	analysisBaseURL string
+	tokenSource     oauth2.TokenSource
+	logger          *slog.Logger
 }
 
-func newHTTPClient(baseURL string, client *http.Client, ts oauth2.TokenSource, logger *slog.Logger) *httpClient {
+func newHTTPClient(baseURL, analysisBaseURL string, client *http.Client, ts oauth2.TokenSource, logger *slog.Logger) *httpClient {
 	return &httpClient{
-		client:      client,
-		baseURL:     baseURL,
-		tokenSource: ts,
-		logger:      logger,
+		client:          client,
+		baseURL:         baseURL,
+		analysisBaseURL: analysisBaseURL,
+		tokenSource:     ts,
+		logger:          logger,
 	}
 }
 
 func (c *httpClient) do(ctx context.Context, method, endpoint string, body, v any) error {
+	return c.doURL(ctx, method, c.baseURL+endpoint, body, v, nil)
+}
+
+func (c *httpClient) doAnalysis(ctx context.Context, method, endpoint string, body, v any) error {
+	headers := map[string]string{
+		"Accept":  "application/json, text/javascript, */*; q=0.01",
+		"Origin":  "https://app.trainingpeaks.com",
+		"Referer": "https://app.trainingpeaks.com/",
+	}
+	return c.doURL(ctx, method, c.analysisBaseURL+endpoint, body, v, headers)
+}
+
+func (c *httpClient) doURL(ctx context.Context, method, url string, body, v any, headers map[string]string) error {
 	start := time.Now()
 
 	var bodyReader io.Reader
@@ -43,7 +61,7 @@ func (c *httpClient) do(ctx context.Context, method, endpoint string, body, v an
 		bodyReader = bytes.NewReader(b)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+endpoint, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
@@ -56,8 +74,11 @@ func (c *httpClient) do(ctx context.Context, method, endpoint string, body, v an
 	req.Header.Set("Authorization", "Bearer "+token.AccessToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
 
-	c.logger.Debug("request", "method", method, "endpoint", endpoint)
+	c.logger.Debug("request", "method", method, "url", url)
 
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -67,11 +88,11 @@ func (c *httpClient) do(ctx context.Context, method, endpoint string, body, v an
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		err := c.errorFromResponse(resp)
-		c.logger.Error("api error", "method", method, "endpoint", endpoint, "status", resp.StatusCode, "error", err)
+		c.logger.Error("api error", "method", method, "url", url, "status", resp.StatusCode, "error", err)
 		return err
 	}
 
-	c.logger.Debug("response", "method", method, "endpoint", endpoint, "status", resp.StatusCode, "duration", time.Since(start))
+	c.logger.Debug("response", "method", method, "url", url, "status", resp.StatusCode, "duration", time.Since(start))
 
 	if v != nil {
 		if err := json.NewDecoder(resp.Body).Decode(v); err != nil {

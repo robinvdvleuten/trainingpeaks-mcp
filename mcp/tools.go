@@ -281,6 +281,16 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 	})
 
 	addTool(server, logger, &mcp.Tool{
+		Name:        "get_workout_analysis",
+		Description: "Get workout analysis including totals, data channels, zones, lapData, and lapColumns. Use this for lap/split data. Requires athleteId and workoutId",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+		*mcp.CallToolResult, *api.WorkoutAnalysis, error,
+	) {
+		analysis, err := client.Analysis.GetWorkoutAnalysis(ctx, input.AthleteID, input.WorkoutID)
+		return nil, analysis, err
+	})
+
+	addTool(server, logger, &mcp.Tool{
 		Name:        "get_private_workout_note",
 		Description: "Get private workout note from /fitness/v6/workouts/{workoutId}/privateWorkoutNote. Requires workoutId",
 	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (

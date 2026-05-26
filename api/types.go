@@ -196,6 +196,36 @@ type MinMaxAvg struct {
 	Avg *float64 `json:"avg,omitempty"`
 }
 
+// WorkoutAnalysis contains summarized workout analysis data from Peaksware.
+type WorkoutAnalysis struct {
+	WorkoutID        int               `json:"workoutId"`
+	StartTimestamp   *string           `json:"startTimestamp,omitempty"`
+	StopTimestamp    *string           `json:"stopTimestamp,omitempty"`
+	Totals           []AnalysisTotal   `json:"totals,omitempty"`
+	DataChannels     []AnalysisChannel `json:"dataChannels,omitempty"`
+	LapData          []map[string]any  `json:"lapData,omitempty"`
+	LapColumns       []map[string]any  `json:"lapColumns,omitempty"`
+	TimeSeriesPoints int               `json:"timeSeriesPoints"`
+}
+
+// AnalysisTotal is a single total metric from workout analysis.
+type AnalysisTotal struct {
+	Name  string `json:"name"`
+	Value any    `json:"value,omitempty"`
+	Unit  string `json:"unit,omitempty"`
+}
+
+// AnalysisChannel describes one analysis data channel and its optional zone data.
+type AnalysisChannel struct {
+	Identifier *string          `json:"identifier,omitempty"`
+	Name       *string          `json:"name,omitempty"`
+	Unit       *string          `json:"unit,omitempty"`
+	Min        *float64         `json:"min,omitempty"`
+	Max        *float64         `json:"max,omitempty"`
+	Average    *float64         `json:"average,omitempty"`
+	Zones      []map[string]any `json:"zones,omitempty"`
+}
+
 // PerformanceDataResponse represents the performance data endpoint payload.
 type PerformanceDataResponse struct {
 	Data []PerformanceDataPoint `json:"data"`
