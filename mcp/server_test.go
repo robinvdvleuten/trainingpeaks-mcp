@@ -84,6 +84,7 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		"get_workout_analysis",
 		"get_private_workout_note",
 		"get_performance_data",
+		"get_weekly_summary",
 		"get_consolidated_timed_metrics",
 		"get_nutrition",
 		"get_peaks",

@@ -324,6 +324,27 @@ func registerPerformanceTools(server *mcp.Server, client *api.Client, logger *sl
 		metrics, err := client.Performance.GetData(ctx, input.AthleteID, input.StartDate, input.EndDate, opts)
 		return nil, metrics, err
 	})
+
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_weekly_summary",
+		Description: "Get a combined Monday-Sunday weekly summary with workouts, total TSS, total duration, and end-of-week CTL/ATL/TSB. Requires athleteId. Optional weekOf (YYYY-MM-DD, defaults to today).",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WeeklySummaryInput) (
+		*mcp.CallToolResult, *WeeklySummaryOutput, error,
+	) {
+		startDate, endDate, err := weeklySummaryDateRange(input.WeekOf, time.Now)
+		if err != nil {
+			return nil, nil, err
+		}
+		workouts, err := client.Workouts.List(ctx, input.AthleteID, startDate, endDate)
+		if err != nil {
+			return nil, nil, err
+		}
+		performance, err := client.Performance.GetData(ctx, input.AthleteID, startDate, endDate)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, buildWeeklySummary(startDate, endDate, workouts, performance), nil
+	})
 }
 
 func registerMetricsTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {

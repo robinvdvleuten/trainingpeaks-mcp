@@ -342,11 +342,13 @@ curl http://localhost:8080/.well-known/oauth-protected-resource
 
 Before adding a new tool, check whether the data already belongs to an existing TrainingPeaks endpoint/tool response. If a field such as `lapStats` is already part of an existing API response like `get_workout_detail_data`, update that existing API type/tool schema/description instead of creating a duplicate tool.
 
-1. Add method to appropriate service in `api/`
+1. For a 1:1 TrainingPeaks endpoint tool, add a method to the appropriate service in `api/`
 2. Create input struct in `mcp/tools.go` (json tags only, no jsonschema)
 3. If return is slice/primitive, create output wrapper struct
 4. Add `mcp.AddTool()` call in the appropriate `register*Tools()` function
 5. Update tool descriptions to mention required parameters
+
+For composed/convenience tools that combine multiple existing API calls (for example, a weekly summary combining workouts and performance data), keep the composition in the MCP layer. The `api/` package should reflect real TrainingPeaks endpoints rather than synthetic aggregates.
 
 ### Modifying Existing Tools
 
@@ -354,7 +356,7 @@ Before adding a new tool, check whether the data already belongs to an existing 
 2. MCP layer (`mcp/tools.go`) should only change if:
    - Input/output schema changes
    - Tool name/description changes
-3. Business logic changes go in `api/` package only
+3. Business logic changes for a real endpoint go in `api/`; MCP-only composed tools may keep small aggregation logic in `mcp/`
 
 ### Data Fidelity
 
