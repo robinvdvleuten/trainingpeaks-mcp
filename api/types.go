@@ -203,6 +203,7 @@ type WorkoutAnalysis struct {
 	StopTimestamp    *string           `json:"stopTimestamp,omitempty"`
 	Totals           []AnalysisTotal   `json:"totals,omitempty"`
 	DataChannels     []AnalysisChannel `json:"dataChannels,omitempty"`
+	Data             []map[string]any  `json:"data,omitempty"`
 	LapData          []map[string]any  `json:"lapData,omitempty"`
 	LapColumns       []map[string]any  `json:"lapColumns,omitempty"`
 	TimeSeriesPoints int               `json:"timeSeriesPoints"`

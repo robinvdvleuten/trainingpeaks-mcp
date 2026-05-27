@@ -82,6 +82,89 @@ func TestAnalysisService_GetWorkoutAnalysis(t *testing.T) {
 	if analysis.TimeSeriesPoints != 2 {
 		t.Errorf("TimeSeriesPoints = %d, want 2", analysis.TimeSeriesPoints)
 	}
+	if len(analysis.Data) != 0 {
+		t.Errorf("Data length = %d, want 0 when time series is not requested", len(analysis.Data))
+	}
+}
+
+func TestAnalysisService_GetWorkoutAnalysis_WithTimeSeries(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setupAnalysis(t)
+	defer teardown()
+
+	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "POST")
+		fmt.Fprint(w, `{
+			"workoutId": 1001,
+			"data": [{"time": 0, "power": 250}, {"time": 1, "power": 260}]
+		}`)
+	})
+
+	analysis, err := client.Analysis.GetWorkoutAnalysis(
+		context.Background(),
+		456,
+		1001,
+		WithWorkoutAnalysisTimeSeries(),
+	)
+	if err != nil {
+		t.Fatalf("Analysis.GetWorkoutAnalysis returned error: %v", err)
+	}
+
+	if analysis.TimeSeriesPoints != 2 {
+		t.Errorf("TimeSeriesPoints = %d, want 2", analysis.TimeSeriesPoints)
+	}
+	if len(analysis.Data) != 2 {
+		t.Fatalf("Data length = %d, want 2", len(analysis.Data))
+	}
+	if analysis.Data[0]["power"] != float64(250) {
+		t.Errorf("Data[0][power] = %v, want 250", analysis.Data[0]["power"])
+	}
+}
+
+func TestAnalysisService_GetWorkoutAnalysis_WithFilteredTimeSeries(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setupAnalysis(t)
+	defer teardown()
+
+	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "POST")
+		fmt.Fprint(w, `{
+			"workoutId": 1001,
+			"data": [
+				{"time": 0, "Power": 250, "HeartRate": 140, "Cadence": 90},
+				{"time": 1, "Power": 260, "HeartRate": 141, "Cadence": 91}
+			]
+		}`)
+	})
+
+	analysis, err := client.Analysis.GetWorkoutAnalysis(
+		context.Background(),
+		456,
+		1001,
+		WithWorkoutAnalysisTimeSeries("Power"),
+	)
+	if err != nil {
+		t.Fatalf("Analysis.GetWorkoutAnalysis returned error: %v", err)
+	}
+
+	if analysis.TimeSeriesPoints != 2 {
+		t.Errorf("TimeSeriesPoints = %d, want 2", analysis.TimeSeriesPoints)
+	}
+	if len(analysis.Data) != 2 {
+		t.Fatalf("Data length = %d, want 2", len(analysis.Data))
+	}
+	if analysis.Data[0]["time"] != float64(0) {
+		t.Errorf("Data[0][time] = %v, want 0", analysis.Data[0]["time"])
+	}
+	if analysis.Data[0]["Power"] != float64(250) {
+		t.Errorf("Data[0][Power] = %v, want 250", analysis.Data[0]["Power"])
+	}
+	if _, ok := analysis.Data[0]["HeartRate"]; ok {
+		t.Errorf("Data[0] includes HeartRate, want filtered out")
+	}
+	if _, ok := analysis.Data[0]["Cadence"]; ok {
+		t.Errorf("Data[0] includes Cadence, want filtered out")
+	}
 }
 
 func TestAnalysisService_GetWorkoutAnalysis_Error(t *testing.T) {

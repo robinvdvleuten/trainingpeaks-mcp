@@ -120,6 +120,29 @@ type DateRangeInput struct {
 	EndDate   string `json:"endDate"`
 }
 
+func parseIncludeTimeSeries(value any) (bool, []string) {
+	switch v := value.(type) {
+	case nil:
+		return false, nil
+	case bool:
+		return v, nil
+	case []string:
+		return true, v
+	case []any:
+		fields := make([]string, 0, len(v))
+		for _, item := range v {
+			field, ok := item.(string)
+			if !ok {
+				continue
+			}
+			fields = append(fields, field)
+		}
+		return true, fields
+	default:
+		return false, nil
+	}
+}
+
 func registerUserTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_user",
@@ -218,6 +241,11 @@ type WorkoutIDInput struct {
 	WorkoutID int `json:"workoutId"`
 }
 
+type WorkoutAnalysisInput struct {
+	WorkoutIDInput
+	IncludeTimeSeries any `json:"includeTimeSeries,omitempty"`
+}
+
 type WorkoutIDOnlyInput struct {
 	WorkoutID int `json:"workoutId"`
 }
@@ -282,11 +310,16 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_workout_analysis",
-		Description: "Get workout analysis including totals, data channels, zones, lapData, and lapColumns. Use this for lap/split data. Requires athleteId and workoutId",
-	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+		Description: "Get workout analysis including totals, data channels, zones, lapData, and lapColumns. Requires athleteId and workoutId. Optional includeTimeSeries accepts true for all raw time-series points or an array of fields such as [\"Power\", \"HeartRate\"].",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutAnalysisInput) (
 		*mcp.CallToolResult, *api.WorkoutAnalysis, error,
 	) {
-		analysis, err := client.Analysis.GetWorkoutAnalysis(ctx, input.AthleteID, input.WorkoutID)
+		var opts []api.WorkoutAnalysisOption
+		includeTimeSeries, timeSeriesFields := parseIncludeTimeSeries(input.IncludeTimeSeries)
+		if includeTimeSeries {
+			opts = append(opts, api.WithWorkoutAnalysisTimeSeries(timeSeriesFields...))
+		}
+		analysis, err := client.Analysis.GetWorkoutAnalysis(ctx, input.AthleteID, input.WorkoutID, opts...)
 		return nil, analysis, err
 	})
 
