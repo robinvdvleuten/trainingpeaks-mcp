@@ -54,6 +54,49 @@ func TestWorkoutsService_List(t *testing.T) {
 	}
 }
 
+func TestWorkoutsService_List_AttachesTargets(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/athletes/456/workouts/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `[
+			{
+				"workoutId": 1001,
+				"athleteId": 456,
+				"workoutDay": "2025-01-02",
+				"structure": {
+					"primaryIntensityMetric": "percentOfFtp",
+					"primaryLengthMetric": "duration",
+					"structure": [{
+						"type": "step",
+						"begin": 0,
+						"end": 600,
+						"steps": [{
+							"name": "Warm Up",
+							"length": {"value": 600, "unit": "second"},
+							"targets": [{"minValue": 40, "maxValue": 55}],
+							"intensityClass": "warmUp"
+						}]
+					}]
+				}
+			}
+		]`)
+	})
+
+	workouts, err := client.Workouts.List(context.Background(), 456, "2025-01-01", "2025-01-07")
+	if err != nil {
+		t.Fatalf("Workouts.List returned error: %v", err)
+	}
+	if workouts[0].Targets == nil {
+		t.Fatal("Targets = nil, want parsed targets")
+	}
+	if len(workouts[0].Targets.Steps) != 1 || workouts[0].Targets.Steps[0].Name == nil || *workouts[0].Targets.Steps[0].Name != "Warm Up" {
+		t.Fatalf("Targets.Steps = %+v, want Warm Up step", workouts[0].Targets.Steps)
+	}
+}
+
 func TestWorkoutsService_List_PreservesEndpointResponse(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)
@@ -175,6 +218,48 @@ func TestWorkoutsService_Get(t *testing.T) {
 	}
 	if workout.WorkoutDeviceSource == nil || *workout.WorkoutDeviceSource.DeviceMake != "Garmin" {
 		t.Errorf("Workout device make = %+v, want Garmin", workout.WorkoutDeviceSource)
+	}
+}
+
+func TestWorkoutsService_Get_AttachesTargets(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/fitness/v6/athletes/456/workouts/1001", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		fmt.Fprint(w, `{
+			"workoutId": 1001,
+			"athleteId": 456,
+			"workoutDay": "2025-01-02",
+			"structure": {
+				"primaryIntensityMetric": "percentOfFtp",
+				"structure": [{
+					"type": "repetition",
+					"begin": 0,
+					"end": 840,
+					"length": {"value": 2, "unit": "repetition"},
+					"steps": [
+						{"name": "Hard", "length": {"value": 300, "unit": "second"}, "targets": [{"minValue": 90, "maxValue": 100}]},
+						{"name": "Easy", "length": {"value": 120, "unit": "second"}, "targets": [{"minValue": 50, "maxValue": 60}]}
+					]
+				}]
+			}
+		}`)
+	})
+
+	workout, err := client.Workouts.Get(context.Background(), 456, 1001)
+	if err != nil {
+		t.Fatalf("Workouts.Get returned error: %v", err)
+	}
+	if workout.Targets == nil {
+		t.Fatal("Targets = nil, want parsed targets")
+	}
+	if workout.Targets.Steps[0].Reps == nil || *workout.Targets.Steps[0].Reps != 2 {
+		t.Fatalf("Targets.Steps[0].Reps = %v, want 2", workout.Targets.Steps[0].Reps)
+	}
+	if len(workout.Targets.Steps[0].Steps) != 2 {
+		t.Fatalf("Targets.Steps[0].Steps length = %d, want 2", len(workout.Targets.Steps[0].Steps))
 	}
 }
 

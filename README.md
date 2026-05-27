@@ -151,8 +151,8 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 
 | Tool | Description |
 |------|-------------|
-| `get_workouts` | List workouts in a date range from `/fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}` |
-| `get_workout` | Get a single workout summary from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}` |
+| `get_workouts` | List workouts in a date range, including planned targets and normalized interval structure when TrainingPeaks returns them |
+| `get_workout` | Get a single workout, including completed summary fields, planned targets, normalized interval structure, and raw structure when available |
 | `get_workout_details` | Get workout zones, mean-maxes, and file info from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details` |
 | `get_workout_detail_data` | Get detailed workout stats from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata` |
 | `get_availability` | Get availability periods |

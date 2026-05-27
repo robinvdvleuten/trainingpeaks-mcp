@@ -18,6 +18,7 @@ func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, en
 	if err := s.client.do(ctx, "GET", endpoint, nil, &workouts); err != nil {
 		return nil, err
 	}
+	attachWorkoutTargets(workouts)
 
 	return workouts, nil
 }
@@ -30,6 +31,7 @@ func (s *WorkoutsService) Get(ctx context.Context, athleteID, workoutID int) (*W
 	if err := s.client.do(ctx, "GET", endpoint, nil, &workout); err != nil {
 		return nil, err
 	}
+	attachWorkoutTarget(&workout)
 
 	return &workout, nil
 }
