@@ -85,6 +85,7 @@ type WorkoutSummary struct {
 	RPE                               *float64             `json:"rpe,omitempty"`
 	Feeling                           *int                 `json:"feeling,omitempty"`
 	Structure                         map[string]any       `json:"structure,omitempty"`
+	Targets                           *WorkoutTargets      `json:"targets,omitempty"`
 	OrderOnDay                        *int                 `json:"orderOnDay,omitempty"`
 	PersonalRecordCount               *int                 `json:"personalRecordCount,omitempty"`
 	SyncedTo                          any                  `json:"syncedTo,omitempty"`
@@ -92,6 +93,52 @@ type WorkoutSummary struct {
 	WorkoutSubTypeID                  *int                 `json:"workoutSubTypeId,omitempty"`
 	WorkoutDeviceSource               *WorkoutDeviceSource `json:"workoutDeviceSource,omitempty"`
 	IsDeleted                         *bool                `json:"isDeleted,omitempty"`
+}
+
+// WorkoutTargets contains normalized planned workout targets derived from structure.
+type WorkoutTargets struct {
+	PrimaryIntensityMetric        *string             `json:"primaryIntensityMetric,omitempty"`
+	PrimaryLengthMetric           *string             `json:"primaryLengthMetric,omitempty"`
+	PrimaryIntensityTargetOrRange *string             `json:"primaryIntensityTargetOrRange,omitempty"`
+	TotalDurationSeconds          *int                `json:"totalDurationSeconds,omitempty"`
+	Steps                         []WorkoutTargetStep `json:"steps,omitempty"`
+}
+
+// WorkoutTargetStep is a normalized planned workout step or repetition block.
+type WorkoutTargetStep struct {
+	Type            string               `json:"type"`
+	Name            *string              `json:"name,omitempty"`
+	Reps            *int                 `json:"reps,omitempty"`
+	DurationSeconds *int                 `json:"durationSeconds,omitempty"`
+	IntensityMin    *float64             `json:"intensityMin,omitempty"`
+	IntensityMax    *float64             `json:"intensityMax,omitempty"`
+	CadenceMin      *float64             `json:"cadenceMin,omitempty"`
+	CadenceMax      *float64             `json:"cadenceMax,omitempty"`
+	IntensityClass  *string              `json:"intensityClass,omitempty"`
+	OpenDuration    *bool                `json:"openDuration,omitempty"`
+	Targets         []WorkoutTargetRange `json:"targets,omitempty"`
+	Steps           []WorkoutTargetChild `json:"steps,omitempty"`
+}
+
+// WorkoutTargetChild is a non-recursive child step inside a repetition block.
+type WorkoutTargetChild struct {
+	Type            string               `json:"type"`
+	Name            *string              `json:"name,omitempty"`
+	DurationSeconds *int                 `json:"durationSeconds,omitempty"`
+	IntensityMin    *float64             `json:"intensityMin,omitempty"`
+	IntensityMax    *float64             `json:"intensityMax,omitempty"`
+	CadenceMin      *float64             `json:"cadenceMin,omitempty"`
+	CadenceMax      *float64             `json:"cadenceMax,omitempty"`
+	IntensityClass  *string              `json:"intensityClass,omitempty"`
+	OpenDuration    *bool                `json:"openDuration,omitempty"`
+	Targets         []WorkoutTargetRange `json:"targets,omitempty"`
+}
+
+// WorkoutTargetRange is one target range from a planned workout step.
+type WorkoutTargetRange struct {
+	Unit     *string  `json:"unit,omitempty"`
+	MinValue *float64 `json:"minValue,omitempty"`
+	MaxValue *float64 `json:"maxValue,omitempty"`
 }
 
 // WorkoutDeviceSource identifies the device that uploaded a workout.

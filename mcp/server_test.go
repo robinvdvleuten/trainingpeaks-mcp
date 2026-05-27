@@ -46,8 +46,10 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	}
 
 	tools := make(map[string]bool, len(result.Tools))
+	descriptions := make(map[string]string, len(result.Tools))
 	for _, tool := range result.Tools {
 		tools[tool.Name] = true
+		descriptions[tool.Name] = tool.Description
 
 		if tool.Annotations == nil {
 			t.Fatalf("tool %q annotations are nil", tool.Name)
@@ -112,6 +114,15 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	for _, name := range []string{"get_athlete_id", "get_workout_peaks"} {
 		if tools[name] {
 			t.Fatalf("removed tool %q is still registered", name)
+		}
+	}
+	for _, name := range []string{"get_workouts", "get_workout"} {
+		description := descriptions[name]
+		if !strings.Contains(description, "planned targets") {
+			t.Fatalf("tool %q description %q does not mention planned targets", name, description)
+		}
+		if !strings.Contains(description, "structure") {
+			t.Fatalf("tool %q description %q does not mention structure", name, description)
 		}
 	}
 
