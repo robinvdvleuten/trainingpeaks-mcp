@@ -228,14 +228,12 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 		return nil, fmt.Errorf("failed to navigate to calendar: %w", err)
 	}
 
-	// Wait for token capture or timeout
+	// Wait for token capture; ctx carries the overall authTimeout deadline.
 	select {
 	case <-captured.done:
 		s.logger.Debug("token captured")
-	case <-time.After(10 * time.Second):
-		return nil, errors.New("timed out waiting for token")
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, fmt.Errorf("timed out waiting for token: %w", ctx.Err())
 	}
 
 	captured.mu.Lock()
@@ -391,7 +389,6 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 		chromedp.SendKeys(`input[name="Username"]`, s.credentials.Username, chromedp.ByQuery),
 		chromedp.Clear(`input[name="Password"]`, chromedp.ByQuery),
 		chromedp.SendKeys(`input[name="Password"]`, s.credentials.Password, chromedp.ByQuery),
-		chromedp.Sleep(500*time.Millisecond),
 	); err != nil {
 		return fmt.Errorf("failed to fill login form: %w", err)
 	}
@@ -399,7 +396,6 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	s.logger.Debug("submitting login form")
 	if err := chromedp.Run(ctx,
 		chromedp.WaitEnabled(`button[type="submit"]`, chromedp.ByQuery),
-		chromedp.Sleep(300*time.Millisecond),
 		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
 	); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
@@ -429,8 +425,6 @@ func (s *sessionAuthenticator) dismissCookieBanner(ctx context.Context) {
 	_ = chromedp.Run(cookieCtx,
 		chromedp.WaitVisible(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
 		chromedp.Click(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
+		chromedp.WaitNotVisible(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
 	)
-
-	// Wait for banner to fully dismiss
-	time.Sleep(500 * time.Millisecond)
 }
