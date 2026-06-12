@@ -121,9 +121,6 @@ func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 	if resp.Data[0].TSB != nil {
 		t.Errorf("TSB = %v, want nil for NaN", resp.Data[0].TSB)
 	}
-	if resp.Data[0].Raw["ctl"] != "NaN" {
-		t.Errorf("raw CTL = %v, want NaN", resp.Data[0].Raw["ctl"])
-	}
 }
 
 func TestPerformanceService_GetData_CapturedFiniteValues(t *testing.T) {

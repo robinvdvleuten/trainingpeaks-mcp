@@ -282,15 +282,14 @@ type PerformanceDataResponse struct {
 // PerformanceDataPoint contains one day of TrainingPeaks performance metrics.
 // Missing, null, or NaN values are represented as nil; values are never estimated.
 type PerformanceDataPoint struct {
-	WorkoutDay string         `json:"workoutDay"`
-	CTL        *float64       `json:"ctl"`
-	ATL        *float64       `json:"atl"`
-	TSB        *float64       `json:"tsb"`
-	TSSActual  *float64       `json:"tssActual"`
-	TSSPlanned *float64       `json:"tssPlanned"`
-	IFActual   *float64       `json:"ifActual"`
-	IFPlanned  *float64       `json:"ifPlanned"`
-	Raw        map[string]any `json:"raw,omitempty"`
+	WorkoutDay string   `json:"workoutDay"`
+	CTL        *float64 `json:"ctl"`
+	ATL        *float64 `json:"atl"`
+	TSB        *float64 `json:"tsb"`
+	TSSActual  *float64 `json:"tssActual"`
+	TSSPlanned *float64 `json:"tssPlanned"`
+	IFActual   *float64 `json:"ifActual"`
+	IFPlanned  *float64 `json:"ifPlanned"`
 }
 
 // PeakData represents a peak/PR record.

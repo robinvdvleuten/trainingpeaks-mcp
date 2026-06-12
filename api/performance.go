@@ -84,7 +84,6 @@ func performanceDataPointFromMap(m map[string]any) PerformanceDataPoint {
 		TSSPlanned: optionalFloat(m["tssPlanned"]),
 		IFActual:   optionalFloat(m["ifActual"]),
 		IFPlanned:  optionalFloat(m["ifPlanned"]),
-		Raw:        m,
 	}
 	if workoutDay, ok := m["workoutDay"].(string); ok {
 		point.WorkoutDay = workoutDay
