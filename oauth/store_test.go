@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/luikyv/go-oidc/pkg/goidc"
 )
@@ -310,7 +311,10 @@ func TestFileGrantSessionStore_LookupReturnsNotFoundError(t *testing.T) {
 	}
 }
 
+// testGrantSession builds an unexpired grant session; createdAt is an offset
+// from the current time so eviction-ordering tests keep working.
 func testGrantSession(id, tokenID, refreshToken, authCode string, createdAt int) *goidc.GrantSession {
+	createdAt += int(time.Now().Unix())
 	return &goidc.GrantSession{
 		ID:                          id,
 		TokenID:                     tokenID,
@@ -331,7 +335,10 @@ func testGrantSession(id, tokenID, refreshToken, authCode string, createdAt int)
 	}
 }
 
+// testAuthnSession builds an unexpired authn session; createdAt is an offset
+// from the current time so eviction-ordering tests keep working.
 func testAuthnSession(id, callbackID, authCode string, createdAt int) *goidc.AuthnSession {
+	createdAt += int(time.Now().Unix())
 	return &goidc.AuthnSession{
 		ID:                 id,
 		Subject:            "owner",

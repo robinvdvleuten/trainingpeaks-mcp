@@ -36,6 +36,11 @@ type oauthFileStore struct {
 	mu            sync.RWMutex
 	authnSessions map[string]*goidc.AuthnSession
 	grantSessions map[string]*goidc.GrantSession
+
+	// Indexes for the per-request hot path: every MCP call validates its
+	// bearer token, which looks up a grant session by token or refresh token.
+	grantsByTokenID      map[string]*goidc.GrantSession
+	grantsByRefreshToken map[string]*goidc.GrantSession
 }
 
 type oauthSessionFile struct {
@@ -103,7 +108,40 @@ func (s *oauthFileStore) load() error {
 	if file.GrantSessions != nil {
 		s.grantSessions = file.GrantSessions
 	}
+	s.pruneExpiredLocked()
+	s.reindexGrantsLocked()
 	return os.Chmod(s.path, oauthFileMode)
+}
+
+// pruneExpiredLocked drops expired sessions so they cannot pin the store
+// against the size cap. Callers must hold the write lock.
+func (s *oauthFileStore) pruneExpiredLocked() {
+	for id, session := range s.authnSessions {
+		if session.IsExpired() {
+			delete(s.authnSessions, id)
+		}
+	}
+	for id, session := range s.grantSessions {
+		if session.IsExpired() {
+			delete(s.grantSessions, id)
+		}
+	}
+}
+
+// reindexGrantsLocked rebuilds the token lookup indexes. Sessions are capped
+// at maxOAuthSessionSet, so a full rebuild on (rare) writes keeps the (hot)
+// reads O(1) without per-entry bookkeeping. Callers must hold the write lock.
+func (s *oauthFileStore) reindexGrantsLocked() {
+	s.grantsByTokenID = make(map[string]*goidc.GrantSession, len(s.grantSessions))
+	s.grantsByRefreshToken = make(map[string]*goidc.GrantSession, len(s.grantSessions))
+	for _, gs := range s.grantSessions {
+		if gs.TokenID != "" {
+			s.grantsByTokenID[gs.TokenID] = gs
+		}
+		if gs.RefreshToken != "" {
+			s.grantsByRefreshToken[gs.RefreshToken] = gs
+		}
+	}
 }
 
 // Save persists an authentication session.
@@ -111,6 +149,7 @@ func (s *FileAuthnSessionStore) Save(_ context.Context, session *goidc.AuthnSess
 	s.store.mu.Lock()
 	defer s.store.mu.Unlock()
 
+	s.store.pruneExpiredLocked()
 	if _, exists := s.store.authnSessions[session.ID]; !exists && len(s.store.authnSessions) >= maxOAuthSessionSet {
 		deleteOldest(s.store.authnSessions, func(session *goidc.AuthnSession) int {
 			return session.CreatedAtTimestamp
@@ -122,6 +161,7 @@ func (s *FileAuthnSessionStore) Save(_ context.Context, session *goidc.AuthnSess
 		return err
 	}
 	s.store.authnSessions[session.ID] = cloned
+	s.store.reindexGrantsLocked()
 	return s.store.persistLocked()
 }
 
@@ -179,6 +219,7 @@ func (s *FileGrantSessionStore) Save(_ context.Context, grantSession *goidc.Gran
 	s.store.mu.Lock()
 	defer s.store.mu.Unlock()
 
+	s.store.pruneExpiredLocked()
 	if _, exists := s.store.grantSessions[grantSession.ID]; !exists && len(s.store.grantSessions) >= maxOAuthSessionSet {
 		deleteOldest(s.store.grantSessions, func(session *goidc.GrantSession) int {
 			return session.CreatedAtTimestamp
@@ -190,21 +231,30 @@ func (s *FileGrantSessionStore) Save(_ context.Context, grantSession *goidc.Gran
 		return err
 	}
 	s.store.grantSessions[grantSession.ID] = cloned
+	s.store.reindexGrantsLocked()
 	return s.store.persistLocked()
 }
 
 // SessionByTokenID retrieves a grant session by access token ID.
 func (s *FileGrantSessionStore) SessionByTokenID(_ context.Context, tokenID string) (*goidc.GrantSession, error) {
-	return s.firstSession(func(gs *goidc.GrantSession) bool {
-		return gs.TokenID == tokenID
-	})
+	return s.indexedSession(s.store.grantsByTokenID, tokenID)
 }
 
 // SessionByRefreshToken retrieves a grant session by refresh token.
 func (s *FileGrantSessionStore) SessionByRefreshToken(_ context.Context, token string) (*goidc.GrantSession, error) {
-	return s.firstSession(func(gs *goidc.GrantSession) bool {
-		return gs.RefreshToken == token
-	})
+	return s.indexedSession(s.store.grantsByRefreshToken, token)
+}
+
+func (s *FileGrantSessionStore) indexedSession(index map[string]*goidc.GrantSession, key string) (*goidc.GrantSession, error) {
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+
+	if key != "" {
+		if gs, ok := index[key]; ok {
+			return cloneGrantSession(gs)
+		}
+	}
+	return nil, errors.New("entity not found")
 }
 
 // Delete removes a grant session by ID.
@@ -213,6 +263,7 @@ func (s *FileGrantSessionStore) Delete(_ context.Context, id string) error {
 	defer s.store.mu.Unlock()
 
 	delete(s.store.grantSessions, id)
+	s.store.reindexGrantsLocked()
 	return s.store.persistLocked()
 }
 
