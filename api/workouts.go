@@ -13,6 +13,9 @@ type WorkoutsService struct {
 // List retrieves workouts within a date range.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}
 func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, endDate string) ([]WorkoutSummary, error) {
+	if err := validateDateRange(startDate, endDate); err != nil {
+		return nil, err
+	}
 	var workouts []WorkoutSummary
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &workouts); err != nil {

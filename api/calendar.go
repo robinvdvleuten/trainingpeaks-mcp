@@ -13,6 +13,9 @@ type CalendarService struct {
 // GetAvailability retrieves availability periods.
 // GET /fitness/v1/athletes/{athleteId}/availability/{startDate}/{endDate}
 func (s *CalendarService) GetAvailability(ctx context.Context, athleteID int, startDate, endDate string) ([]Availability, error) {
+	if err := validateDateRange(startDate, endDate); err != nil {
+		return nil, err
+	}
 	var availability []Availability
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/availability/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &availability); err != nil {
@@ -25,6 +28,9 @@ func (s *CalendarService) GetAvailability(ctx context.Context, athleteID int, st
 // GetNotes retrieves calendar notes.
 // GET /fitness/v1/athletes/{athleteId}/calendarNote/{startDate}/{endDate}
 func (s *CalendarService) GetNotes(ctx context.Context, athleteID int, startDate, endDate string) ([]CalendarNote, error) {
+	if err := validateDateRange(startDate, endDate); err != nil {
+		return nil, err
+	}
 	var notes []CalendarNote
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &notes); err != nil {
@@ -61,6 +67,9 @@ func (s *CalendarService) GetNoteComments(ctx context.Context, athleteID, noteID
 // GetATP retrieves Annual Training Plan entries.
 // GET /fitness/v1/athletes/{athleteId}/atp/{startDate}/{endDate}
 func (s *CalendarService) GetATP(ctx context.Context, athleteID int, startDate, endDate string) ([]map[string]any, error) {
+	if err := validateDateRange(startDate, endDate); err != nil {
+		return nil, err
+	}
 	var atp []map[string]any
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/atp/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &atp); err != nil {

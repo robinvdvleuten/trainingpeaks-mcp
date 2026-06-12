@@ -14,6 +14,9 @@ type PerformanceService struct {
 // GetData retrieves performance metrics for a date range.
 // POST /fitness/v1/athletes/{athleteId}/reporting/performancedata/{startDate}/{endDate}
 func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDate, endDate string, opts ...*PerformanceDataOptions) (*PerformanceDataResponse, error) {
+	if err := validateDateRange(startDate, endDate); err != nil {
+		return nil, err
+	}
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/reporting/performancedata/%s/%s", athleteID, startDate, endDate)
 	atlConstant, ctlConstant := 7, 42
 	if len(opts) > 0 && opts[0] != nil {
