@@ -16,6 +16,13 @@ import (
 const (
 	defaultBaseURL         = "https://tpapi.trainingpeaks.com"
 	defaultAnalysisBaseURL = "https://api.peakswaresb.com"
+
+	// maxErrorBodyBytes caps how much of an error response is read; error
+	// payloads are tiny and anything larger is not worth buffering.
+	maxErrorBodyBytes = 64 << 10
+	// maxRawBodyBytes caps raw downloads (FIT files, attachments) so a
+	// misbehaving response cannot allocate unbounded memory.
+	maxRawBodyBytes = 100 << 20
 )
 
 type httpClient struct {
@@ -129,9 +136,12 @@ func (c *httpClient) doRaw(ctx context.Context, method, endpoint string) ([]byte
 		return nil, c.errorFromResponse(resp)
 	}
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxRawBodyBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
+	}
+	if len(data) > maxRawBodyBytes {
+		return nil, fmt.Errorf("response body exceeds %d bytes", maxRawBodyBytes)
 	}
 
 	c.logger.Debug("response", "method", method, "endpoint", endpoint, "status", resp.StatusCode, "duration", time.Since(start), "bytes", len(data))
@@ -140,7 +150,7 @@ func (c *httpClient) doRaw(ctx context.Context, method, endpoint string) ([]byte
 }
 
 func (c *httpClient) errorFromResponse(resp *http.Response) error {
-	body, _ := io.ReadAll(resp.Body)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 
 	var errResp struct {
 		Message string `json:"message"`
