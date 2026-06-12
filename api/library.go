@@ -34,8 +34,16 @@ func (s *LibraryService) GetLibraryItems(ctx context.Context, libraryID int) ([]
 }
 
 // GetLibraryItem retrieves one item from the library items endpoint.
+// The upstream API has no single-item endpoint, so the library is fetched
+// and filtered client-side.
 // GET /exerciselibrary/v2/libraries/{libraryId}/items
 func (s *LibraryService) GetLibraryItem(ctx context.Context, libraryID, itemID int) (map[string]any, error) {
+	// intFromAny returns 0 for missing ID keys, so a zero itemID would
+	// false-match any item without one.
+	if itemID <= 0 {
+		return nil, &Error{StatusCode: 400, Message: "itemId must be a positive integer"}
+	}
+
 	items, err := s.GetLibraryItems(ctx, libraryID)
 	if err != nil {
 		return nil, err
