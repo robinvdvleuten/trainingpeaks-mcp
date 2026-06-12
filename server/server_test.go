@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
@@ -23,12 +24,12 @@ type mockTokenValidator struct {
 	subject    string
 }
 
-func (m *mockTokenValidator) ValidateToken(ctx context.Context, token string) (*TokenInfo, error) {
+func (m *mockTokenValidator) ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error) {
 	if token == m.validToken {
-		return &TokenInfo{
-			Subject:    m.subject,
+		return &auth.TokenInfo{
+			UserID:     m.subject,
 			Expiration: time.Now().Add(time.Hour),
-			Scopes:     "openid",
+			Scopes:     []string{"openid"},
 		}, nil
 	}
 	return nil, errors.New("invalid token")
@@ -177,12 +178,12 @@ func TestOIDCLoggingMiddleware(t *testing.T) {
 	}
 }
 
-func TestTokenValidatorAdapter_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
+func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	verifier := tokenValidatorAdapter(&mockTokenValidator{validToken: "valid"}, logger)
+	verifier := tokenVerifier(&mockTokenValidator{validToken: "valid"}, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/sse", nil)
 	_, err := verifier(req.Context(), "secret-token-value", req)
