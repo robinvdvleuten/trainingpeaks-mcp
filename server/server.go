@@ -231,14 +231,17 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		},
 	)
 
-	// CORS configuration for SSE endpoint (allows browser-based clients like MCP Inspector)
+	// CORS configuration for SSE endpoint (allows browser-based clients like
+	// MCP Inspector). Credentials are intentionally not allowed: auth uses
+	// bearer tokens in the Authorization header, and combining wildcard
+	// origins with credentials would let any website send cookie-authenticated
+	// cross-origin requests.
 	sseCORS := cors.New(cors.Options{
-		AllowOriginFunc:  func(origin string) bool { return true },
-		AllowedMethods:   []string{"GET", "POST", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
-		ExposedHeaders:   []string{"WWW-Authenticate"},
-		AllowCredentials: true,
-		Logger:           slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "sse")},
+		AllowedOrigins: []string{"*"},
+		AllowedMethods: []string{"GET", "POST", "DELETE", "OPTIONS"},
+		AllowedHeaders: []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
+		ExposedHeaders: []string{"WWW-Authenticate"},
+		Logger:         slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "sse")},
 	})
 
 	oidcCORS := cors.New(cors.Options{
