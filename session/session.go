@@ -293,7 +293,6 @@ func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", s.headless),
 		chromedp.Flag("disable-gpu", true),
-		chromedp.Flag("no-sandbox", true),
 		chromedp.Flag("disable-dev-shm-usage", true),
 		// Memory optimization flags
 		chromedp.Flag("disable-software-rasterizer", true),
@@ -307,7 +306,13 @@ func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.
 
 	if s.chromePath != "" {
 		s.logger.Debug("using custom Chrome path", "path", s.chromePath)
-		opts = append(opts, chromedp.ExecPath(s.chromePath))
+		// A custom Chrome path means a container image (e.g. chromedp/headless-shell)
+		// running as root, where the sandbox cannot start. Local logins with the
+		// system Chrome keep the sandbox enabled.
+		opts = append(opts,
+			chromedp.ExecPath(s.chromePath),
+			chromedp.Flag("no-sandbox", true),
+		)
 	}
 
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
