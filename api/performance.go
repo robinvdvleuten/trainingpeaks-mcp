@@ -12,19 +12,20 @@ type PerformanceService struct {
 }
 
 // GetData retrieves performance metrics for a date range.
+// A nil opts uses the default ATL/CTL constants.
 // POST /fitness/v1/athletes/{athleteId}/reporting/performancedata/{startDate}/{endDate}
-func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDate, endDate string, opts ...*PerformanceDataOptions) (*PerformanceDataResponse, error) {
+func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDate, endDate string, opts *PerformanceDataOptions) (*PerformanceDataResponse, error) {
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/reporting/performancedata/%s/%s", athleteID, startDate, endDate)
 	atlConstant, ctlConstant := 7, 42
-	if len(opts) > 0 && opts[0] != nil {
-		if opts[0].ATLConstant > 0 {
-			atlConstant = opts[0].ATLConstant
+	if opts != nil {
+		if opts.ATLConstant > 0 {
+			atlConstant = opts.ATLConstant
 		}
-		if opts[0].CTLConstant > 0 {
-			ctlConstant = opts[0].CTLConstant
+		if opts.CTLConstant > 0 {
+			ctlConstant = opts.CTLConstant
 		}
 	}
 	body := performanceDataRequest{
