@@ -23,7 +23,7 @@ func TestPerformanceService_GetData(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07", nil)
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestPerformanceService_GetData_WrappedResponse(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07", nil)
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestPerformanceService_GetData_StringValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07", nil)
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestPerformanceService_GetData_NaNValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07")
+	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07", nil)
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestPerformanceService_GetData_CapturedFiniteValues(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	resp, err := client.Performance.GetData(ctx, 456, "2026-04-06", "2026-08-30")
+	resp, err := client.Performance.GetData(ctx, 456, "2026-04-06", "2026-08-30", nil)
 	if err != nil {
 		t.Fatalf("Performance.GetData returned error: %v", err)
 	}

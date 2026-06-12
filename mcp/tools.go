@@ -358,7 +358,7 @@ func registerPerformanceTools(server *mcp.Server, client *api.Client, logger *sl
 		})
 		g.Go(func() error {
 			var err error
-			performance, err = client.Performance.GetData(gctx, input.AthleteID, startDate, endDate)
+			performance, err = client.Performance.GetData(gctx, input.AthleteID, startDate, endDate, nil)
 			return err
 		})
 		if err := g.Wait(); err != nil {
