@@ -13,6 +13,9 @@ type EventsService struct {
 // List retrieves events within a date range.
 // GET /fitness/v6/athletes/{athleteId}/events/{startDate}/{endDate}
 func (s *EventsService) List(ctx context.Context, athleteID int, startDate, endDate string) ([]RaceEvent, error) {
+	if err := validateDateRange(startDate, endDate); err != nil {
+		return nil, err
+	}
 	var events []RaceEvent
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/events/%s/%s", athleteID, startDate, endDate)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &events); err != nil {
