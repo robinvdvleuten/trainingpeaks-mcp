@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
+	"golang.org/x/sync/errgroup"
 )
 
 // registerTools registers all MCP tools with the server.
@@ -345,12 +346,22 @@ func registerPerformanceTools(server *mcp.Server, client *api.Client, logger *sl
 		if err != nil {
 			return nil, nil, err
 		}
-		workouts, err := client.Workouts.List(ctx, input.AthleteID, startDate, endDate)
-		if err != nil {
-			return nil, nil, err
-		}
-		performance, err := client.Performance.GetData(ctx, input.AthleteID, startDate, endDate)
-		if err != nil {
+
+		// The two API calls are independent; fetch them concurrently.
+		var workouts []api.WorkoutSummary
+		var performance *api.PerformanceDataResponse
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			var err error
+			workouts, err = client.Workouts.List(gctx, input.AthleteID, startDate, endDate)
+			return err
+		})
+		g.Go(func() error {
+			var err error
+			performance, err = client.Performance.GetData(gctx, input.AthleteID, startDate, endDate)
+			return err
+		})
+		if err := g.Wait(); err != nil {
 			return nil, nil, err
 		}
 		return nil, buildWeeklySummary(startDate, endDate, workouts, performance), nil
