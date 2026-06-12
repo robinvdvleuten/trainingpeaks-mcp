@@ -1,3 +1,5 @@
 /.env*
 /.session.json*
+/.oauth.json*
+/oauth-private-key.pem
 /trainingpeaks-mcp
