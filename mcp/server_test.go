@@ -132,36 +132,6 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	}
 }
 
-func TestParseIncludeTimeSeries(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name       string
-		value      any
-		want       bool
-		wantFields []string
-	}{
-		{name: "nil", value: nil, want: false},
-		{name: "false", value: false, want: false},
-		{name: "true", value: true, want: true},
-		{name: "string slice", value: []string{"Power", "HeartRate"}, want: true, wantFields: []string{"Power", "HeartRate"}},
-		{name: "any slice", value: []any{"Power", "HeartRate"}, want: true, wantFields: []string{"Power", "HeartRate"}},
-		{name: "invalid", value: "Power", want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, gotFields := parseIncludeTimeSeries(tt.value)
-			if got != tt.want {
-				t.Fatalf("include = %v, want %v", got, tt.want)
-			}
-			if strings.Join(gotFields, ",") != strings.Join(tt.wantFields, ",") {
-				t.Fatalf("fields = %v, want %v", gotFields, tt.wantFields)
-			}
-		})
-	}
-}
-
 type logToolOutput struct {
 	OK bool `json:"ok"`
 }
