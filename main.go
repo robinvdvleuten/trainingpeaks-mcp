@@ -192,7 +192,7 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, oauthFi
 	logger.Debug("OAuth client registered", "client_id", clientID)
 
 	// Create HTTP server with MCP + OIDC endpoints
-	srv := server.NewServer(mcpServer, &tokenValidatorAdapter{oidcProvider}, oidcProvider.Handler(server.OIDCLoggingMiddleware(logger)),
+	srv := server.NewServer(mcpServer, oidcProvider, oidcProvider.Handler(server.OIDCLoggingMiddleware(logger)),
 		server.WithAddr(addr),
 		server.WithLogger(logger),
 		server.WithAppURL(appURL),
@@ -228,21 +228,4 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, oauthFi
 	logger.Info("MCP server stopped")
 
 	return nil
-}
-
-// tokenValidatorAdapter adapts oauth.Provider to server.TokenValidator interface.
-type tokenValidatorAdapter struct {
-	provider *oauth.Provider
-}
-
-func (a *tokenValidatorAdapter) ValidateToken(ctx context.Context, token string) (*server.TokenInfo, error) {
-	info, err := a.provider.ValidateToken(ctx, token)
-	if err != nil {
-		return nil, err
-	}
-	return &server.TokenInfo{
-		Subject:    info.Subject,
-		Expiration: info.Expiration,
-		Scopes:     info.Scopes,
-	}, nil
 }

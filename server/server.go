@@ -18,14 +18,7 @@ import (
 
 // TokenValidator validates OAuth access tokens.
 type TokenValidator interface {
-	ValidateToken(ctx context.Context, token string) (*TokenInfo, error)
-}
-
-// TokenInfo contains validated token information.
-type TokenInfo struct {
-	Subject    string
-	Expiration time.Time
-	Scopes     string
+	ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error)
 }
 
 // Server wraps an HTTP server serving MCP endpoints.
@@ -113,8 +106,8 @@ func authorizationServerMetadataHandler(issuerURL, endpointBaseURL string) http.
 	})
 }
 
-// tokenValidatorAdapter adapts TokenValidator to auth.TokenVerifier.
-func tokenValidatorAdapter(v TokenValidator, logger *slog.Logger) auth.TokenVerifier {
+// tokenVerifier adapts TokenValidator to auth.TokenVerifier, adding request logging.
+func tokenVerifier(v TokenValidator, logger *slog.Logger) auth.TokenVerifier {
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
 		if token == "" {
 			return nil, fmt.Errorf("%w: no token provided", auth.ErrInvalidToken)
@@ -130,10 +123,7 @@ func tokenValidatorAdapter(v TokenValidator, logger *slog.Logger) auth.TokenVeri
 			return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
 		}
 
-		return &auth.TokenInfo{
-			Expiration: info.Expiration,
-			UserID:     info.Subject,
-		}, nil
+		return info, nil
 	}
 }
 
@@ -225,7 +215,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
-		tokenValidatorAdapter(tokenValidator, cfg.logger.With("component", "auth")),
+		tokenVerifier(tokenValidator, cfg.logger.With("component", "auth")),
 		&auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: cfg.appURL + "/.well-known/oauth-protected-resource",
 		},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/luikyv/go-oidc/pkg/goidc"
 	"github.com/luikyv/go-oidc/pkg/provider"
+	"github.com/modelcontextprotocol/go-sdk/auth"
 )
 
 const refreshTokenLifetimeSecs = 30 * 24 * 60 * 60
@@ -19,13 +20,6 @@ const refreshTokenLifetimeSecs = 30 * 24 * 60 * 60
 // Provider wraps luikyv/go-oidc provider with token validation support.
 type Provider struct {
 	*provider.Provider
-}
-
-// TokenInfo contains validated token information.
-type TokenInfo struct {
-	Subject    string
-	Expiration time.Time
-	Scopes     string
 }
 
 // config holds provider configuration.
@@ -164,7 +158,7 @@ func shouldIssueRefreshToken(_ context.Context, _ *goidc.Client, grantInfo goidc
 
 // ValidateToken validates an access token and returns token info.
 // This implements the server.TokenValidator interface.
-func (p *Provider) ValidateToken(ctx context.Context, token string) (*TokenInfo, error) {
+func (p *Provider) ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error) {
 	info, err := p.TokenInfo(ctx, token)
 	if err != nil {
 		return nil, err
@@ -174,9 +168,9 @@ func (p *Provider) ValidateToken(ctx context.Context, token string) (*TokenInfo,
 		return nil, goidc.NewError(goidc.ErrorCodeAccessDenied, "token is not active")
 	}
 
-	return &TokenInfo{
-		Subject:    info.Subject,
+	return &auth.TokenInfo{
+		UserID:     info.Subject,
 		Expiration: time.Unix(int64(info.ExpiresAtTimestamp), 0),
-		Scopes:     info.Scopes,
+		Scopes:     strings.Fields(info.Scopes),
 	}, nil
 }
