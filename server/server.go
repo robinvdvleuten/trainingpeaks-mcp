@@ -2,6 +2,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/rs/cors"
 )
+
+const maxLoggedErrorBodyBytes = 2048
 
 // TokenValidator validates OAuth access tokens.
 type TokenValidator interface {
@@ -143,6 +146,28 @@ func OIDCLoggingMiddleware(logger *slog.Logger) goidc.MiddlewareFunc {
 				"status", wrapped.status,
 				"bytes", wrapped.bytes,
 				"duration", time.Since(start),
+				"error_body", wrapped.errorBody(),
+			)
+		})
+	}
+}
+
+func requestLoggingMiddleware(component string, logger *slog.Logger) func(http.Handler) http.Handler {
+	logger = logger.With("component", component)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			wrapped := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+
+			next.ServeHTTP(wrapped, r)
+
+			logger.Info("request completed",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", wrapped.status,
+				"bytes", wrapped.bytes,
+				"duration", time.Since(start),
+				"error_body", wrapped.errorBody(),
 			)
 		})
 	}
@@ -163,12 +188,15 @@ type responseWriter struct {
 	status      int
 	bytes       int
 	wroteHeader bool
+	body        bytes.Buffer
+	truncated   bool
 }
 
 func (rw *responseWriter) Write(b []byte) (int, error) {
 	if !rw.wroteHeader {
 		rw.WriteHeader(http.StatusOK)
 	}
+	rw.captureErrorBody(b)
 	n, err := rw.ResponseWriter.Write(b)
 	rw.bytes += n
 	return n, err
@@ -181,6 +209,28 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.wroteHeader = true
 	rw.status = code
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+func (rw *responseWriter) captureErrorBody(b []byte) {
+	if rw.status < http.StatusBadRequest || len(b) == 0 || rw.body.Len() >= maxLoggedErrorBodyBytes {
+		return
+	}
+	remaining := maxLoggedErrorBodyBytes - rw.body.Len()
+	if len(b) > remaining {
+		b = b[:remaining]
+		rw.truncated = true
+	}
+	rw.body.Write(b)
+}
+
+func (rw *responseWriter) errorBody() string {
+	if rw.status < http.StatusBadRequest || rw.body.Len() == 0 {
+		return ""
+	}
+	if rw.truncated {
+		return rw.body.String() + "...(truncated)"
+	}
+	return rw.body.String()
 }
 
 // Flush implements http.Flusher (required for SSE streaming).
@@ -253,7 +303,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 	// IMPORTANT: Register specific routes BEFORE the catch-all OIDC handler
 	mux := http.NewServeMux()
 
-	mux.Handle("/sse", sseCORS.Handler(authMiddleware(sseHandler)))
+	mux.Handle("/sse", requestLoggingMiddleware("sse", cfg.logger)(sseCORS.Handler(authMiddleware(sseHandler))))
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
 	mux.Handle("/.well-known/oauth-authorization-server", authorizationServerMetadataHandler(cfg.appURL, cfg.appURL))
 

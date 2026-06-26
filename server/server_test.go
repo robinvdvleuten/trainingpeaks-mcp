@@ -178,6 +178,53 @@ func TestOIDCLoggingMiddleware(t *testing.T) {
 	}
 }
 
+func TestOIDCLoggingMiddleware_LogsErrorBody(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	handler := OIDCLoggingMiddleware(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/token", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	logs := buf.String()
+	if !strings.Contains(logs, `error_body="{\"error\":\"invalid_grant\"}`) {
+		t.Errorf("logs = %q, want logged error body", logs)
+	}
+}
+
+func TestRequestLoggingMiddleware(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	handler := requestLoggingMiddleware("sse", logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "bad session", http.StatusBadRequest)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/sse", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	logs := buf.String()
+	for _, want := range []string{
+		"request completed",
+		"component=sse",
+		"method=POST",
+		"path=/sse",
+		"status=400",
+		"error_body=\"bad session",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs = %q, want to contain %q", logs, want)
+		}
+	}
+}
+
 func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 	t.Parallel()
 
