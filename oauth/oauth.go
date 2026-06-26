@@ -15,7 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 )
 
-const refreshTokenLifetimeSecs = 30 * 24 * 60 * 60
+const refreshTokenLifetimeSecs = 180 * 24 * 60 * 60
 
 // Provider wraps luikyv/go-oidc provider with token validation support.
 type Provider struct {
