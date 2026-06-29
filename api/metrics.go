@@ -13,6 +13,9 @@ type MetricsService struct {
 // GetConsolidatedTimedMetrics retrieves health metrics for a date range.
 // GET /metrics/v3/athletes/{athleteId}/consolidatedtimedmetrics/{startDate}/{endDate}
 func (s *MetricsService) GetConsolidatedTimedMetrics(ctx context.Context, athleteID int, startDate, endDate string) ([]map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}
@@ -28,6 +31,9 @@ func (s *MetricsService) GetConsolidatedTimedMetrics(ctx context.Context, athlet
 // GetNutrition retrieves nutrition data for a date range.
 // GET /fitness/v1/athletes/{athleteId}/nutrition/{startDate}/{endDate}
 func (s *MetricsService) GetNutrition(ctx context.Context, athleteID int, startDate, endDate string) ([]map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}

@@ -246,7 +246,7 @@ type LibraryItemIDInput struct {
 func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_workouts",
-		Description: "Get workouts within a date range, including planned targets and normalized interval structure when TrainingPeaks returns them. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
+		Description: "Get workouts within a date range, including planned targets and normalized interval structure when TrainingPeaks returns them. Requires athleteId (>0), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD). Call get_user first for athleteId; do not guess or use 0",
 	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutsInput) (
 		*mcp.CallToolResult, *WorkoutsOutput, error,
 	) {

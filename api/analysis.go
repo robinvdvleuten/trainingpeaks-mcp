@@ -13,6 +13,9 @@ type AnalysisService struct {
 // GetWorkoutAnalysis retrieves summarized workout analysis data.
 // POST /workout-analysis/v1/analyze
 func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, workoutID int, opts ...WorkoutAnalysisOption) (*WorkoutAnalysis, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	options := workoutAnalysisOptions{}
 	for _, opt := range opts {
 		opt(&options)

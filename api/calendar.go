@@ -13,6 +13,9 @@ type CalendarService struct {
 // GetAvailability retrieves availability periods.
 // GET /fitness/v1/athletes/{athleteId}/availability/{startDate}/{endDate}
 func (s *CalendarService) GetAvailability(ctx context.Context, athleteID int, startDate, endDate string) ([]Availability, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}
@@ -28,6 +31,9 @@ func (s *CalendarService) GetAvailability(ctx context.Context, athleteID int, st
 // GetNotes retrieves calendar notes.
 // GET /fitness/v1/athletes/{athleteId}/calendarNote/{startDate}/{endDate}
 func (s *CalendarService) GetNotes(ctx context.Context, athleteID int, startDate, endDate string) ([]CalendarNote, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}
@@ -43,6 +49,9 @@ func (s *CalendarService) GetNotes(ctx context.Context, athleteID int, startDate
 // GetNote retrieves a calendar note by ID.
 // GET /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}
 func (s *CalendarService) GetNote(ctx context.Context, athleteID, noteID int) (*CalendarNote, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	var note CalendarNote
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%d", athleteID, noteID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &note); err != nil {
@@ -55,6 +64,9 @@ func (s *CalendarService) GetNote(ctx context.Context, athleteID, noteID int) (*
 // GetNoteComments retrieves comments for a calendar note.
 // GET /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}/comments
 func (s *CalendarService) GetNoteComments(ctx context.Context, athleteID, noteID int) ([]map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	var comments []map[string]any
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%d/comments", athleteID, noteID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &comments); err != nil {
@@ -67,6 +79,9 @@ func (s *CalendarService) GetNoteComments(ctx context.Context, athleteID, noteID
 // GetATP retrieves Annual Training Plan entries.
 // GET /fitness/v1/athletes/{athleteId}/atp/{startDate}/{endDate}
 func (s *CalendarService) GetATP(ctx context.Context, athleteID int, startDate, endDate string) ([]map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}
