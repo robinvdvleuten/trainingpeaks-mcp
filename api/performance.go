@@ -15,6 +15,9 @@ type PerformanceService struct {
 // A nil opts uses the default ATL/CTL constants.
 // POST /fitness/v1/athletes/{athleteId}/reporting/performancedata/{startDate}/{endDate}
 func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDate, endDate string, opts *PerformanceDataOptions) (*PerformanceDataResponse, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}

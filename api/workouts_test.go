@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,20 @@ func TestWorkoutsService_List(t *testing.T) {
 	}
 	if workouts[0].UserTags == nil || *workouts[0].UserTags != "Run,Easy" {
 		t.Errorf("First workout userTags = %v, want Run,Easy", workouts[0].UserTags)
+	}
+}
+
+func TestWorkoutsService_ListRejectsInvalidAthleteID(t *testing.T) {
+	t.Parallel()
+	client, _, teardown := setup(t)
+	defer teardown()
+
+	_, err := client.Workouts.List(context.Background(), 0, "2025-01-01", "2025-01-07")
+	if err == nil {
+		t.Fatal("Workouts.List returned nil error, want invalid athleteId error")
+	}
+	if got, want := err.Error(), "call get_user first"; !strings.Contains(got, want) {
+		t.Fatalf("Workouts.List error = %q, want to contain %q", got, want)
 	}
 }
 

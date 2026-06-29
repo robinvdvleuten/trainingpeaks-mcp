@@ -15,6 +15,9 @@ type PeaksService struct {
 // Get retrieves peaks for a sport and type.
 // GET /fitness/v1/athletes/{athleteId}/peaks
 func (s *PeaksService) Get(ctx context.Context, athleteID int, sport, peakType string, opts *ListPeaksOptions) (*PeaksResponse, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	params := url.Values{}
 	params.Set("sport", sport)
 	params.Set("type", peakType)
@@ -42,6 +45,9 @@ func (s *PeaksService) Get(ctx context.Context, athleteID int, sport, peakType s
 // GetAll retrieves all peaks for a sport.
 // GET /fitness/v1/athletes/{athleteId}/peaks/all
 func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport string, opts *ListPeaksOptions) (*PeaksResponse, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	params := url.Values{}
 	params.Set("sport", sport)
 	if opts != nil {
@@ -65,6 +71,9 @@ func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport string, 
 // GetPersonalRecordWorkout retrieves personal records from a workout.
 // GET /personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}?displayPeaksForBasic=true
 func (s *PeaksService) GetPersonalRecordWorkout(ctx context.Context, athleteID, workoutID int) (*PersonalRecordWorkout, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	var resp PersonalRecordWorkout
 	endpoint := fmt.Sprintf("/personalrecord/v2/athletes/%d/workouts/%d?displayPeaksForBasic=true", athleteID, workoutID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &resp); err != nil {

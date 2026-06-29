@@ -13,6 +13,9 @@ type WorkoutsService struct {
 // List retrieves workouts within a date range.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{startDate}/{endDate}
 func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, endDate string) ([]WorkoutSummary, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return nil, err
 	}
@@ -29,6 +32,9 @@ func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, en
 // Get retrieves a single workout.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
 func (s *WorkoutsService) Get(ctx context.Context, athleteID, workoutID int) (*WorkoutSummary, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	var workout WorkoutSummary
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &workout); err != nil {
@@ -42,6 +48,9 @@ func (s *WorkoutsService) Get(ctx context.Context, athleteID, workoutID int) (*W
 // GetDetails retrieves detailed workout information.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details
 func (s *WorkoutsService) GetDetails(ctx context.Context, athleteID, workoutID int) (*WorkoutDetails, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	var details WorkoutDetails
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d/details", athleteID, workoutID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &details); err != nil {
@@ -54,6 +63,9 @@ func (s *WorkoutsService) GetDetails(ctx context.Context, athleteID, workoutID i
 // GetDetailData retrieves detailed workout data.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata
 func (s *WorkoutsService) GetDetailData(ctx context.Context, athleteID, workoutID int) (*WorkoutDetailData, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
 	var data WorkoutDetailData
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d/detaildata", athleteID, workoutID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &data); err != nil {

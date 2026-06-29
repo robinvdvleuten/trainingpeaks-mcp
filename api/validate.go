@@ -16,3 +16,10 @@ func validateDateRange(startDate, endDate string) error {
 	}
 	return nil
 }
+
+func validateAthleteID(athleteID int) error {
+	if athleteID <= 0 {
+		return fmt.Errorf("invalid athleteId %d: call get_user first and use the returned athleteId", athleteID)
+	}
+	return nil
+}
