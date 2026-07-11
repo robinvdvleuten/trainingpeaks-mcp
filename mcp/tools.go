@@ -16,6 +16,7 @@ func registerTools(server *mcp.Server, client *api.Client, logger *slog.Logger) 
 	registerUserTools(server, client, logger)
 	registerCalendarTools(server, client, logger)
 	registerWorkoutTools(server, client, logger)
+	registerStrengthTools(server, client, logger)
 	registerPerformanceTools(server, client, logger)
 	registerMetricsTools(server, client, logger)
 	registerPeaksTools(server, client, logger)
@@ -246,7 +247,7 @@ type LibraryItemIDInput struct {
 func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_workouts",
-		Description: "Get workouts within a date range, including planned targets and normalized interval structure when TrainingPeaks returns them. Requires athleteId (>0), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD). Call get_user first for athleteId; do not guess or use 0",
+		Description: "Get workouts within a date range, including planned targets and normalized interval structure when TrainingPeaks returns them. Structured strength workouts (TrainingPeaks Strength feature) are not included here; use get_strength_workouts for those. Requires athleteId (>0), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD). Call get_user first for athleteId; do not guess or use 0",
 	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetWorkoutsInput) (
 		*mcp.CallToolResult, *WorkoutsOutput, error,
 	) {
@@ -312,6 +313,35 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 			return nil, nil, err
 		}
 		return nil, &RawObjectOutput{Data: note}, nil
+	})
+}
+
+type StrengthWorkoutsOutput struct {
+	Workouts []api.StrengthWorkoutSummary `json:"workouts"`
+}
+
+func registerStrengthTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_strength_workouts",
+		Description: "Get structured strength workouts (TrainingPeaks Strength feature) within a date range, including compliance, per-exercise sequence summaries, RPE, and feel. These workouts are not returned by get_workouts. The strength calendar is keyed by the athlete's own ID, so athleteId doubles as the calendar ID. Requires athleteId (>0), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD). Call get_user first for athleteId; do not guess or use 0",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
+		*mcp.CallToolResult, *StrengthWorkoutsOutput, error,
+	) {
+		workouts, err := client.Strength.List(ctx, input.AthleteID, input.StartDate, input.EndDate)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &StrengthWorkoutsOutput{Workouts: workouts}, nil
+	})
+
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_strength_workout",
+		Description: "Get a single structured strength workout with its full structure: blocks, exercise prescriptions, and sets with prescribed and executed values (reps, weight, etc.). Requires workoutId, the numeric id from get_strength_workouts results",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (
+		*mcp.CallToolResult, *api.StrengthWorkoutDetail, error,
+	) {
+		workout, err := client.Strength.Get(ctx, input.WorkoutID)
+		return nil, workout, err
 	})
 }
 
