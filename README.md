@@ -7,6 +7,7 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fit
 - **15 MCP tools** for comprehensive TrainingPeaks data access
 - **Stdio transport** for local clients like Cursor and Claude Desktop
 - **HTTP/SSE transport with OAuth 2.0 + PKCE** for hosted clients like ChatGPT
+- **Hosted `/mcp` endpoint** where each client brings its own TrainingPeaks credentials via HTTP Basic auth
 - **Token caching** - browser auth only runs when token expires (~23h)
 - **Docker ready** with chromedp/headless-shell
 
@@ -118,6 +119,29 @@ Run the server in SSE mode and configure the MCP connector with:
 - OAuth Client ID: your `OAUTH_CLIENT_ID` value
 
 The MCP endpoint itself is `/sse`; clients discover OAuth metadata from the server root.
+
+### Hosted `/mcp` (bring your own credentials)
+
+The `/mcp` endpoint needs no server-side OAuth. Each client sends its own TrainingPeaks
+username and password as HTTP Basic auth, and the server signs in on their behalf (the
+login runs once per credential and is cached). Configure it as a remote MCP server:
+
+```json
+{
+  "mcpServers": {
+    "trainingpeaks": {
+      "url": "https://trainingpeaks.fly.dev/mcp",
+      "headers": {
+        "Authorization": "Basic <base64(username:password)>"
+      }
+    }
+  }
+}
+```
+
+Because Basic auth travels on every request, use it over HTTPS only (the hosted deployment
+forces HTTPS). The first request for a new credential triggers a browser login and may take
+several seconds; subsequent requests reuse the cached session.
 
 ## Docker
 
@@ -231,6 +255,7 @@ Subsequent startups load cached token - browser only runs when expired.
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `/sse` | OAuth bearer token | MCP SSE transport |
+| `/mcp` | HTTP Basic (TrainingPeaks username/password) | MCP streamable HTTP transport |
 | `/.well-known/oauth-protected-resource` | None | RFC 9728 metadata |
 | `/.well-known/openid-configuration` | None | OIDC discovery |
 | `/.well-known/jwks.json` | None | JSON Web Key Set |

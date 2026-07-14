@@ -103,6 +103,7 @@ The SSE server listens on `http://localhost:8080` by default, with MCP endpoint 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `/sse` | Bearer token | Server-Sent Events endpoint for ChatGPT integration (uses go-sdk NewSSEHandler) |
+| `/mcp` | HTTP Basic (TrainingPeaks username/password) | Streamable HTTP endpoint; each request brings its own credentials (uses go-sdk NewStreamableHTTPHandler, stateless) |
 | `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
 | `/.well-known/openid-configuration` | None | OIDC Discovery (RFC 8414) |
 | `/.well-known/jwks.json` | None | JSON Web Key Set for token verification |
@@ -133,6 +134,18 @@ Global flags (available on all commands):
 | `--app-url` | `-a` | `APP_URL` | `http://HOST:PORT` | Public URL of the application (for OAuth issuer) |
 
 **Precedence:** CLI flags > environment variables > defaults
+
+### Multi-tenant `/mcp` endpoint
+
+Unlike `/sse` (single global account, OAuth-gated), `/mcp` is multi-tenant: every request
+carries a TrainingPeaks username/password via HTTP Basic auth. `server/mcp.go` holds an
+`mcpProvider` that resolves a credential to a cached `*mcp.Server` — one browser login per
+distinct credential, deduped across concurrent first-requests via `singleflight`. The cache
+is keyed by `sha256(user \x00 pass)`, so a cache hit is only possible for the correct
+password (keying by username alone would be an auth bypass). Credentials are validated in
+the handler (which can return `401`) and the resolved server is passed to the streamable
+transport through the request context. It reuses `session.NewTokenSource` → `api.NewClient`
+→ `mcp.NewServer` unchanged; no OAuth/OIDC involvement.
 
 ### OAuth 2.0 Authentication
 

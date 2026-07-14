@@ -196,6 +196,7 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, oauthFi
 		server.WithAddr(addr),
 		server.WithLogger(logger),
 		server.WithAppURL(appURL),
+		server.WithChromePath(cli.ChromePath),
 	)
 
 	// Start server in goroutine
