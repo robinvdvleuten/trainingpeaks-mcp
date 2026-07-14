@@ -37,9 +37,10 @@ var cli struct {
 	} `cmd:"" help:"Serve via SSE endpoint (for ChatGPT integration)."`
 }
 
-// ChatGPT's fixed redirect URIs for OAuth.
-var chatGPTRedirectURIs = []string{
+// Fixed redirect URIs allowed for OAuth (ChatGPT and Claude).
+var allowedRedirectURIs = []string{
 	"https://chatgpt.com/connector/oauth/krtOw8i2YDmG",
+	"https://claude.ai/api/mcp/auth_callback",
 }
 
 // newLogger creates a logger with the specified level.
@@ -181,7 +182,7 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, oauthFi
 
 	// Create OIDC provider with pre-registered ChatGPT client (PKCE-only, no secret)
 	oidcProvider, err := oauth.NewProvider(appURL, privateKey,
-		oauth.WithStaticClient(clientID, chatGPTRedirectURIs, []string{"openid", "offline_access"}),
+		oauth.WithStaticClient(clientID, allowedRedirectURIs, []string{"openid", "offline_access"}),
 		oauth.WithAuthnSessionStore(oauthStore.AuthnSessionStore()),
 		oauth.WithGrantSessionStore(oauthStore.GrantSessionStore()),
 	)
