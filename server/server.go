@@ -36,6 +36,7 @@ type config struct {
 	appURL         string
 	logger         *slog.Logger
 	sessionTimeout time.Duration
+	chromePath     string
 }
 
 // Option configures the Server.
@@ -60,6 +61,12 @@ func WithSessionTimeout(timeout time.Duration) Option {
 // This is used for OAuth metadata endpoints.
 func WithAppURL(url string) Option {
 	return func(c *config) { c.appURL = url }
+}
+
+// WithChromePath sets the path to the Chrome executable used by the /mcp
+// endpoint when logging in per-request credentials.
+func WithChromePath(path string) Option {
+	return func(c *config) { c.chromePath = path }
 }
 
 // protectedResourceMetadataHandler returns a handler that serves OAuth 2.0
@@ -284,6 +291,17 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 		Logger:         slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "sse")},
 	})
 
+	// CORS for the /mcp streamable endpoint. Mirrors the SSE config: bearer/basic
+	// credentials travel in the Authorization header, so credentials are not
+	// allowed to avoid cookie-authenticated cross-origin requests.
+	mcpCORS := cors.New(cors.Options{
+		AllowedOrigins: []string{"*"},
+		AllowedMethods: []string{"GET", "POST", "DELETE", "OPTIONS"},
+		AllowedHeaders: []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
+		ExposedHeaders: []string{"WWW-Authenticate"},
+		Logger:         slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "mcp")},
+	})
+
 	oidcCORS := cors.New(cors.Options{
 		AllowedOrigins: []string{"*"},
 		AllowedMethods: []string{
@@ -304,6 +322,12 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 	mux := http.NewServeMux()
 
 	mux.Handle("/sse", requestLoggingMiddleware("sse", cfg.logger)(sseCORS.Handler(authMiddleware(sseHandler))))
+
+	// /mcp: streamable HTTP endpoint where each request brings its own
+	// TrainingPeaks credentials via HTTP Basic auth (no OAuth layer).
+	mcpProvider := newMCPProvider(cfg.logger.With("component", "mcp"), cfg.chromePath)
+	mux.Handle("/mcp", requestLoggingMiddleware("mcp", cfg.logger)(mcpCORS.Handler(mcpProvider.handler())))
+
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))
 	mux.Handle("/.well-known/oauth-authorization-server", authorizationServerMetadataHandler(cfg.appURL, cfg.appURL))
 
