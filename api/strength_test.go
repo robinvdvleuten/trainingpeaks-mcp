@@ -27,11 +27,11 @@ func TestStrengthService_List(t *testing.T) {
 			"prescribedDate": "2026-07-06",
 			"startDateTime": "2026-07-06T20:19:42",
 			"completedDateTime": "2026-07-06T21:03:39",
-			"prescribedDurationInSeconds": 3000,
-			"executedDurationInSeconds": 2637,
+			"prescribedDurationInSeconds": 3000.0,
+			"executedDurationInSeconds": 2637.5,
 			"compliancePercent": 100.0,
 			"complianceState": "Compliant",
-			"rpe": 5,
+			"rpe": 5.0,
 			"feel": 3,
 			"totalBlocks": 3,
 			"completedBlocks": 3,
@@ -86,6 +86,11 @@ func TestStrengthService_List(t *testing.T) {
 	}
 	if completed.RPE == nil || *completed.RPE != 5 {
 		t.Errorf("RPE = %v, want 5", completed.RPE)
+	}
+	// TrainingPeaks may return seconds with a decimal; the field must decode as
+	// a float rather than crashing the int unmarshaler.
+	if completed.ExecutedDurationInSeconds == nil || *completed.ExecutedDurationInSeconds != 2637.5 {
+		t.Errorf("ExecutedDurationInSeconds = %v, want 2637.5", completed.ExecutedDurationInSeconds)
 	}
 	if len(completed.SequenceSummary) != 1 || completed.SequenceSummary[0].Title != "Deadlift" {
 		t.Fatalf("SequenceSummary = %+v, want Deadlift entry", completed.SequenceSummary)

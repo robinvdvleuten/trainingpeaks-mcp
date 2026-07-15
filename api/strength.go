@@ -60,15 +60,15 @@ type StrengthWorkoutSummary struct {
 	PrescribedStartTime            *string                   `json:"prescribedStartTime,omitempty"`
 	StartDateTime                  *string                   `json:"startDateTime,omitempty"`
 	CompletedDateTime              *string                   `json:"completedDateTime,omitempty"`
-	PrescribedDurationInSeconds    *int                      `json:"prescribedDurationInSeconds,omitempty"`
-	ExecutedDurationInSeconds      *int                      `json:"executedDurationInSeconds,omitempty"`
+	PrescribedDurationInSeconds    *float64                  `json:"prescribedDurationInSeconds,omitempty"`
+	ExecutedDurationInSeconds      *float64                  `json:"executedDurationInSeconds,omitempty"`
 	CompliancePercent              *float64                  `json:"compliancePercent,omitempty"`
 	ComplianceState                string                    `json:"complianceState"`
 	StructureCompliancePercent     *float64                  `json:"structureCompliancePercent,omitempty"`
 	DurationCompliancePercent      *float64                  `json:"durationCompliancePercent,omitempty"`
 	TSSCompliancePercent           *float64                  `json:"tssCompliancePercent,omitempty"`
-	RPE                            *int                      `json:"rpe,omitempty"`
-	Feel                           *int                      `json:"feel,omitempty"`
+	RPE                            *float64                  `json:"rpe,omitempty"`
+	Feel                           *float64                  `json:"feel,omitempty"`
 	TotalBlocks                    int                       `json:"totalBlocks"`
 	CompletedBlocks                int                       `json:"completedBlocks"`
 	TotalPrescriptions             int                       `json:"totalPrescriptions"`
@@ -112,15 +112,15 @@ type StrengthWorkoutDetail struct {
 	PrescribedStartTime         *string          `json:"prescribedStartTime,omitempty"`
 	StartDateTime               *string          `json:"startDateTime,omitempty"`
 	CompletedDateTime           *string          `json:"completedDateTime,omitempty"`
-	PrescribedDurationInSeconds *int             `json:"prescribedDurationInSeconds,omitempty"`
-	ExecutedDurationInSeconds   *int             `json:"executedDurationInSeconds,omitempty"`
+	PrescribedDurationInSeconds *float64         `json:"prescribedDurationInSeconds,omitempty"`
+	ExecutedDurationInSeconds   *float64         `json:"executedDurationInSeconds,omitempty"`
 	CompliancePercent           *float64         `json:"compliancePercent,omitempty"`
 	ComplianceState             string           `json:"complianceState"`
 	StructureCompliancePercent  *float64         `json:"structureCompliancePercent,omitempty"`
 	DurationCompliancePercent   *float64         `json:"durationCompliancePercent,omitempty"`
 	TSSCompliancePercent        *float64         `json:"tssCompliancePercent,omitempty"`
-	RPE                         *int             `json:"rpe,omitempty"`
-	Feel                        *int             `json:"feel,omitempty"`
+	RPE                         *float64         `json:"rpe,omitempty"`
+	Feel                        *float64         `json:"feel,omitempty"`
 	Blocks                      []StrengthBlock  `json:"blocks,omitempty"`
 	Snapshot                    StrengthSnapshot `json:"snapshot"`
 	CompletionSource            *string          `json:"completionSource,omitempty"`

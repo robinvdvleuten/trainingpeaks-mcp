@@ -84,7 +84,7 @@ type WorkoutSummary struct {
 	ComplianceDistancePercent         *float64             `json:"complianceDistancePercent,omitempty"`
 	ComplianceTSSPercent              *float64             `json:"complianceTssPercent,omitempty"`
 	RPE                               *float64             `json:"rpe,omitempty"`
-	Feeling                           *int                 `json:"feeling,omitempty"`
+	Feeling                           *float64             `json:"feeling,omitempty"`
 	Structure                         map[string]any       `json:"structure,omitempty"`
 	Targets                           *WorkoutTargets      `json:"targets,omitempty"`
 	OrderOnDay                        *int                 `json:"orderOnDay,omitempty"`
