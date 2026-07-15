@@ -201,10 +201,47 @@ type WorkoutFileInfo struct {
 
 // WorkoutDetailData represents /fitness/v6 workout detaildata.
 type WorkoutDetailData struct {
-	WorkoutID  int                  `json:"workoutId"`
-	TotalStats *WorkoutDetailStats  `json:"totalStats,omitempty"`
-	LapStats   []WorkoutDetailStats `json:"lapsStats,omitempty"`
-	Details    map[string]any       `json:"details,omitempty"`
+	WorkoutID            int                  `json:"workoutId"`
+	TotalStats           *WorkoutDetailStats  `json:"totalStats,omitempty"`
+	LapStats             []WorkoutDetailStats `json:"lapsStats,omitempty"`
+	PeakCadences         []PeakInterval       `json:"peakCadences,omitempty"`
+	PeakHeartRates       []PeakInterval       `json:"peakHeartRates,omitempty"`
+	PeakPowers           []PeakInterval       `json:"peakPowers,omitempty"`
+	PeakSpeeds           []PeakInterval       `json:"peakSpeeds,omitempty"`
+	PeakSpeedsByDistance []PeakInterval       `json:"peakSpeedsByDistance,omitempty"`
+	SampleRate           *int                 `json:"sampleRate,omitempty"`
+	BoundingBox          [][]float64          `json:"boundingBox,omitempty"`
+	FivePointSignature   [][]float64          `json:"fivePointSignature,omitempty"`
+	SwimLengthList       any                  `json:"swimLengthList,omitempty"`
+	SampleList           *WorkoutSampleList   `json:"workoutSampleList,omitempty"`
+	Details              map[string]any       `json:"details,omitempty"`
+}
+
+// PeakInterval is one mean-max peak: the best value sustained over interval
+// seconds, plus where in the workout it occurred (begin/end are ms offsets).
+type PeakInterval struct {
+	Begin    *float64 `json:"begin,omitempty"`
+	End      *float64 `json:"end,omitempty"`
+	Interval *int     `json:"interval,omitempty"`
+	Value    *float64 `json:"value,omitempty"`
+}
+
+// WorkoutSampleList holds the workout's raw time-series samples. Samples can be
+// large (thousands of points); get_workout_detail_data omits Samples unless
+// includeSamples is set, but always returns IsEventBased and ChannelSet.
+type WorkoutSampleList struct {
+	IsEventBased bool            `json:"isEventBased"`
+	ChannelSet   []string        `json:"channelSet,omitempty"`
+	Samples      []WorkoutSample `json:"samples,omitempty"`
+}
+
+// WorkoutSample is one point in the time series. Values are positional and
+// align with WorkoutSampleList.ChannelSet; a null marks a channel with no
+// reading at that moment. Evt marks segment boundaries ("start"/"stop").
+type WorkoutSample struct {
+	Evt    string     `json:"evt,omitempty"`
+	MS     int        `json:"ms"`
+	Values []*float64 `json:"values,omitempty"`
 }
 
 // WorkoutDetailStats contains detailed TrainingPeaks stats for a workout or lap.
