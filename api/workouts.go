@@ -62,19 +62,47 @@ func (s *WorkoutsService) GetDetails(ctx context.Context, athleteID, workoutID i
 	return &details, nil
 }
 
-// GetDetailData retrieves detailed workout data.
+// GetDetailData retrieves detailed workout data: total and per-lap stats,
+// mean-max peak curves, geo bounds, and the raw time-series sample list.
 // GET /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata
-func (s *WorkoutsService) GetDetailData(ctx context.Context, athleteID, workoutID int) (*WorkoutDetailData, error) {
+//
+// The time series can be thousands of points, so its samples are dropped unless
+// WithWorkoutSamples is passed; the sample list's channel set and event flag are
+// always retained so callers know the series exists and how to read it.
+func (s *WorkoutsService) GetDetailData(ctx context.Context, athleteID, workoutID int, opts ...WorkoutDetailDataOption) (*WorkoutDetailData, error) {
 	if err := validateAthleteID(athleteID); err != nil {
 		return nil, err
 	}
+	options := workoutDetailDataOptions{}
+	for _, opt := range opts {
+		opt(&options)
+	}
+
 	var data WorkoutDetailData
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d/detaildata", athleteID, workoutID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &data); err != nil {
 		return nil, err
 	}
 
+	if !options.includeSamples && data.SampleList != nil {
+		data.SampleList.Samples = nil
+	}
+
 	return &data, nil
+}
+
+type workoutDetailDataOptions struct {
+	includeSamples bool
+}
+
+// WorkoutDetailDataOption configures GetDetailData.
+type WorkoutDetailDataOption func(*workoutDetailDataOptions)
+
+// WithWorkoutSamples includes the raw time-series samples in the response.
+// Omit it (the default) to return only the sample list's channel set and event
+// flag, keeping the payload small.
+func WithWorkoutSamples() WorkoutDetailDataOption {
+	return func(o *workoutDetailDataOptions) { o.includeSamples = true }
 }
 
 // GetPrivateWorkoutNote retrieves a workout's private note.

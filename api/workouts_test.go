@@ -361,7 +361,21 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 					"heartRate": {"min": 120, "max": 145, "avg": 135},
 					"power": {"min": 220, "max": 320, "avg": 280}
 				}
-			}]
+			}],
+			"peakPowers": [
+				{"begin": 999000, "end": 1000000, "interval": 1, "value": 511},
+				{"begin": 989000, "end": 1049000, "interval": 60, "value": 460}
+			],
+			"sampleRate": 2000,
+			"boundingBox": [[52.1249, 4.3537], [52.1401, 4.3891]],
+			"workoutSampleList": {
+				"isEventBased": true,
+				"channelSet": ["heartRate", "power"],
+				"samples": [
+					{"evt": "start", "ms": 0, "values": [76.0, 0.0]},
+					{"evt": "none", "ms": 1000, "values": [null, 138.0]}
+				]
+			}
 		}`)
 	})
 
@@ -392,6 +406,43 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 	}
 	if lap.Distance == nil || *lap.Distance != 1050.5 {
 		t.Errorf("lap distance = %v, want 1050.5", lap.Distance)
+	}
+
+	// Mean-max peak curves.
+	if len(data.PeakPowers) != 2 || data.PeakPowers[1].Value == nil || *data.PeakPowers[1].Value != 460 {
+		t.Errorf("PeakPowers = %+v, want the 60s peak of 460", data.PeakPowers)
+	}
+	if data.SampleRate == nil || *data.SampleRate != 2000 {
+		t.Errorf("SampleRate = %v, want 2000", data.SampleRate)
+	}
+	if len(data.BoundingBox) != 2 || data.BoundingBox[0][0] != 52.1249 {
+		t.Errorf("BoundingBox = %v, want two corner points", data.BoundingBox)
+	}
+
+	// The time series is described but its samples are dropped by default.
+	if data.SampleList == nil {
+		t.Fatal("SampleList is nil")
+	}
+	if !data.SampleList.IsEventBased || len(data.SampleList.ChannelSet) != 2 {
+		t.Errorf("SampleList channel metadata = %+v, want event-based with 2 channels", data.SampleList)
+	}
+	if data.SampleList.Samples != nil {
+		t.Errorf("Samples should be omitted by default, got %d", len(data.SampleList.Samples))
+	}
+
+	// With WithWorkoutSamples the raw samples are returned, nulls included.
+	full, err := client.Workouts.GetDetailData(ctx, 456, 1001, WithWorkoutSamples())
+	if err != nil {
+		t.Fatalf("GetDetailData(WithWorkoutSamples) returned error: %v", err)
+	}
+	if full.SampleList == nil || len(full.SampleList.Samples) != 2 {
+		t.Fatalf("Samples = %v, want 2 with WithWorkoutSamples", full.SampleList)
+	}
+	if full.SampleList.Samples[1].Values[0] != nil {
+		t.Errorf("second sample heartRate should be null, got %v", *full.SampleList.Samples[1].Values[0])
+	}
+	if full.SampleList.Samples[1].Values[1] == nil || *full.SampleList.Samples[1].Values[1] != 138 {
+		t.Errorf("second sample power = %v, want 138", full.SampleList.Samples[1].Values[1])
 	}
 }
 

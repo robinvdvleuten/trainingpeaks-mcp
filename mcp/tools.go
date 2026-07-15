@@ -231,6 +231,11 @@ type WorkoutIDOnlyInput struct {
 	WorkoutID int `json:"workoutId"`
 }
 
+type WorkoutDetailDataInput struct {
+	WorkoutIDInput
+	IncludeSamples bool `json:"includeSamples,omitempty"`
+}
+
 type NoteIDInput struct {
 	AthleteID int `json:"athleteId"`
 	NoteID    int `json:"noteId"`
@@ -281,11 +286,15 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_workout_detail_data",
-		Description: "Get workout detail data from /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata, including totalStats and lapStats when TrainingPeaks returns them. Requires athleteId and workoutId",
-	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
+		Description: "Get workout detail data from /fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata: totalStats, per-lap lapStats, mean-max peak curves (peakPowers/peakHeartRates/peakSpeeds/peakCadences/peakSpeedsByDistance), GPS boundingBox, and the time-series channel set. Requires athleteId and workoutId. Optional includeSamples (boolean) also returns the raw time-series samples (can be large; omitted by default).",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutDetailDataInput) (
 		*mcp.CallToolResult, *api.WorkoutDetailData, error,
 	) {
-		detailData, err := client.Workouts.GetDetailData(ctx, input.AthleteID, input.WorkoutID)
+		var opts []api.WorkoutDetailDataOption
+		if input.IncludeSamples {
+			opts = append(opts, api.WithWorkoutSamples())
+		}
+		detailData, err := client.Workouts.GetDetailData(ctx, input.AthleteID, input.WorkoutID, opts...)
 		return nil, detailData, err
 	})
 
