@@ -25,6 +25,7 @@ func (s *WorkoutsService) List(ctx context.Context, athleteID int, startDate, en
 		return nil, err
 	}
 	attachWorkoutTargets(workouts)
+	attachSports(workouts)
 
 	return workouts, nil
 }
@@ -41,6 +42,7 @@ func (s *WorkoutsService) Get(ctx context.Context, athleteID, workoutID int) (*W
 		return nil, err
 	}
 	attachWorkoutTarget(&workout)
+	attachSport(&workout)
 
 	return &workout, nil
 }

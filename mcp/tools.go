@@ -24,6 +24,7 @@ func registerTools(server *mcp.Server, client *api.Client, logger *slog.Logger) 
 	registerEventsTools(server, client, logger)
 	registerSettingsTools(server, client, logger)
 	registerLibraryTools(server, client, logger)
+	registerGroupsTools(server, client, logger)
 }
 
 func addTool[In, Out any](server *mcp.Server, logger *slog.Logger, tool *mcp.Tool, annotations *mcp.ToolAnnotations, handler mcp.ToolHandlerFor[In, Out]) {
@@ -343,6 +344,30 @@ func registerStrengthTools(server *mcp.Server, client *api.Client, logger *slog.
 		workout, err := client.Strength.Get(ctx, input.WorkoutID)
 		return nil, workout, err
 	})
+
+	addTool(server, logger, &mcp.Tool{
+		Name:        "search_exercises",
+		Description: "Search the built-in strength exercise library by name (offline, no API call). Provide query (case-insensitive title substring) and/or muscleGroup (matches primary or secondary muscle groups). Optional limit (1-100, default 20). Returns each exercise's id, title, videoUrl, muscleGroups and the parameter names it prescribes (e.g. Reps, Weight).",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input SearchExercisesInput) (
+		*mcp.CallToolResult, *ExercisesOutput, error,
+	) {
+		exercises, err := api.SearchExercises(input.Query, input.MuscleGroup, input.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &ExercisesOutput{Exercises: exercises, Count: len(exercises)}, nil
+	})
+}
+
+type SearchExercisesInput struct {
+	Query       string `json:"query,omitempty"`
+	MuscleGroup string `json:"muscleGroup,omitempty"`
+	Limit       int    `json:"limit,omitempty"`
+}
+
+type ExercisesOutput struct {
+	Exercises []api.Exercise `json:"exercises"`
+	Count     int            `json:"count"`
 }
 
 type PerformanceDataInput struct {
@@ -596,5 +621,38 @@ func registerLibraryTools(server *mcp.Server, client *api.Client, logger *slog.L
 			return nil, nil, err
 		}
 		return nil, &LibraryItemOutput{Item: item}, nil
+	})
+}
+
+type GroupsOutput struct {
+	Groups []api.AthleteGroup `json:"groups"`
+}
+
+type GroupIDInput struct {
+	GroupID int `json:"groupId"`
+}
+
+func registerGroupsTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_groups",
+		Description: "List the coach's athlete groups (TrainingPeaks tags) from /coaches/v2/coaches/{coachId}/tags. Coach accounts only; takes no athleteId. Returns each group's id, name, athleteCount and isDefault.",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+		*mcp.CallToolResult, *GroupsOutput, error,
+	) {
+		groups, err := client.Groups.ListGroups(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &GroupsOutput{Groups: groups}, nil
+	})
+
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_athletes_in_group",
+		Description: "List the athletes in one athlete group, with names resolved from the coach's roster. Requires groupId (from get_groups). Coach accounts only.",
+	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GroupIDInput) (
+		*mcp.CallToolResult, *api.GroupMembers, error,
+	) {
+		members, err := client.Groups.GetGroupMembers(ctx, input.GroupID)
+		return nil, members, err
 	})
 }

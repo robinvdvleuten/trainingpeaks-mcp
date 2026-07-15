@@ -20,6 +20,7 @@ type WorkoutSummary struct {
 	AthleteID                         int                  `json:"athleteId"`
 	Title                             *string              `json:"title,omitempty"`
 	WorkoutTypeValueID                *int                 `json:"workoutTypeValueId,omitempty"`
+	Sport                             *string              `json:"sport,omitempty"`
 	Code                              *string              `json:"code,omitempty"`
 	WorkoutDay                        string               `json:"workoutDay"`
 	StartTime                         *string              `json:"startTime,omitempty"`
@@ -374,6 +375,7 @@ type RaceEvent struct {
 	ATPPriority      *string         `json:"atpPriority,omitempty"` // A, B, or C
 	Distance         *float64        `json:"distance,omitempty"`
 	DistanceUnits    *string         `json:"distanceUnits,omitempty"`
+	DistanceKm       *float64        `json:"distanceKm,omitempty"`
 	RaceTypeDuration *string         `json:"raceTypeDuration,omitempty"`
 	IsHidden         bool            `json:"isHidden"`
 	IsLocked         bool            `json:"isLocked"`

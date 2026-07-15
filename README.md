@@ -196,9 +196,24 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 | Tool | Description |
 |------|-------------|
 | `get_equipment` | List bikes, shoes, etc. |
-| `get_events` | List races and events |
+| `get_events` | List races and events (each event includes a normalized `distanceKm` derived from TrainingPeaks' inconsistent raw distance/units) |
 
-Most tools require `athleteId`; call `get_user` and read `athleteId` from that response first.
+### Strength
+
+| Tool | Description |
+|------|-------------|
+| `get_strength_workouts` | List structured strength workouts in a date range |
+| `get_strength_workout` | Get a single structured strength workout |
+| `search_exercises` | Search the built-in strength exercise library by name or muscle group (offline, no API call) |
+
+### Athlete Groups (coach accounts)
+
+| Tool | Description |
+|------|-------------|
+| `get_groups` | List the coach's athlete groups (TrainingPeaks tags) |
+| `get_athletes_in_group` | List the athletes in one group, with names resolved from the roster |
+
+Most tools require `athleteId`; call `get_user` and read `athleteId` from that response first. `get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no account context.
 
 ## Architecture
 
@@ -206,7 +221,7 @@ Most tools require `athleteId`; call `get_user` and read `athleteId` from that r
 main.go           # Entry point, CLI parsing, wiring
 ├── server/       # HTTP/SSE server with OAuth middleware
 ├── mcp/          # MCP server + 15 tool handlers
-├── api/          # TrainingPeaks API client (9 services)
+├── api/          # TrainingPeaks API client (10 services)
 └── session/      # Browser-based TrainingPeaks token capture
 ```
 

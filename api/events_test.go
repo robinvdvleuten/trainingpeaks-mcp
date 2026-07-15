@@ -76,6 +76,12 @@ func TestEventsService_List(t *testing.T) {
 	if events[0].Name != "Boston Marathon" {
 		t.Errorf("First event name = %s, want Boston Marathon", events[0].Name)
 	}
+	if events[0].DistanceKm == nil || *events[0].DistanceKm != 42.195 {
+		t.Errorf("First event DistanceKm = %v, want 42.195", events[0].DistanceKm)
+	}
+	if events[1].DistanceKm != nil {
+		t.Errorf("Second event DistanceKm = %v, want nil (no distance)", *events[1].DistanceKm)
+	}
 	if *events[0].ATPPriority != "A" {
 		t.Errorf("First event priority = %s, want A", *events[0].ATPPriority)
 	}
@@ -201,6 +207,9 @@ func TestEventsService_GetNextPlannedEvent(t *testing.T) {
 
 	if event.Name != "Next Race" {
 		t.Errorf("Next event name = %s, want Next Race", event.Name)
+	}
+	if event.DistanceKm == nil || *event.DistanceKm != 100 {
+		t.Errorf("Next event DistanceKm = %v, want 100 (100000 Meters)", event.DistanceKm)
 	}
 	if event.Goals == nil {
 		t.Fatal("Next event goals should not be nil")
