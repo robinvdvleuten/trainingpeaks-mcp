@@ -203,7 +203,7 @@ type WorkoutFileInfo struct {
 type WorkoutDetailData struct {
 	WorkoutID  int                  `json:"workoutId"`
 	TotalStats *WorkoutDetailStats  `json:"totalStats,omitempty"`
-	LapStats   []WorkoutDetailStats `json:"lapStats,omitempty"`
+	LapStats   []WorkoutDetailStats `json:"lapsStats,omitempty"`
 	Details    map[string]any       `json:"details,omitempty"`
 }
 
@@ -217,6 +217,7 @@ type WorkoutDetailStats struct {
 	StoppedTime          *float64 `json:"stoppedTime,omitempty"`
 	ElapsedTime          *float64 `json:"elapsedTime,omitempty"`
 	Name                 *string  `json:"name,omitempty"`
+	RangeLabel           *string  `json:"rangeLabel,omitempty"`
 	AverageCadence       *float64 `json:"averageCadence,omitempty"`
 	AverageElevation     *float64 `json:"averageElevation,omitempty"`
 	AverageHeartRate     *float64 `json:"averageHeartRate,omitempty"`

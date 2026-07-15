@@ -346,11 +346,12 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 				"averagePower": 297,
 				"powerPulseDecoupling": 4.2
 			},
-			"lapStats": [{
+			"lapsStats": [{
 				"begin": 0,
 				"end": 300000,
 				"elapsedTime": 300000,
-				"name": "Lap 1",
+				"name": "Lap #1",
+				"rangeLabel": "Lap #1",
 				"averageHeartRate": 135,
 				"averagePower": 280,
 				"averageSpeed": 3.5,
@@ -383,8 +384,8 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 		t.Fatalf("LapStats length = %d, want 1", len(data.LapStats))
 	}
 	lap := data.LapStats[0]
-	if lap.Name == nil || *lap.Name != "Lap 1" {
-		t.Errorf("lap name = %v, want Lap 1", lap.Name)
+	if lap.Name == nil || *lap.Name != "Lap #1" {
+		t.Errorf("lap name = %v, want Lap #1", lap.Name)
 	}
 	if lap.AverageHeartRate == nil || *lap.AverageHeartRate != 135 {
 		t.Errorf("lap averageHeartRate = %v, want 135", lap.AverageHeartRate)
