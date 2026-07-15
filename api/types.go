@@ -295,21 +295,6 @@ type PerformanceDataPoint struct {
 	IFPlanned  *float64 `json:"ifPlanned"`
 }
 
-// PeakData represents a peak/PR record.
-type PeakData struct {
-	Type         string  `json:"type"`
-	Value        float64 `json:"value"`
-	Unit         string  `json:"unit"`
-	WorkoutID    *int    `json:"workoutId,omitempty"`
-	WorkoutDate  *string `json:"workoutDate,omitempty"`
-	WorkoutTitle *string `json:"workoutTitle,omitempty"`
-}
-
-// PeaksResponse contains the /fitness/v1 peaks endpoint payload.
-type PeaksResponse struct {
-	Peaks []PeakData `json:"peaks"`
-}
-
 // PersonalRecordWorkout contains personal records for a workout.
 type PersonalRecordWorkout struct {
 	CalcsPending        bool             `json:"calcsPending"`
@@ -349,7 +334,7 @@ type PersonalRecordTimeFrame struct {
 type Equipment struct {
 	EquipmentID            int      `json:"equipmentId"`
 	AthleteID              int      `json:"athleteId"`
-	Type                   int      `json:"type"` // 1=bike, 2=shoes
+	Type                   int      `json:"equipmentType"` // 1=bike, 2=shoes
 	Name                   string   `json:"name"`
 	Brand                  *string  `json:"brand,omitempty"`
 	Model                  *string  `json:"model,omitempty"`
@@ -359,7 +344,7 @@ type Equipment struct {
 	RetiredDate            *string  `json:"retiredDate,omitempty"`
 	IsDefault              bool     `json:"isDefault"`
 	StartingDistance       float64  `json:"startingDistance"`
-	ActualDistance         float64  `json:"actualDistance"`
+	ActualDistance         float64  `json:"distance"`
 	MaxDistance            float64  `json:"maxDistance"`
 	Wheels                 *string  `json:"wheels,omitempty"`
 	CrankLengthMillimeters *float64 `json:"crankLengthMillimeters,omitempty"`

@@ -18,27 +18,27 @@ func TestEquipmentService_List(t *testing.T) {
 			{
 				"equipmentId": 1,
 				"athleteId": 456,
-				"type": 1,
+				"equipmentType": 1,
 				"name": "Road Bike",
 				"brand": "Trek",
 				"model": "Domane",
 				"retired": false,
 				"isDefault": true,
 				"startingDistance": 0,
-				"actualDistance": 5000,
+				"distance": 5000,
 				"maxDistance": 50000,
 				"crankLengthMillimeters": 175.0
 			},
 			{
 				"equipmentId": 2,
 				"athleteId": 456,
-				"type": 2,
+				"equipmentType": 2,
 				"name": "Running Shoes",
 				"brand": "Nike",
 				"retired": true,
 				"isDefault": false,
 				"startingDistance": 0,
-				"actualDistance": 800,
+				"distance": 800,
 				"maxDistance": 800
 			}
 		]`)
@@ -58,7 +58,12 @@ func TestEquipmentService_List(t *testing.T) {
 		t.Errorf("First equipment name = %s, want Road Bike", equipment[0].Name)
 	}
 	if equipment[0].Type != 1 {
-		t.Errorf("First equipment type = %d, want 1 (bike)", equipment[0].Type)
+		t.Errorf("First equipment type = %d, want 1 (bike); check the equipmentType json key", equipment[0].Type)
+	}
+	// TrainingPeaks returns accrued distance under the "distance" key, not
+	// "actualDistance"; a wrong key silently yields 0.
+	if equipment[0].ActualDistance != 5000 {
+		t.Errorf("First equipment ActualDistance = %v, want 5000; check the distance json key", equipment[0].ActualDistance)
 	}
 	// TrainingPeaks returns crank length as a JSON number that can carry a
 	// decimal (e.g. 175.0), so the field must decode as a float, not an int.

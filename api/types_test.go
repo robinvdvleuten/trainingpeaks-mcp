@@ -48,18 +48,6 @@ func TestPerformanceDataResponse_Marshal(t *testing.T) {
 	testJSONMarshal(t, m, want)
 }
 
-func TestPeakData_Marshal(t *testing.T) {
-	t.Parallel()
-
-	p := &PeakData{
-		Type:  "power5min",
-		Value: 350,
-		Unit:  "watts",
-	}
-	want := `{"type":"power5min","value":350,"unit":"watts"}`
-	testJSONMarshal(t, p, want)
-}
-
 func TestEquipment_Marshal(t *testing.T) {
 	t.Parallel()
 
@@ -74,7 +62,7 @@ func TestEquipment_Marshal(t *testing.T) {
 		ActualDistance:   5000,
 		MaxDistance:      50000,
 	}
-	want := `{"equipmentId":1,"athleteId":456,"type":1,"name":"Road Bike","retired":false,"isDefault":true,"startingDistance":0,"actualDistance":5000,"maxDistance":50000}`
+	want := `{"equipmentId":1,"athleteId":456,"equipmentType":1,"name":"Road Bike","retired":false,"isDefault":true,"startingDistance":0,"distance":5000,"maxDistance":50000}`
 	testJSONMarshal(t, e, want)
 }
 
