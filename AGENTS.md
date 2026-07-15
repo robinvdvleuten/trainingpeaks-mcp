@@ -328,6 +328,36 @@ chromedp.ListenTarget(ctx, func(ev any) {
 
 ---
 
+## Critical Knowledge: Matching the Real TrainingPeaks API
+
+Our structs are a thin passthrough of TrainingPeaks JSON. The API is undocumented, so **every JSON key, field type, and endpoint path must be verified against a real captured response or a live probe — never guessed.** These have each caused silent data loss or crashes in production:
+
+| Failure mode | Real example | Fix |
+|--------------|--------------|-----|
+| **Wrong JSON key** → field silently decodes to zero-value; unknown keys are dropped without error | detail-data laps are under `lapsStats`, not `lapStats`; equipment uses `equipmentType`/`distance`, not `type`/`actualDistance` | Match the exact key from a captured payload |
+| **`int` field, decimal value** → hard unmarshal crash | `crankLengthMillimeters: 175.0`, strength `rpe: 7.5`, seconds like `elapsedTime: 2637.5` | Type it `*float64` (see rule below) |
+| **Wrong endpoint / version** → 404 or empty | `get_peaks` used a nonexistent `/fitness/v1/.../peaks`; correct is `/personalrecord/v2/athletes/{id}/{sport}` | Probe the live endpoint before trusting it |
+
+### Rule: numeric types
+
+Type any TrainingPeaks **measurement or subjective** field as `*float64` — durations-in-seconds, distances, lengths, `rpe`/`feel`/`feeling`, power/HR/pace/cadence, crank length. Go's `encoding/json` renders a whole-number float (`5.0`) as `5`, so this is **cost-free** and immune to the decimal-crash. Reserve `int` only for genuine integers: IDs, enum codes, and counts.
+
+### The `reference/` repo is NOT a universal oracle
+
+`reference/` is a Python TrainingPeaks MCP we mine for API knowledge (see the `reference-repo-sync` memory). It is authoritative **only for endpoints it actually calls.** Before trusting it for a field/endpoint, `grep` it:
+
+- It is silent on Go-only endpoints — e.g. `/detaildata` (laps, peak curves, samples) and the strength calendar list. It never hits them, so it cannot confirm their keys. The `lapsStats` bug survived precisely because there was no reference to check.
+- Where it *does* hit the same endpoint (workouts v6, events, equipment, peaks, settings), field-by-field comparison **will** catch key/type/path drift — do that comparison.
+
+### Verification workflow (do this, don't skip)
+
+1. **Get a real payload** — call the live tool via MCP, or have the user paste the raw JSON for the endpoint (`GET https://tpapi.trainingpeaks.com/...`).
+2. **Match keys/types exactly** against that payload.
+3. **Empirically confirm endpoint discrepancies before "fixing" them.** A live probe once showed our v1 calendar-note range listing works fine despite the reference moving to v2 — "fixing" it would have broken a working call.
+4. **Regression-test with the REAL key and shape.** A **self-authored fixture cannot catch a key-name bug** — it just certifies your assumption back to you (this is exactly how `lapStats` passed tests while being wrong). Copy real keys/values into the fixture.
+
+---
+
 ## Testing
 
 ```bash
@@ -353,7 +383,7 @@ curl http://localhost:8080/.well-known/oauth-protected-resource
 
 ### Adding a New Tool
 
-Before adding a new tool, check whether the data already belongs to an existing TrainingPeaks endpoint/tool response. If a field such as `lapStats` is already part of an existing API response like `get_workout_detail_data`, update that existing API type/tool schema/description instead of creating a duplicate tool.
+Before adding a new tool, check whether the data already belongs to an existing TrainingPeaks endpoint/tool response. If a field such as `lapsStats` is already part of an existing API response like `get_workout_detail_data`, update that existing API type/tool schema/description instead of creating a duplicate tool. (See "Matching the Real TrainingPeaks API" above — verify the exact key from a real payload; a wrong key silently drops the data.)
 
 1. For a 1:1 TrainingPeaks endpoint tool, add a method to the appropriate service in `api/`
 2. Create input struct in `mcp/tools.go` (json tags only, no jsonschema)
