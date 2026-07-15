@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"golang.org/x/oauth2"
@@ -179,6 +180,26 @@ func TestAnalysisService_GetWorkoutAnalysis_Error(t *testing.T) {
 	_, err := client.Analysis.GetWorkoutAnalysis(context.Background(), 456, 1001)
 	if err == nil {
 		t.Fatal("Analysis.GetWorkoutAnalysis error = nil, want error")
+	}
+}
+
+func TestAnalysisService_GetWorkoutAnalysis_NotFound(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setupAnalysis(t)
+	defer teardown()
+
+	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not found", http.StatusNotFound)
+	})
+
+	_, err := client.Analysis.GetWorkoutAnalysis(context.Background(), 456, 1001)
+	if err == nil {
+		t.Fatal("expected error for 404 analysis, got nil")
+	}
+	// A raw "api: 404 Not Found" reads like a broken tool; the message should
+	// explain that the workout simply has no analysis.
+	if got := err.Error(); !strings.Contains(got, "no analysis available for workout 1001") {
+		t.Errorf("error = %q, want a friendly 'no analysis available' message", got)
 	}
 }
 

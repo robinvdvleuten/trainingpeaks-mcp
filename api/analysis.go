@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -36,7 +37,16 @@ func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, wor
 		"viewingPersonId": athleteID,
 	}
 	if err := s.client.doAnalysis(ctx, "POST", "/workout-analysis/v1/analyze", body, &raw); err != nil {
-		return nil, err
+		switch {
+		case IsNotFound(err):
+			// TrainingPeaks returns 404 when a workout has no analysis (e.g. no
+			// recorded file / detailed data), not because the tool is broken.
+			return nil, fmt.Errorf("no analysis available for workout %d", workoutID)
+		case IsUnauthorized(err):
+			return nil, fmt.Errorf("unauthorized fetching analysis for workout %d", workoutID)
+		default:
+			return nil, err
+		}
 	}
 
 	analysis := &WorkoutAnalysis{
