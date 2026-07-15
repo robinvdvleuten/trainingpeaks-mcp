@@ -12,37 +12,34 @@ func TestPeaksService_Get(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/fitness/v1/athletes/456/peaks", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/personalrecord/v2/athletes/456/Bike", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 
-		sport := r.URL.Query().Get("sport")
-		peakType := r.URL.Query().Get("type")
-
-		if sport != "Bike" {
-			t.Errorf("sport = %s, want Bike", sport)
+		if got := r.URL.Query().Get("prType"); got != "power5min" {
+			t.Errorf("prType = %s, want power5min", got)
 		}
-		if peakType != "power5min" {
-			t.Errorf("type = %s, want power5min", peakType)
+		// startDate/endDate are always sent (defaulted when not supplied).
+		if r.URL.Query().Get("startDate") == "" || r.URL.Query().Get("endDate") == "" {
+			t.Errorf("startDate/endDate should be defaulted, got start=%q end=%q",
+				r.URL.Query().Get("startDate"), r.URL.Query().Get("endDate"))
 		}
 
-		fmt.Fprint(w, `{
-			"peaks": [
-				{"type": "power5min", "value": 350, "unit": "watts", "workoutId": 1001, "workoutDate": "2025-01-15"}
-			]
-		}`)
+		fmt.Fprint(w, `[
+			{"rank": 1, "value": 350, "workoutId": 1001, "workoutTitle": "FTP Test", "workoutDate": "2025-01-15T00:00:00"}
+		]`)
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.Get(ctx, 456, "Bike", "power5min", nil)
+	peaks, err := client.Peaks.Get(ctx, 456, "Bike", "power5min", nil)
 	if err != nil {
 		t.Fatalf("Peaks.Get returned error: %v", err)
 	}
 
-	if len(resp.Peaks) != 1 {
-		t.Fatalf("Peaks count = %d, want 1", len(resp.Peaks))
+	if len(peaks) != 1 {
+		t.Fatalf("Peaks count = %d, want 1", len(peaks))
 	}
-	if resp.Peaks[0].Value != 350 {
-		t.Errorf("Peak value = %f, want 350", resp.Peaks[0].Value)
+	if peaks[0]["value"] != float64(350) {
+		t.Errorf("Peak value = %v, want 350", peaks[0]["value"])
 	}
 }
 
@@ -51,32 +48,32 @@ func TestPeaksService_Get_WithOptions(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/fitness/v1/athletes/456/peaks", func(w http.ResponseWriter, r *http.Request) {
-		startDate := r.URL.Query().Get("startDate")
-		endDate := r.URL.Query().Get("endDate")
-		limit := r.URL.Query().Get("limit")
-
-		if startDate != "2025-01-01" {
-			t.Errorf("startDate = %s, want 2025-01-01", startDate)
+	mux.HandleFunc("/personalrecord/v2/athletes/456/Bike", func(w http.ResponseWriter, r *http.Request) {
+		// Bare dates are normalized with the T00:00:00 suffix the API expects.
+		if got := r.URL.Query().Get("startDate"); got != "2025-01-01T00:00:00" {
+			t.Errorf("startDate = %s, want 2025-01-01T00:00:00", got)
 		}
-		if endDate != "2025-01-31" {
-			t.Errorf("endDate = %s, want 2025-01-31", endDate)
-		}
-		if limit != "10" {
-			t.Errorf("limit = %s, want 10", limit)
+		if got := r.URL.Query().Get("endDate"); got != "2025-01-31T00:00:00" {
+			t.Errorf("endDate = %s, want 2025-01-31T00:00:00", got)
 		}
 
-		fmt.Fprint(w, `{"peaks": []}`)
+		fmt.Fprint(w, `[
+			{"rank": 1, "value": 350},
+			{"rank": 2, "value": 340}
+		]`)
 	})
 
 	ctx := context.Background()
-	_, err := client.Peaks.Get(ctx, 456, "Bike", "power5min", &ListPeaksOptions{
+	peaks, err := client.Peaks.Get(ctx, 456, "Bike", "power5min", &ListPeaksOptions{
 		StartDate: "2025-01-01",
 		EndDate:   "2025-01-31",
-		Limit:     10,
+		Limit:     1,
 	})
 	if err != nil {
 		t.Fatalf("Peaks.Get returned error: %v", err)
+	}
+	if len(peaks) != 1 {
+		t.Errorf("limit not applied: got %d records, want 1", len(peaks))
 	}
 }
 
@@ -85,25 +82,35 @@ func TestPeaksService_GetAll(t *testing.T) {
 	client, mux, teardown := setup(t)
 	defer teardown()
 
-	mux.HandleFunc("/fitness/v1/athletes/456/peaks/all", func(w http.ResponseWriter, r *http.Request) {
+	// GetAll issues one request per bike PR type; return one record per call,
+	// echoing the prType so we can assert the tagging and aggregation.
+	mux.HandleFunc("/personalrecord/v2/athletes/456/Bike", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
-		fmt.Fprint(w, `{
-			"peaks": [
-				{"type": "power5sec", "value": 1200, "unit": "watts"},
-				{"type": "power1min", "value": 500, "unit": "watts"},
-				{"type": "power5min", "value": 350, "unit": "watts"}
-			]
-		}`)
+		prType := r.URL.Query().Get("prType")
+		fmt.Fprintf(w, `[{"rank": 1, "value": 100, "sourcePrType": %q}]`, prType)
 	})
 
 	ctx := context.Background()
-	resp, err := client.Peaks.GetAll(ctx, 456, "Bike", nil)
+	peaks, err := client.Peaks.GetAll(ctx, 456, "Bike", nil)
 	if err != nil {
 		t.Fatalf("Peaks.GetAll returned error: %v", err)
 	}
 
-	if len(resp.Peaks) != 3 {
-		t.Errorf("Peaks count = %d, want 3", len(resp.Peaks))
+	if len(peaks) != len(BikePRTypes) {
+		t.Fatalf("Peaks count = %d, want %d (one per bike PR type)", len(peaks), len(BikePRTypes))
+	}
+	if peaks[0]["prType"] != BikePRTypes[0] {
+		t.Errorf("first record prType = %v, want %s", peaks[0]["prType"], BikePRTypes[0])
+	}
+}
+
+func TestPeaksService_GetAll_UnsupportedSport(t *testing.T) {
+	t.Parallel()
+	client, _, teardown := setup(t)
+	defer teardown()
+
+	if _, err := client.Peaks.GetAll(context.Background(), 456, "Swim", nil); err == nil {
+		t.Error("GetAll with unsupported sport should error")
 	}
 }
 

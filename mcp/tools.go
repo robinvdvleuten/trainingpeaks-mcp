@@ -451,6 +451,10 @@ func registerMetricsTools(server *mcp.Server, client *api.Client, logger *slog.L
 	})
 }
 
+type PeaksOutput struct {
+	Peaks []map[string]any `json:"peaks"`
+}
+
 type GetPeaksInput struct {
 	AthleteID int    `json:"athleteId"`
 	Sport     string `json:"sport"`
@@ -470,9 +474,9 @@ type GetAllPeaksInput struct {
 func registerPeaksTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_peaks",
-		Description: "Get peaks/personal records for a specific sport and type. Requires athleteId, sport (Bike/Run), type (e.g. power5min, speed5K). Optional: startDate, endDate, limit",
+		Description: "Get peaks/personal records for a specific sport and type from /personalrecord/v2/athletes/{athleteId}/{sport}. Requires athleteId, sport (Bike/Run), type (prType, e.g. power5min, speed5K). Optional: startDate, endDate (default ~10 years), limit",
 	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetPeaksInput) (
-		*mcp.CallToolResult, *api.PeaksResponse, error,
+		*mcp.CallToolResult, *PeaksOutput, error,
 	) {
 		opts := &api.ListPeaksOptions{
 			StartDate: input.StartDate,
@@ -480,21 +484,27 @@ func registerPeaksTools(server *mcp.Server, client *api.Client, logger *slog.Log
 			Limit:     input.Limit,
 		}
 		peaks, err := client.Peaks.Get(ctx, input.AthleteID, input.Sport, input.Type, opts)
-		return nil, peaks, err
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &PeaksOutput{Peaks: peaks}, nil
 	})
 
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_all_peaks",
-		Description: "Get all peaks/personal records for a sport. Requires athleteId, sport (Bike/Run). Optional: startDate, endDate",
+		Description: "Get all peaks/personal records for a sport by querying every PR type. Requires athleteId, sport (Bike/Run). Optional: startDate, endDate. Each record is tagged with its prType.",
 	}, readOnlyToolAnnotations(), func(ctx context.Context, req *mcp.CallToolRequest, input GetAllPeaksInput) (
-		*mcp.CallToolResult, *api.PeaksResponse, error,
+		*mcp.CallToolResult, *PeaksOutput, error,
 	) {
 		opts := &api.ListPeaksOptions{
 			StartDate: input.StartDate,
 			EndDate:   input.EndDate,
 		}
 		peaks, err := client.Peaks.GetAll(ctx, input.AthleteID, input.Sport, opts)
-		return nil, peaks, err
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &PeaksOutput{Peaks: peaks}, nil
 	})
 
 	addTool(server, logger, &mcp.Tool{
