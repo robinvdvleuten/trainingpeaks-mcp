@@ -87,6 +87,7 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		"get_private_workout_note",
 		"get_strength_workouts",
 		"get_strength_workout",
+		"search_exercises",
 		"get_performance_data",
 		"get_weekly_summary",
 		"get_consolidated_timed_metrics",
@@ -103,6 +104,8 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		"get_libraries",
 		"get_library_items",
 		"get_library_item",
+		"get_groups",
+		"get_athletes_in_group",
 	}
 	for _, name := range want {
 		if !tools[name] {

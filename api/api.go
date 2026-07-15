@@ -22,6 +22,7 @@ type Client struct {
 	Calendar    *CalendarService
 	Library     *LibraryService
 	Strength    *StrengthService
+	Groups      *GroupsService
 
 	http *httpClient
 }
@@ -59,6 +60,7 @@ func NewClient(opts ...Option) (*Client, error) {
 	c.Calendar = &CalendarService{client: h}
 	c.Library = &LibraryService{client: h}
 	c.Strength = &StrengthService{client: h}
+	c.Groups = &GroupsService{client: h}
 
 	return c, nil
 }

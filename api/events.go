@@ -24,6 +24,7 @@ func (s *EventsService) List(ctx context.Context, athleteID int, startDate, endD
 	if err := s.client.do(ctx, "GET", endpoint, nil, &events); err != nil {
 		return nil, err
 	}
+	attachDistancesKm(events)
 
 	return events, nil
 }
@@ -39,6 +40,7 @@ func (s *EventsService) GetFocusEvent(ctx context.Context, athleteID int) (*Race
 	if err := s.client.do(ctx, "GET", endpoint, nil, &event); err != nil {
 		return nil, err
 	}
+	attachDistanceKm(&event)
 
 	return &event, nil
 }
@@ -54,6 +56,7 @@ func (s *EventsService) GetNextPlannedEvent(ctx context.Context, athleteID int) 
 	if err := s.client.do(ctx, "GET", endpoint, nil, &event); err != nil {
 		return nil, err
 	}
+	attachDistanceKm(&event)
 
 	return &event, nil
 }
