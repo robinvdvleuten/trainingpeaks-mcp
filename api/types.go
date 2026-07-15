@@ -209,32 +209,34 @@ type WorkoutDetailData struct {
 
 // WorkoutDetailStats contains detailed TrainingPeaks stats for a workout or lap.
 type WorkoutDetailStats struct {
-	MinMaxAvgs           map[string]MinMaxAvg `json:"minMaxAvgs,omitempty"`
-	Begin                *int                 `json:"begin,omitempty"`
-	End                  *int                 `json:"end,omitempty"`
-	StoppedTime          *int                 `json:"stoppedTime,omitempty"`
-	ElapsedTime          *int                 `json:"elapsedTime,omitempty"`
-	Name                 *string              `json:"name,omitempty"`
-	AverageCadence       *float64             `json:"averageCadence,omitempty"`
-	AverageElevation     *float64             `json:"averageElevation,omitempty"`
-	AverageHeartRate     *float64             `json:"averageHeartRate,omitempty"`
-	AveragePower         *float64             `json:"averagePower,omitempty"`
-	AverageSpeed         *float64             `json:"averageSpeed,omitempty"`
-	AverageTemp          *float64             `json:"averageTemp,omitempty"`
-	AverageTorque        *float64             `json:"averageTorque,omitempty"`
-	Calories             *float64             `json:"calories,omitempty"`
-	Distance             *float64             `json:"distance,omitempty"`
-	Energy               *float64             `json:"energy,omitempty"`
-	ElevationGain        *float64             `json:"elevationGain,omitempty"`
-	ElevationLoss        *float64             `json:"elevationLoss,omitempty"`
-	IF                   *float64             `json:"if,omitempty"`
-	NormalizedPower      *float64             `json:"normalizedPower,omitempty"`
-	NormalizedSpeed      *float64             `json:"normalizedSpeed,omitempty"`
-	PowerPulseDecoupling *float64             `json:"powerPulseDecoupling,omitempty"`
-	SpeedPulseDecoupling *float64             `json:"speedPulseDecoupling,omitempty"`
-	TSS                  *float64             `json:"tss,omitempty"`
-	VI                   *float64             `json:"vi,omitempty"`
-	WattsPerKg           *float64             `json:"wattsPerKg,omitempty"`
+	MinMaxAvgs map[string]MinMaxAvg `json:"minMaxAvgs,omitempty"`
+	// Time fields are seconds; TrainingPeaks may return them with a decimal
+	// (e.g. 3600.0), so they decode as floats to avoid unmarshal failures.
+	Begin                *float64 `json:"begin,omitempty"`
+	End                  *float64 `json:"end,omitempty"`
+	StoppedTime          *float64 `json:"stoppedTime,omitempty"`
+	ElapsedTime          *float64 `json:"elapsedTime,omitempty"`
+	Name                 *string  `json:"name,omitempty"`
+	AverageCadence       *float64 `json:"averageCadence,omitempty"`
+	AverageElevation     *float64 `json:"averageElevation,omitempty"`
+	AverageHeartRate     *float64 `json:"averageHeartRate,omitempty"`
+	AveragePower         *float64 `json:"averagePower,omitempty"`
+	AverageSpeed         *float64 `json:"averageSpeed,omitempty"`
+	AverageTemp          *float64 `json:"averageTemp,omitempty"`
+	AverageTorque        *float64 `json:"averageTorque,omitempty"`
+	Calories             *float64 `json:"calories,omitempty"`
+	Distance             *float64 `json:"distance,omitempty"`
+	Energy               *float64 `json:"energy,omitempty"`
+	ElevationGain        *float64 `json:"elevationGain,omitempty"`
+	ElevationLoss        *float64 `json:"elevationLoss,omitempty"`
+	IF                   *float64 `json:"if,omitempty"`
+	NormalizedPower      *float64 `json:"normalizedPower,omitempty"`
+	NormalizedSpeed      *float64 `json:"normalizedSpeed,omitempty"`
+	PowerPulseDecoupling *float64 `json:"powerPulseDecoupling,omitempty"`
+	SpeedPulseDecoupling *float64 `json:"speedPulseDecoupling,omitempty"`
+	TSS                  *float64 `json:"tss,omitempty"`
+	VI                   *float64 `json:"vi,omitempty"`
+	WattsPerKg           *float64 `json:"wattsPerKg,omitempty"`
 }
 
 // MinMaxAvg contains a metric's minimum, maximum, and average.
@@ -345,22 +347,22 @@ type PersonalRecordTimeFrame struct {
 
 // Equipment represents gear (bike, shoes, etc.).
 type Equipment struct {
-	EquipmentID            int     `json:"equipmentId"`
-	AthleteID              int     `json:"athleteId"`
-	Type                   int     `json:"type"` // 1=bike, 2=shoes
-	Name                   string  `json:"name"`
-	Brand                  *string `json:"brand,omitempty"`
-	Model                  *string `json:"model,omitempty"`
-	Notes                  *string `json:"notes,omitempty"`
-	DateOfPurchase         *string `json:"dateOfPurchase,omitempty"`
-	Retired                bool    `json:"retired"`
-	RetiredDate            *string `json:"retiredDate,omitempty"`
-	IsDefault              bool    `json:"isDefault"`
-	StartingDistance       float64 `json:"startingDistance"`
-	ActualDistance         float64 `json:"actualDistance"`
-	MaxDistance            float64 `json:"maxDistance"`
-	Wheels                 *string `json:"wheels,omitempty"`
-	CrankLengthMillimeters *int    `json:"crankLengthMillimeters,omitempty"`
+	EquipmentID            int      `json:"equipmentId"`
+	AthleteID              int      `json:"athleteId"`
+	Type                   int      `json:"type"` // 1=bike, 2=shoes
+	Name                   string   `json:"name"`
+	Brand                  *string  `json:"brand,omitempty"`
+	Model                  *string  `json:"model,omitempty"`
+	Notes                  *string  `json:"notes,omitempty"`
+	DateOfPurchase         *string  `json:"dateOfPurchase,omitempty"`
+	Retired                bool     `json:"retired"`
+	RetiredDate            *string  `json:"retiredDate,omitempty"`
+	IsDefault              bool     `json:"isDefault"`
+	StartingDistance       float64  `json:"startingDistance"`
+	ActualDistance         float64  `json:"actualDistance"`
+	MaxDistance            float64  `json:"maxDistance"`
+	Wheels                 *string  `json:"wheels,omitempty"`
+	CrankLengthMillimeters *float64 `json:"crankLengthMillimeters,omitempty"`
 }
 
 // RaceEvent represents a race or goal event.
