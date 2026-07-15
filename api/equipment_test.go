@@ -26,7 +26,8 @@ func TestEquipmentService_List(t *testing.T) {
 				"isDefault": true,
 				"startingDistance": 0,
 				"actualDistance": 5000,
-				"maxDistance": 50000
+				"maxDistance": 50000,
+				"crankLengthMillimeters": 175.0
 			},
 			{
 				"equipmentId": 2,
@@ -58,5 +59,10 @@ func TestEquipmentService_List(t *testing.T) {
 	}
 	if equipment[0].Type != 1 {
 		t.Errorf("First equipment type = %d, want 1 (bike)", equipment[0].Type)
+	}
+	// TrainingPeaks returns crank length as a JSON number that can carry a
+	// decimal (e.g. 175.0), so the field must decode as a float, not an int.
+	if equipment[0].CrankLengthMillimeters == nil || *equipment[0].CrankLengthMillimeters != 175.0 {
+		t.Errorf("First equipment crankLength = %v, want 175", equipment[0].CrankLengthMillimeters)
 	}
 }
