@@ -381,13 +381,28 @@ type RaceEvent struct {
 	Goals            *RaceEventGoals `json:"goals,omitempty"`
 }
 
-// RaceEventGoals contains goal targets.
+// RaceEventGoals contains goal targets for a race event. Each metric is
+// returned as a structured EventGoal object rather than a bare value.
 type RaceEventGoals struct {
-	Distance *float64 `json:"distance,omitempty"`
-	Time     *float64 `json:"time,omitempty"`
-	Place    *int     `json:"place,omitempty"`
-	Finish   *bool    `json:"finish,omitempty"`
-	PR       *bool    `json:"pr,omitempty"`
+	AthleteEventID int        `json:"athleteEventId,omitempty"`
+	AthleteID      int        `json:"athleteId,omitempty"`
+	Distance       *EventGoal `json:"distance,omitempty"`
+	Time           *EventGoal `json:"time,omitempty"`
+	Place          *EventGoal `json:"place,omitempty"`
+	Finish         *EventGoal `json:"finish,omitempty"`
+	PR             *EventGoal `json:"pr,omitempty"`
+	Written        []any      `json:"written,omitempty"`
+}
+
+// EventGoal is a single goal target on a race event. Value holds a number for
+// distance, time, and place goals and a boolean for finish and pr goals.
+type EventGoal struct {
+	EventGoalID   int     `json:"eventGoalId,omitempty"`
+	SetByPersonID int     `json:"setByPersonId,omitempty"`
+	DisplayUnits  *string `json:"displayUnits,omitempty"`
+	Complete      bool    `json:"complete"`
+	SortOrder     int     `json:"sortOrder"`
+	Value         any     `json:"value,omitempty"`
 }
 
 // Zone represents a training zone.
