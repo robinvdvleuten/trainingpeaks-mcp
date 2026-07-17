@@ -102,7 +102,7 @@ The SSE server listens on `http://localhost:8080` by default, with MCP endpoint 
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `/sse` | Bearer token | Server-Sent Events endpoint for ChatGPT integration (uses go-sdk NewSSEHandler) |
+| `/sse` | Bearer token | OAuth-protected MCP endpoint for claude.ai/ChatGPT (uses go-sdk NewStreamableHTTPHandler, stateless; the path name is historical — the legacy SSE transport was removed) |
 | `/mcp` | HTTP Basic (TrainingPeaks username/password) | Streamable HTTP endpoint; each request brings its own credentials (uses go-sdk NewStreamableHTTPHandler, stateless) |
 | `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
 | `/.well-known/openid-configuration` | None | OIDC Discovery (RFC 8414) |
@@ -119,6 +119,7 @@ Global flags (available on all commands):
 |------|-------|---------|---------|-------------|
 | `--log-level` | `-l` | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
 | `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the TrainingPeaks API token cache |
+| `--session-dir` | | `SESSION_DIR` | `.sessions` | Directory where `/mcp` caches per-credential tokens |
 | `--oauth-file` | | `OAUTH_FILE` | `.oauth.json` | Path to the OAuth grant session cache |
 | `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
 
@@ -145,7 +146,17 @@ is keyed by `sha256(user \x00 pass)`, so a cache hit is only possible for the co
 password (keying by username alone would be an auth bypass). Credentials are validated in
 the handler (which can return `401`) and the resolved server is passed to the streamable
 transport through the request context. It reuses `session.NewTokenSource` → `api.NewClient`
-→ `mcp.NewServer` unchanged; no OAuth/OIDC involvement.
+→ `mcp.NewServer` unchanged; no OAuth/OIDC involvement. Each credential's tokens are
+persisted under `SESSION_DIR` (keyed by the credential hash), so restarts reuse cached
+sessions instead of forcing a browser login.
+
+### Startup and authentication timing
+
+In `sse` mode the HTTP listener binds immediately; the TrainingPeaks token warm-up for the
+global account runs in a background goroutine and failures are logged, not fatal (lazy
+per-request auth retries on the first tool call). Never reintroduce a blocking login before
+`ListenAndServe` — it made cold starts time out for MCP clients. Stdio mode still validates
+credentials up front, since there is no listener to unblock.
 
 ### OAuth 2.0 Authentication
 

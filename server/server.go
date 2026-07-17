@@ -32,11 +32,11 @@ type Server struct {
 
 // config holds server configuration.
 type config struct {
-	addr           string
-	appURL         string
-	logger         *slog.Logger
-	sessionTimeout time.Duration
-	chromePath     string
+	addr       string
+	appURL     string
+	logger     *slog.Logger
+	chromePath string
+	sessionDir string
 }
 
 // Option configures the Server.
@@ -52,9 +52,10 @@ func WithLogger(logger *slog.Logger) Option {
 	return func(c *config) { c.logger = logger }
 }
 
-// WithSessionTimeout sets the session timeout for MCP connections.
-func WithSessionTimeout(timeout time.Duration) Option {
-	return func(c *config) { c.sessionTimeout = timeout }
+// WithSessionDir sets the directory where the /mcp endpoint persists
+// per-credential TrainingPeaks tokens across restarts.
+func WithSessionDir(dir string) Option {
+	return func(c *config) { c.sessionDir = dir }
 }
 
 // WithAppURL sets the public URL of the application.
@@ -257,18 +258,20 @@ func (rw *responseWriter) Unwrap() http.ResponseWriter {
 // The oidcHandler serves the OIDC discovery and token endpoints.
 func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandler http.Handler, opts ...Option) *Server {
 	cfg := &config{
-		addr:           ":8080",
-		logger:         slog.Default(),
-		sessionTimeout: 5 * time.Minute,
+		addr:   ":8080",
+		logger: slog.Default(),
 	}
 
 	for _, opt := range opts {
 		opt(cfg)
 	}
 
-	sseHandler := gomcp.NewSSEHandler(func(r *http.Request) *gomcp.Server {
+	// OAuth-protected MCP endpoint. Served over the streamable HTTP transport in
+	// stateless mode: modern clients (claude.ai, ChatGPT) POST JSON-RPC directly,
+	// and no in-memory session state is lost when the machine restarts.
+	sseHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
 		return mcpServer
-	}, nil)
+	}, &gomcp.StreamableHTTPOptions{Stateless: true})
 
 	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
@@ -325,7 +328,7 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	// /mcp: streamable HTTP endpoint where each request brings its own
 	// TrainingPeaks credentials via HTTP Basic auth (no OAuth layer).
-	mcpProvider := newMCPProvider(cfg.logger.With("component", "mcp"), cfg.chromePath)
+	mcpProvider := newMCPProvider(cfg.logger.With("component", "mcp"), cfg.chromePath, cfg.sessionDir)
 	mux.Handle("/mcp", requestLoggingMiddleware("mcp", cfg.logger)(mcpCORS.Handler(mcpProvider.handler())))
 
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(cfg.appURL))

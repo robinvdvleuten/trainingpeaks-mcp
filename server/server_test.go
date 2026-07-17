@@ -122,7 +122,6 @@ func TestNewServer_WithOptions(t *testing.T) {
 	srv := newTestServer(mcpServer, "test-secret",
 		WithAddr("localhost:9090"),
 		WithLogger(logger),
-		WithSessionTimeout(10*time.Minute),
 	)
 
 	if srv.httpServer.Addr != "localhost:9090" {
@@ -325,7 +324,7 @@ func TestServer_MCPEndpoint(t *testing.T) {
 		Name:    "test-client",
 		Version: "1.0.0",
 	}, nil)
-	transport := &mcp.SSEClientTransport{
+	transport := &mcp.StreamableClientTransport{
 		Endpoint: httpServer.URL + "/sse",
 		HTTPClient: &http.Client{
 			Transport: authTransport{token: "test-secret"},
@@ -478,9 +477,10 @@ func TestServer_Auth_ValidToken(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.httpServer.Handler.ServeHTTP(rec, req)
 
-	// Auth succeeds, then the SSE handler rejects the incomplete POST because no session exists.
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusBadRequest)
+	// Auth succeeds and the stateless streamable handler answers the initialize
+	// POST directly — no prior session handshake required.
+	if rec.Code != http.StatusOK {
+		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
 	}
 }
 

@@ -7,6 +7,7 @@ primary_region = 'ams'
   APP_URL = 'https://trainingpeaks.fly.dev'
   OAUTH_FILE = '/data/oauth.json'
   SESSION_FILE = '/data/session.json'
+  SESSION_DIR = '/data/sessions'
 
 [[mounts]]
   source = 'trainingpeaks_data'
@@ -17,7 +18,7 @@ primary_region = 'ams'
   force_https = true
   auto_stop_machines = 'stop'
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
   processes = ['app']
 
 [[http_service.checks]]

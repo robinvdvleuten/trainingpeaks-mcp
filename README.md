@@ -44,6 +44,7 @@ export OAUTH_CLIENT_ID="chatgpt-mcp-client"
 | `PORT` | No | SSE port, default `8080` |
 | `APP_URL` | No | Public URL used as OAuth issuer/resource base |
 | `SESSION_FILE` | No | Token cache path, default `.session.json` |
+| `SESSION_DIR` | No | Per-credential token cache dir for `/mcp`, default `.sessions` |
 | `OAUTH_FILE` | No | OAuth grant session cache path, default `.oauth.json` |
 | `CHROME_PATH` | No | Chrome executable path for browser automation |
 | `LOG_LEVEL` | No | `debug`, `info`, `warn`, or `error` |
@@ -60,6 +61,7 @@ Commands:
 Global flags:
   -l, --log-level="info"               Log level ($LOG_LEVEL)
   -s, --session-file=".session.json"   TrainingPeaks API token cache path ($SESSION_FILE)
+      --session-dir=".sessions"          Per-credential token cache dir for /mcp ($SESSION_DIR)
       --oauth-file=".oauth.json"         OAuth grant session cache path ($OAUTH_FILE)
       --chrome-path=STRING             Chrome executable path ($CHROME_PATH)
 
@@ -269,7 +271,7 @@ Subsequent startups load cached token - browser only runs when expired.
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `/sse` | OAuth bearer token | MCP SSE transport |
+| `/sse` | OAuth bearer token | MCP streamable HTTP transport (stateless) |
 | `/mcp` | HTTP Basic (TrainingPeaks username/password) | MCP streamable HTTP transport |
 | `/.well-known/oauth-protected-resource` | None | RFC 9728 metadata |
 | `/.well-known/openid-configuration` | None | OIDC discovery |
