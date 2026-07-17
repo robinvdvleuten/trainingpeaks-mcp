@@ -3,7 +3,9 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -134,6 +136,64 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	cancel()
 	if err := <-errc; err != nil && err != context.Canceled {
 		t.Fatalf("server.Connect returned error: %v", err)
+	}
+}
+
+// TestToolSchemasHaveNoBooleanSubschemas guards against the schema inferrer
+// emitting the boolean shorthand `true` for Go `any` fields. claude.ai and
+// Claude Desktop reject the entire tool list over a single boolean subschema,
+// which breaks the connector's tools refresh.
+func TestToolSchemasHaveNoBooleanSubschemas(t *testing.T) {
+	t.Parallel()
+
+	apiClient, err := api.NewClient(api.WithToken(&oauth2.Token{AccessToken: "test-token"}))
+	if err != nil {
+		t.Fatalf("api.NewClient returned error: %v", err)
+	}
+	server := NewServer(apiClient)
+
+	session, cleanup := connectTestClient(t, server)
+	defer cleanup()
+
+	result, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools returned error: %v", err)
+	}
+
+	var walk func(t *testing.T, tool string, path string, v any)
+	walk = func(t *testing.T, tool, path string, v any) {
+		switch vv := v.(type) {
+		case bool:
+			t.Errorf("tool %q has boolean subschema at %s", tool, path)
+		case map[string]any:
+			for k, sub := range vv {
+				// The boolean form of additionalProperties is accepted by
+				// claude's validator; only property/item subschemas are not.
+				if k == "additionalProperties" {
+					if _, isBool := sub.(bool); isBool {
+						continue
+					}
+				}
+				walk(t, tool, path+"/"+k, sub)
+			}
+		case []any:
+			for i, sub := range vv {
+				walk(t, tool, fmt.Sprintf("%s[%d]", path, i), sub)
+			}
+		}
+	}
+	for _, tool := range result.Tools {
+		for name, schema := range map[string]any{"inputSchema": tool.InputSchema, "outputSchema": tool.OutputSchema} {
+			raw, err := json.Marshal(schema)
+			if err != nil {
+				t.Fatalf("marshal %s of %q: %v", name, tool.Name, err)
+			}
+			var decoded any
+			if err := json.Unmarshal(raw, &decoded); err != nil {
+				t.Fatalf("unmarshal %s of %q: %v", name, tool.Name, err)
+			}
+			walk(t, tool.Name, name, decoded)
+		}
 	}
 }
 

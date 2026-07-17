@@ -267,11 +267,14 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 	}
 
 	// OAuth-protected MCP endpoint. Served over the streamable HTTP transport in
-	// stateless mode: modern clients (claude.ai, ChatGPT) POST JSON-RPC directly,
-	// and no in-memory session state is lost when the machine restarts.
+	// stateful mode (the default): Claude Desktop opens a GET SSE stream for
+	// server notifications after initialize, and treats the 405 that stateless
+	// mode returns for GET as a failed connection — so stateless is NOT an
+	// option here. Sessions are in-memory; after a restart clients get a 404
+	// for the stale session and re-initialize automatically per the MCP spec.
 	sseHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
 		return mcpServer
-	}, &gomcp.StreamableHTTPOptions{Stateless: true})
+	}, nil)
 
 	// Wrap MCP handler with OAuth token validation middleware
 	authMiddleware := auth.RequireBearerToken(
