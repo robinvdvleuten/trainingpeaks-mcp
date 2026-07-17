@@ -293,6 +293,17 @@ mcp.AddTool(server, &mcp.Tool{
 }, handler)
 ```
 
+#### 4. Go `any` fields break claude.ai/Desktop schema validation
+
+The schema inferrer emits the boolean shorthand `true` for `any`-typed struct fields.
+That is valid JSON Schema, but claude.ai and Claude Desktop only accept object-form
+schemas and reject the ENTIRE tool list over a single `true` — the connector's tools
+refresh fails with "Invalid input — tools[N].outputSchema.properties.<field>".
+`addTool` in `mcp/tools.go` therefore pre-generates each output schema and rewrites
+unrestricted subschemas to `{"type": ["null","boolean","number","string","array","object"]}`
+(`sanitizeSchema`). `TestToolSchemasHaveNoBooleanSubschemas` guards this. When adding
+fields, prefer concrete types; `any` is safe only because of this sanitizer.
+
 #### Output Wrapper Convention
 
 ```go
