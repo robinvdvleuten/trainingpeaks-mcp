@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,16 +47,28 @@ type mcpProvider struct {
 
 // newMCPProvider creates a provider whose build step logs in to TrainingPeaks
 // via a browser session (using chromePath when set) and registers the tools.
-func newMCPProvider(logger *slog.Logger, chromePath string) *mcpProvider {
+// When sessionDir is set, each credential's tokens are persisted there (keyed
+// by the credential hash) so a restart reuses the cached session instead of
+// forcing a fresh browser login.
+func newMCPProvider(logger *slog.Logger, chromePath, sessionDir string) *mcpProvider {
 	p := &mcpProvider{
 		logger:  logger,
 		servers: make(map[string]*gomcp.Server),
 	}
 	p.build = func(creds session.Credentials) (*gomcp.Server, error) {
-		ts := session.NewTokenSource(creds,
+		opts := []session.Option{
 			session.WithChromePath(chromePath),
 			session.WithLogger(logger),
-		)
+		}
+		if sessionDir != "" {
+			if err := os.MkdirAll(sessionDir, 0700); err != nil {
+				logger.Warn("failed to create session dir, tokens will not persist", "dir", sessionDir, "error", err)
+			} else {
+				path := filepath.Join(sessionDir, credKey(creds.Username, creds.Password)+".json")
+				opts = append(opts, session.WithTokenStore(session.NewFileTokenStore(path)))
+			}
+		}
+		ts := session.NewTokenSource(creds, opts...)
 		// Force authentication now so invalid credentials fail here rather than
 		// on the first tool call.
 		if _, err := ts.Token(); err != nil {

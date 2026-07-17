@@ -25,6 +25,7 @@ import (
 var cli struct {
 	LogLevel    string `default:"info" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
 	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the TrainingPeaks API token cache file." short:"s"`
+	SessionDir  string `default:".sessions" env:"SESSION_DIR" help:"Directory where the /mcp endpoint caches per-credential TrainingPeaks tokens."`
 	OAuthFile   string `default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth grant session cache file."`
 	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
 
@@ -76,8 +77,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize shared resources (auth, API client, MCP server)
-	mcpServer, err := initializeMCPServer(logger, cli.SessionFile, cli.ChromePath)
+	// Initialize shared resources (auth, API client, MCP server). Authentication
+	// is not performed here; warmup triggers it explicitly.
+	mcpServer, warmup, err := initializeMCPServer(logger, cli.SessionFile, cli.ChromePath)
 	if err != nil {
 		logger.Error("initialization failed", "error", err)
 		os.Exit(1)
@@ -86,14 +88,27 @@ func main() {
 	// Route to appropriate transport handler
 	switch ctx.Command() {
 	case "stdio", "":
-		// Default: stdio transport (Claude Desktop, Cursor, etc.)
+		// Default: stdio transport (Claude Desktop, Cursor, etc.). No listener to
+		// unblock, so validate credentials up front.
+		if err := warmup(); err != nil {
+			logger.Error("authentication failed", "error", err)
+			os.Exit(1)
+		}
 		if err := runStdio(mcpServer, logger); err != nil {
 			logger.Error("stdio server error", "error", err)
 			os.Exit(1)
 		}
 
 	case "sse":
-		// SSE transport (ChatGPT integration)
+		// HTTP transport. Bind the listener immediately; warm the TrainingPeaks
+		// token in the background so a slow (or browser-based) login never blocks
+		// incoming MCP handshakes. Failures are logged, not fatal: per-request
+		// lazy auth retries naturally on the first tool call.
+		go func() {
+			if err := warmup(); err != nil {
+				logger.Warn("background token warmup failed; will retry on first tool call", "error", err)
+			}
+		}()
 		if err := runSSE(mcpServer, cli.SSE.Host, cli.SSE.Port, cli.SSE.AppURL, cli.OAuthFile, logger); err != nil {
 			logger.Error("sse server error", "error", err)
 			os.Exit(1)
@@ -101,13 +116,15 @@ func main() {
 	}
 }
 
-// initializeMCPServer creates the MCP server with all shared resources.
-func initializeMCPServer(logger *slog.Logger, sessionFile string, chromePath string) (*mcp.Server, error) {
+// initializeMCPServer creates the MCP server with all shared resources. It does
+// not authenticate; the returned warmup function performs (and caches) the
+// initial TrainingPeaks login when called.
+func initializeMCPServer(logger *slog.Logger, sessionFile string, chromePath string) (*mcp.Server, func() error, error) {
 	username := os.Getenv("TP_USERNAME")
 	password := os.Getenv("TP_PASSWORD")
 
 	if username == "" || password == "" {
-		return nil, errors.New("missing required environment variables: TP_USERNAME, TP_PASSWORD")
+		return nil, nil, errors.New("missing required environment variables: TP_USERNAME, TP_PASSWORD")
 	}
 
 	// Create token store for persistence (caches tokens across restarts)
@@ -122,9 +139,11 @@ func initializeMCPServer(logger *slog.Logger, sessionFile string, chromePath str
 		session.WithChromePath(chromePath),
 	)
 
-	// Warm token cache and validate credentials at startup
-	if _, err := tokenSource.Token(); err != nil {
-		return nil, fmt.Errorf("authentication failed: %w", err)
+	warmup := func() error {
+		if _, err := tokenSource.Token(); err != nil {
+			return fmt.Errorf("authentication failed: %w", err)
+		}
+		return nil
 	}
 
 	// Create API client
@@ -133,11 +152,11 @@ func initializeMCPServer(logger *slog.Logger, sessionFile string, chromePath str
 		api.WithLogger(logger),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create API client: %w", err)
+		return nil, nil, fmt.Errorf("failed to create API client: %w", err)
 	}
 
-	// Create and return MCP server with all tools
-	return mcpserver.NewServer(client, mcpserver.WithLogger(logger.With("component", "mcp"))), nil
+	// Create MCP server with all tools
+	return mcpserver.NewServer(client, mcpserver.WithLogger(logger.With("component", "mcp"))), warmup, nil
 }
 
 // runStdio serves the MCP protocol via stdin/stdout.
@@ -198,6 +217,7 @@ func runSSE(mcpServer *mcp.Server, host string, port int, appURL string, oauthFi
 		server.WithLogger(logger),
 		server.WithAppURL(appURL),
 		server.WithChromePath(cli.ChromePath),
+		server.WithSessionDir(cli.SessionDir),
 	)
 
 	// Start server in goroutine
