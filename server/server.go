@@ -346,8 +346,15 @@ func NewServer(mcpServer *gomcp.Server, tokenValidator TokenValidator, oidcHandl
 
 	return &Server{
 		httpServer: &http.Server{
-			Addr:    cfg.addr,
-			Handler: mux,
+			Addr: cfg.addr,
+			// Request bodies are small JSON-RPC messages; cap them so a
+			// misbehaving client cannot exhaust memory. Response streaming
+			// (SSE) is unaffected — this limits request bodies only.
+			Handler: http.MaxBytesHandler(mux, 10<<20),
+			// Guard against slow-header connections. WriteTimeout stays 0:
+			// it would kill long-lived streaming responses.
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       2 * time.Minute,
 		},
 		logger: cfg.logger,
 	}

@@ -33,6 +33,17 @@ const (
 	tokenExpiry    = 23 * time.Hour
 )
 
+// ErrInvalidCredentials indicates TrainingPeaks rejected the username/password.
+// Callers can distinguish it from transient failures (network, browser, timeout)
+// to avoid reporting infrastructure problems as authentication errors.
+var ErrInvalidCredentials = errors.New("invalid TrainingPeaks credentials")
+
+// browserSlot serializes headless-Chrome logins process-wide. Concurrent Chrome
+// instances can exhaust memory on small containers (the production VM has
+// 512MB); logins for distinct credentials queue here instead of OOM-killing
+// the process.
+var browserSlot = make(chan struct{}, 1)
+
 // Credentials contains the username and password for authentication.
 type Credentials struct {
 	Username string
@@ -120,7 +131,9 @@ func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource 
 		}
 	}
 
-	return oauth2.ReuseTokenSource(initialToken, auth)
+	// Refresh 5 minutes before expiry so an API call never races the exact
+	// expiration moment with an almost-dead token.
+	return oauth2.ReuseTokenSourceWithExpiry(initialToken, auth, 5*time.Minute)
 }
 
 // Token authenticates and returns a new token.
@@ -208,6 +221,9 @@ func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
 }
 
 func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
+	browserSlot <- struct{}{}
+	defer func() { <-browserSlot }()
+
 	s.logger.Debug("starting browser", "headless", s.headless)
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()
@@ -409,7 +425,11 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 		chromedp.WaitNotPresent(`input[name="Username"]`, chromedp.ByQuery),
 	); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("authentication timed out after %v", authTimeout)
+			// Reaching this stage means the login page loaded, the form was
+			// fillable, and submit was clicked — yet we never left the login
+			// page. That is TrainingPeaks rejecting the credentials, not an
+			// infrastructure failure (those fail in the earlier stages above).
+			return fmt.Errorf("%w: still on login page after %v", ErrInvalidCredentials, authTimeout)
 		}
 		return fmt.Errorf("login failed: %w", err)
 	}

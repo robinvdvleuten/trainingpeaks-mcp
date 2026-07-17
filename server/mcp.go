@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
@@ -42,8 +45,18 @@ type mcpProvider struct {
 
 	mu      sync.Mutex
 	servers map[string]*gomcp.Server // key: credKey(user, pass)
-	sf      singleflight.Group       // dedupe concurrent first-logins per credential
+	// rejected remembers credentials TrainingPeaks recently refused, so a
+	// misconfigured client retrying the same wrong password gets an instant
+	// 401 instead of burning a 60s browser login per attempt.
+	rejected map[string]time.Time // key: credKey → retry-allowed-after
+	sf       singleflight.Group   // dedupe concurrent first-logins per credential
 }
+
+// invalidCredsTTL is how long a rejected credential is refused without
+// re-attempting a login. Long enough to absorb client retry storms, short
+// enough that a user who fixes their TrainingPeaks password (same value being
+// valid again, e.g. after an account unlock) is not locked out for long.
+const invalidCredsTTL = 5 * time.Minute
 
 // newMCPProvider creates a provider whose build step logs in to TrainingPeaks
 // via a browser session (using chromePath when set) and registers the tools.
@@ -52,8 +65,9 @@ type mcpProvider struct {
 // forcing a fresh browser login.
 func newMCPProvider(logger *slog.Logger, chromePath, sessionDir string) *mcpProvider {
 	p := &mcpProvider{
-		logger:  logger,
-		servers: make(map[string]*gomcp.Server),
+		logger:   logger,
+		servers:  make(map[string]*gomcp.Server),
+		rejected: make(map[string]time.Time),
 	}
 	p.build = func(creds session.Credentials) (*gomcp.Server, error) {
 		opts := []session.Option{
@@ -101,15 +115,29 @@ func (p *mcpProvider) server(creds session.Credentials) (*gomcp.Server, error) {
 	v, err, _ := p.sf.Do(key, func() (any, error) {
 		p.mu.Lock()
 		s, ok := p.servers[key]
+		until, wasRejected := p.rejected[key]
 		p.mu.Unlock()
 		if ok {
 			return s, nil // hit ⇒ correct password was presented
 		}
+		if wasRejected && time.Now().Before(until) {
+			return nil, fmt.Errorf("%w (cached rejection, retry after %s)",
+				session.ErrInvalidCredentials, time.Until(until).Round(time.Second))
+		}
 
 		s, err := p.build(creds)
 		if err != nil {
+			if errors.Is(err, session.ErrInvalidCredentials) {
+				p.mu.Lock()
+				p.rejected[key] = time.Now().Add(invalidCredsTTL)
+				p.mu.Unlock()
+			}
 			return nil, err
 		}
+
+		p.mu.Lock()
+		delete(p.rejected, key)
+		p.mu.Unlock()
 
 		p.mu.Lock()
 		p.servers[key] = s
@@ -142,9 +170,18 @@ func (p *mcpProvider) handler() http.Handler {
 		s, err := p.server(session.Credentials{Username: user, Password: pass})
 		if err != nil {
 			// Never log the password; the username is enough to correlate.
-			p.logger.Warn("mcp login failed", "user", user, "error", err)
-			w.Header().Set("WWW-Authenticate", `Basic realm="TrainingPeaks"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			// Only a confirmed credential rejection is a 401 — a transient
+			// failure (browser crash, network, timeout) must not tell the
+			// client its credentials are wrong, or it will stop retrying.
+			if errors.Is(err, session.ErrInvalidCredentials) {
+				p.logger.Warn("mcp login rejected", "user", user, "error", err)
+				w.Header().Set("WWW-Authenticate", `Basic realm="TrainingPeaks"`)
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			p.logger.Error("mcp login unavailable", "user", user, "error", err)
+			w.Header().Set("Retry-After", "10")
+			http.Error(w, "temporarily unable to authenticate with TrainingPeaks, retry shortly", http.StatusServiceUnavailable)
 			return
 		}
 
