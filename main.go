@@ -102,11 +102,26 @@ func main() {
 	case "sse":
 		// HTTP transport. Bind the listener immediately; warm the TrainingPeaks
 		// token in the background so a slow (or browser-based) login never blocks
-		// incoming MCP handshakes. Failures are logged, not fatal: per-request
-		// lazy auth retries naturally on the first tool call.
+		// incoming MCP handshakes. Transient failures retry with backoff; all
+		// failures are logged, not fatal — per-request lazy auth retries
+		// naturally on the first tool call.
 		go func() {
-			if err := warmup(); err != nil {
-				logger.Warn("background token warmup failed; will retry on first tool call", "error", err)
+			backoff := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+			for attempt := 0; ; attempt++ {
+				err := warmup()
+				if err == nil {
+					return
+				}
+				if errors.Is(err, session.ErrInvalidCredentials) {
+					logger.Error("TrainingPeaks rejected TP_USERNAME/TP_PASSWORD; fix credentials and redeploy", "error", err)
+					return
+				}
+				if attempt >= len(backoff) {
+					logger.Warn("token warmup giving up; will authenticate lazily on first tool call", "error", err)
+					return
+				}
+				logger.Warn("token warmup failed; retrying", "attempt", attempt+1, "retry_in", backoff[attempt], "error", err)
+				time.Sleep(backoff[attempt])
 			}
 		}()
 		if err := runSSE(mcpServer, cli.SSE.Host, cli.SSE.Port, cli.SSE.AppURL, cli.OAuthFile, logger); err != nil {

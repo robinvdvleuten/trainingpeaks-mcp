@@ -158,6 +158,24 @@ per-request auth retries on the first tool call). Never reintroduce a blocking l
 `ListenAndServe` — it made cold starts time out for MCP clients. Stdio mode still validates
 credentials up front, since there is no listener to unblock.
 
+Robustness invariants (do not regress):
+
+- **401 vs 503 on `/mcp`**: only `session.ErrInvalidCredentials` maps to `401`. Any other
+  login failure (browser crash, timeout, network) returns `503` + `Retry-After` — a `401`
+  on a transient failure makes clients stop retrying valid credentials.
+- **Rejected-credential cache**: the provider remembers refused credentials for 5 minutes
+  (`invalidCredsTTL`), so a client retry-storm with a wrong password costs one browser
+  login, not one per attempt. Transient failures are never cached.
+- **One Chrome at a time**: `session.browserSlot` serializes headless-Chrome logins
+  process-wide; concurrent Chromes OOM the 512MB production VM.
+- **HTTP hygiene**: the server sets `ReadHeaderTimeout`/`IdleTimeout` and caps request
+  bodies via `MaxBytesHandler`, but deliberately leaves `WriteTimeout` at 0 (it would kill
+  streaming responses). The API client has a 90s overall timeout so a hung TrainingPeaks
+  response cannot wedge a tool call.
+- **Early token refresh**: `NewTokenSource` uses `ReuseTokenSourceWithExpiry(…, 5*time.Minute)`
+  so tokens refresh before, not at, expiry (TrainingPeaks issues 1-hour tokens in practice,
+  despite the 23h fallback constant).
+
 ### OAuth 2.0 Authentication
 
 The server uses OAuth 2.0 with PKCE for authentication. A single pre-registered client is configured via `OAUTH_CLIENT_ID`.

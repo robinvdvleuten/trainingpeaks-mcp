@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 // Client is the TrainingPeaks API client.
@@ -32,8 +33,10 @@ func NewClient(opts ...Option) (*Client, error) {
 	cfg := &config{
 		baseURL:         defaultBaseURL,
 		analysisBaseURL: defaultAnalysisBaseURL,
-		httpClient:      http.DefaultClient,
-		logger:          slog.Default(),
+		// Bounded overall timeout so a hung TrainingPeaks response can never
+		// wedge a tool call forever; large detail-data payloads fit comfortably.
+		httpClient: &http.Client{Timeout: 90 * time.Second},
+		logger:     slog.Default(),
 	}
 
 	for _, opt := range opts {
