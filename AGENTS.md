@@ -374,7 +374,7 @@ Our structs are a thin passthrough of TrainingPeaks JSON. The API is undocumente
 
 | Failure mode | Real example | Fix |
 |--------------|--------------|-----|
-| **Wrong JSON key** → field silently decodes to zero-value; unknown keys are dropped without error | detail-data laps are under `lapsStats`, not `lapStats`; equipment uses `equipmentType`/`distance`, not `type`/`actualDistance` | Match the exact key from a captured payload |
+| **Wrong JSON key** → field silently decodes to zero-value; unknown keys are dropped without error | detail-data laps are under `lapsStats`, not `lapStats`; equipment uses `type`/`actualDistance`, not `equipmentType`/`distance` | Match the exact key from a captured payload |
 | **`int` field, decimal value** → hard unmarshal crash | `crankLengthMillimeters: 175.0`, strength `rpe: 7.5`, seconds like `elapsedTime: 2637.5` | Type it `*float64` (see rule below) |
 | **Wrong endpoint / version** → 404 or empty | `get_peaks` used a nonexistent `/fitness/v1/.../peaks`; correct is `/personalrecord/v2/athletes/{id}/{sport}` | Probe the live endpoint before trusting it |
 
