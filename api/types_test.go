@@ -62,7 +62,9 @@ func TestEquipment_Marshal(t *testing.T) {
 		ActualDistance:   5000,
 		MaxDistance:      50000,
 	}
-	want := `{"equipmentId":1,"athleteId":456,"equipmentType":1,"name":"Road Bike","retired":false,"isDefault":true,"startingDistance":0,"distance":5000,"maxDistance":50000}`
+	// The live API uses "type"/"actualDistance" (verified against a real
+	// captured payload, see captures/README.md), not "equipmentType"/"distance".
+	want := `{"equipmentId":1,"athleteId":456,"type":1,"name":"Road Bike","retired":false,"isDefault":true,"startingDistance":0,"actualDistance":5000,"maxDistance":50000}`
 	testJSONMarshal(t, e, want)
 }
 
