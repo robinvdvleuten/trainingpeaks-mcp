@@ -27,10 +27,11 @@ const (
 	// token endpoint returns a fresh access token without a browser login.
 	authCookieName = "Production_tpAuth"
 
-	authTimeout    = 60 * time.Second
-	cookieTimeout  = 3 * time.Second
-	refreshTimeout = 15 * time.Second
-	tokenExpiry    = 23 * time.Hour
+	authTimeout      = 60 * time.Second
+	cookieTimeout    = 15 * time.Second
+	loginWaitTimeout = 20 * time.Second
+	refreshTimeout   = 15 * time.Second
+	tokenExpiry      = 23 * time.Hour
 )
 
 // ErrInvalidCredentials indicates TrainingPeaks rejected the username/password.
@@ -421,15 +422,30 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	}
 
 	s.logger.Debug("waiting for login to complete")
-	if err := chromedp.Run(ctx,
+	// Waiting happens under a sub-timeout so the parent context is still
+	// usable for diagnosis when the wait expires. A successful submit leaves
+	// the login page within a couple of seconds; loginWaitTimeout is generous.
+	waitCtx, waitCancel := context.WithTimeout(ctx, loginWaitTimeout)
+	err := chromedp.Run(waitCtx,
 		chromedp.WaitNotPresent(`input[name="Username"]`, chromedp.ByQuery),
-	); err != nil {
+	)
+	waitCancel()
+	if err != nil {
+		if ctx.Err() == nil && waitCtx.Err() == context.DeadlineExceeded {
+			// The login page loaded, the form was fillable, and submit was
+			// clicked — yet we never left the login page. Before blaming the
+			// credentials, check whether the consent modal is still up: its
+			// full-page overlay swallows the submit click, which looks
+			// identical to a rejected login from here.
+			if s.consentBannerVisible(ctx) {
+				return fmt.Errorf("cookie consent banner blocked the login submit (still on login page after %v)", loginWaitTimeout)
+			}
+			// Otherwise this is TrainingPeaks rejecting the credentials, not
+			// an infrastructure failure (those fail in the earlier stages above).
+			return fmt.Errorf("%w: still on login page after %v", ErrInvalidCredentials, loginWaitTimeout)
+		}
 		if ctx.Err() == context.DeadlineExceeded {
-			// Reaching this stage means the login page loaded, the form was
-			// fillable, and submit was clicked — yet we never left the login
-			// page. That is TrainingPeaks rejecting the credentials, not an
-			// infrastructure failure (those fail in the earlier stages above).
-			return fmt.Errorf("%w: still on login page after %v", ErrInvalidCredentials, authTimeout)
+			return fmt.Errorf("authentication timed out after %v", authTimeout)
 		}
 		return fmt.Errorf("login failed: %w", err)
 	}
@@ -438,13 +454,44 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	return nil
 }
 
+// dismissCookieBanner accepts the OneTrust consent modal so its full-page
+// overlay cannot swallow the login submit click. The banner is injected
+// asynchronously (sometimes seconds after the form is interactive), so we
+// wait for it generously and click via JavaScript — a coordinate-based
+// chromedp.Click can miss while the banner is still animating in, leaving
+// the overlay up and the login button unclickable.
 func (s *sessionAuthenticator) dismissCookieBanner(ctx context.Context) {
 	cookieCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
 	defer cancel()
 
-	_ = chromedp.Run(cookieCtx,
+	if err := chromedp.Run(cookieCtx,
 		chromedp.WaitVisible(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
-		chromedp.Click(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector("#onetrust-accept-btn-handler").click()`, nil),
 		chromedp.WaitNotVisible(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
-	)
+	); err != nil {
+		s.logger.Warn("cookie banner not dismissed; login submit may be blocked by its overlay", "error", err)
+		return
+	}
+	s.logger.Debug("cookie banner dismissed")
+}
+
+// consentBannerVisible reports whether the OneTrust consent modal is
+// currently rendered and visible, used to diagnose a login submit that
+// went nowhere.
+func (s *sessionAuthenticator) consentBannerVisible(ctx context.Context) bool {
+	checkCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
+	defer cancel()
+
+	var visible bool
+	err := chromedp.Run(checkCtx, chromedp.Evaluate(`(() => {
+		const el = document.querySelector("#onetrust-accept-btn-handler");
+		if (!el) return false;
+		const r = el.getBoundingClientRect();
+		return r.width > 0 && r.height > 0;
+	})()`, &visible))
+	if err != nil {
+		s.logger.Debug("failed to check consent banner visibility", "error", err)
+		return false
+	}
+	return visible
 }
