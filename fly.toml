@@ -28,6 +28,7 @@ primary_region = 'ams'
   path = "/health"
 
 [[vm]]
-  memory = '512mb'
-  cpu_kind = 'shared'
+  memory = "1024mb"
+  cpu_kind = "shared"
   cpus = 1
+  swap_size_mb = 512
