@@ -374,7 +374,7 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_workout_comments",
-		Description: "Get the comment thread on a workout (athlete and coach comments with commenter name and dateCreated). Requires athleteId and workoutId. For the private note use get_private_workout_note",
+		Description: "Get the comment thread on a workout (athlete and coach comments with commenter name and dateCreated). Requires athleteId and workoutId. For the private note use get_workout_private_note",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
 		*mcp.CallToolResult, *WorkoutCommentsOutput, error,
 	) {
@@ -422,7 +422,7 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 	})
 
 	addTool(server, logger, &mcp.Tool{
-		Name:        "get_private_workout_note",
+		Name:        "get_workout_private_note",
 		Description: "Get private workout note from /fitness/v6/workouts/{workoutId}/privateWorkoutNote. Requires workoutId",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (
 		*mcp.CallToolResult, *RawObjectOutput, error,
@@ -433,6 +433,10 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 		}
 		return nil, &RawObjectOutput{Data: note}, nil
 	})
+}
+
+type StrengthLibraryItemsOutput struct {
+	Items []api.StrengthLibraryItem `json:"items"`
 }
 
 type StrengthWorkoutsOutput struct {
@@ -464,13 +468,29 @@ func registerStrengthTools(server *mcp.Server, client *api.Client, logger *slog.
 	})
 
 	addTool(server, logger, &mcp.Tool{
-		Name:        "get_strength_summary",
+		Name:        "get_strength_workout_summary",
 		Description: "Get a strength workout's completion summary: completed vs total blocks, prescriptions and sets, compliance, per-exercise sequence summary, RPE and feel. Lighter than get_strength_workout. Requires workoutId, the numeric id from get_strength_workouts results",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (
 		*mcp.CallToolResult, *api.StrengthWorkoutSummary, error,
 	) {
 		summary, err := client.Strength.GetSummary(ctx, input.WorkoutID)
 		return nil, summary, err
+	})
+
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_strength_library_items",
+		Description: "List the strength workout templates in a workout library, each with its id, title and full structure (blocks, exercises, sets, coach notes). Libraries without strength templates return an empty list. Requires libraryId (from get_libraries). Use an item's id with schedule_strength_library_item",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input LibraryIDInput) (
+		*mcp.CallToolResult, *StrengthLibraryItemsOutput, error,
+	) {
+		items, err := client.Strength.ListLibraryItems(ctx, input.LibraryID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if items == nil {
+			items = []api.StrengthLibraryItem{}
+		}
+		return nil, &StrengthLibraryItemsOutput{Items: items}, nil
 	})
 
 	addTool(server, logger, &mcp.Tool{
@@ -532,7 +552,7 @@ func registerPerformanceTools(server *mcp.Server, client *api.Client, logger *sl
 
 func registerMetricsTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
-		Name:        "get_consolidated_timed_metrics",
+		Name:        "get_metrics",
 		Description: "Get health metrics from /metrics/v3/athletes/{athleteId}/consolidatedtimedmetrics/{startDate}/{endDate}. Requires athleteId, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD)",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input DateRangeInput) (
 		*mcp.CallToolResult, *ConsolidatedTimedMetricsOutput, error,
@@ -615,7 +635,7 @@ func registerPeaksTools(server *mcp.Server, client *api.Client, logger *slog.Log
 	})
 
 	addTool(server, logger, &mcp.Tool{
-		Name:        "get_personalrecord_workout",
+		Name:        "get_workout_personal_records",
 		Description: "Get personal records for a workout from /personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}. Requires athleteId and workoutId",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
 		*mcp.CallToolResult, *api.PersonalRecordWorkout, error,
@@ -764,7 +784,7 @@ func registerGroupsTools(server *mcp.Server, client *api.Client, logger *slog.Lo
 	})
 
 	addTool(server, logger, &mcp.Tool{
-		Name:        "get_athletes_in_group",
+		Name:        "get_group_athletes",
 		Description: "List the athletes in one athlete group, with names resolved from the coach's roster. Requires groupId (from get_groups). Coach accounts only.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input GroupIDInput) (
 		*mcp.CallToolResult, *api.GroupMembers, error,

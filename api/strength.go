@@ -62,6 +62,61 @@ func (s *StrengthService) GetSummary(ctx context.Context, workoutID int) (*Stren
 	return &envelope.Data, nil
 }
 
+// ListLibraryItems retrieves the strength workout templates in a workout
+// library. Libraries come from LibraryService.GetLibraries; one without
+// strength templates returns an empty list.
+// GET /rx/activity/v1/libraryContent/workoutLibrary/{libraryId}
+func (s *StrengthService) ListLibraryItems(ctx context.Context, libraryID int) ([]StrengthLibraryItem, error) {
+	var items []StrengthLibraryItem
+	endpoint := fmt.Sprintf("/rx/activity/v1/libraryContent/workoutLibrary/%d", libraryID)
+	if err := s.client.doPeaksware(ctx, "GET", endpoint, nil, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// ScheduleLibraryItem puts a strength workout template on the athlete's
+// calendar and returns the created workout. Each call creates a new workout.
+// POST /rx/activity/v1/libraryContent/workoutLibrary/applyToCalendar
+func (s *StrengthService) ScheduleLibraryItem(ctx context.Context, athleteID, itemID int, date string, orderOnDay int) (*StrengthWorkoutDetail, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	if err := validateDateRange(date, date); err != nil {
+		return nil, err
+	}
+	if orderOnDay < 1 {
+		orderOnDay = 1
+	}
+	body := map[string]any{
+		// The strength calendar is keyed by the athlete's own ID.
+		"calendarId":           athleteID,
+		"workoutLibraryItemId": itemID,
+		"prescribedDate":       date,
+		"prescribedStartTime":  nil,
+		"orderOnDay":           orderOnDay,
+	}
+	var envelope struct {
+		Data StrengthWorkoutDetail `json:"data"`
+	}
+	endpoint := "/rx/activity/v1/libraryContent/workoutLibrary/applyToCalendar"
+	if err := s.client.doPeaksware(ctx, "POST", endpoint, body, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope.Data, nil
+}
+
+// StrengthLibraryItem is a strength workout template in a workout library.
+// Workout holds the template's blocks, prescriptions and sets; its date and
+// calendar fields are empty until the template is scheduled.
+type StrengthLibraryItem struct {
+	ID                     string                `json:"id"`
+	LibraryID              int                   `json:"libraryId"`
+	Title                  string                `json:"title"`
+	WorkoutLibraryItemType string                `json:"workoutLibraryItemType"`
+	Workout                StrengthWorkoutDetail `json:"workout"`
+}
+
 // StrengthWorkoutSummary represents a strength workout as returned by the
 // rx/activity calendar listing and the per-workout summary endpoint. IDs in
 // the rx API are strings.
