@@ -1,0 +1,7 @@
+extends: Commitlint.Scope
+# A scope names the area a commit changes: a package (api, mcp, oauth, server,
+# session), cli for main.go, docker for the Dockerfile and fly.toml, or deps
+# for dependency bumps.
+message: "'%s' is not one of the scopes: api, cli, deps, docker, mcp, oauth, server, session."
+raw:
+  - '(?<=^\w+\()(?!(?:api|cli|deps|docker|mcp|oauth|server|session)\))[^()]+(?=\))'

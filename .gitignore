@@ -8,3 +8,7 @@
 # Keep the keys-only index (README.md) tracked, but never commit raw response bodies.
 /captures/*.har
 /reference/
+
+# Vale packages are installed by `vale sync`; only our own style is tracked.
+/.vale/styles/*
+!/.vale/styles/TrainingPeaksMcp/

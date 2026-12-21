@@ -6,6 +6,14 @@ This document provides context for AI agents working on this codebase.
 
 **TrainingPeaks MCP** is a Model Context Protocol (MCP) server that exposes TrainingPeaks fitness data to AI assistants (Claude, Cursor, etc.). It provides tools for reading workouts, performance metrics, peaks/PRs, equipment, events, and settings, plus a small set of write tools (notes, comments, metrics, availability, copying workouts). `--read-only` removes every write tool.
 
+### Commits
+
+Conventional Commits, linted by Vale (`.vale.ini`) in the `commit-msg` hook; the `pre-commit` hook audits the
+workflows with zizmor when `.github/` changes. Run `mise run setup` once to install both. A scope is optional and
+names the area: a package (`api`, `mcp`, `oauth`, `server`, `session`), `cli` for `main.go`, `docker` for the
+Dockerfile and `fly.toml`, or `deps`. The release process reads these messages, so `feat` and `fix` are for changes a
+user of the server notices.
+
 ### Tech Stack
 
 | Component | Technology |
