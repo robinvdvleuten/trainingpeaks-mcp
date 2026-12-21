@@ -172,9 +172,10 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 
 | Tool | Description |
 |------|-------------|
-| `get_user` | Get current user profile |
+| `get_profile` | Get the signed-in user's profile, including `athleteId` |
 | `get_settings` | Get training zones, thresholds, profile |
 | `get_workout_types` | Get master list of workout types |
+| `get_zone_methods` | List zone calculation methods per metric (power, heart rate, speed) with their zone labels |
 
 ### Workouts & Calendar
 
@@ -183,6 +184,7 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 | `get_workouts` | List workouts in a date range, including planned targets and normalized interval structure when TrainingPeaks returns them |
 | `get_workout` | Get a single workout, including completed summary fields, planned targets, normalized interval structure, and raw structure when available |
 | `get_workout_details` | Get workout zones, mean-maxes, and file info from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details` |
+| `get_workout_comments` | Get the athlete and coach comment thread on a workout |
 | `get_workout_detail_data` | Get detailed workout stats from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata` |
 | `get_availability` | Get availability periods |
 | `get_calendar_notes` | Get calendar notes |
@@ -209,6 +211,7 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 |------|-------------|
 | `get_strength_workouts` | List structured strength workouts in a date range |
 | `get_strength_workout` | Get a single structured strength workout |
+| `get_strength_summary` | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
 | `search_exercises` | Search the built-in strength exercise library by name or muscle group (offline, no API call) |
 
 ### Athlete Groups (coach accounts)
@@ -218,7 +221,7 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 | `get_groups` | List the coach's athlete groups (TrainingPeaks tags) |
 | `get_athletes_in_group` | List the athletes in one group, with names resolved from the roster |
 
-Most tools require `athleteId`; call `get_user` and read `athleteId` from that response first. `get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no account context.
+Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first. `get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no account context.
 
 ## Architecture
 

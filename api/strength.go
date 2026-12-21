@@ -47,8 +47,24 @@ func (s *StrengthService) Get(ctx context.Context, workoutID int) (*StrengthWork
 	return &envelope.Data, nil
 }
 
+// GetSummary retrieves a strength workout's completion summary: block,
+// prescription and set totals, compliance, RPE and feel.
+// GET /rx/activity/v1/workouts/{workoutId}/summary
+func (s *StrengthService) GetSummary(ctx context.Context, workoutID int) (*StrengthWorkoutSummary, error) {
+	var envelope struct {
+		Data StrengthWorkoutSummary `json:"data"`
+	}
+	endpoint := fmt.Sprintf("/rx/activity/v1/workouts/%d/summary", workoutID)
+	if err := s.client.doPeaksware(ctx, "GET", endpoint, nil, &envelope); err != nil {
+		return nil, err
+	}
+
+	return &envelope.Data, nil
+}
+
 // StrengthWorkoutSummary represents a strength workout as returned by the
-// rx/activity calendar listing. IDs in the rx API are strings.
+// rx/activity calendar listing and the per-workout summary endpoint. IDs in
+// the rx API are strings.
 type StrengthWorkoutSummary struct {
 	ID                             string                    `json:"id"`
 	CalendarID                     int                       `json:"calendarId"`
@@ -88,6 +104,10 @@ type StrengthWorkoutSummary struct {
 	UnreadCommentCount             int                       `json:"unreadCommentCount"`
 	HasPrivateWorkoutNoteForCaller bool                      `json:"hasPrivateWorkoutNoteForCaller"`
 	LastUpdatedAt                  *string                   `json:"lastUpdatedAt,omitempty"`
+	// Only the summary endpoint returns these; nil in calendar listings.
+	EligibleForUnpair *bool `json:"eligibleForUnpair,omitempty"`
+	HasFileData       *bool `json:"hasFileData,omitempty"`
+	HasPrescribedData *bool `json:"hasPrescribedData,omitempty"`
 }
 
 // StrengthSequenceSummary summarizes compliance per exercise sequence

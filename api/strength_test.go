@@ -268,3 +268,45 @@ func TestStrengthService_Get_Error(t *testing.T) {
 		t.Fatal("Strength.Get error = nil, want error")
 	}
 }
+
+func TestStrengthService_GetSummary(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	// Keys and values trimmed from a live summary response (2026-12-21).
+	mux.HandleFunc("/rx/activity/v1/workouts/19324599/summary", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		testHeader(t, r, "Origin", "https://app.trainingpeaks.com")
+		fmt.Fprint(w, `{
+			"data": {
+				"totalComments": 1, "hasPrivateWorkoutNoteForCaller": false, "unreadCommentCount": 0,
+				"totalBlocks": 3, "completedBlocks": 3, "totalPrescriptions": 14, "completedPrescriptions": 14,
+				"totalSets": 22, "completedSets": 22, "compliancePercent": 100, "complianceState": "Compliant",
+				"structureCompliancePercent": null, "rpe": 3, "feel": 7,
+				"sequenceSummary": [{"sequenceOrder": "B1", "title": "High Plank Toe Tap", "compliancePercent": 100, "complianceState": "Compliant"}],
+				"lastUpdatedAt": "2026-04-29T11:14:17", "eligibleForUnpair": false, "hasFileData": false, "hasPrescribedData": true,
+				"prescribedDate": "2026-04-29", "calendarId": 1234567, "title": "RS-P12", "executedDurationInSeconds": 2363,
+				"workoutType": "StructuredStrength", "workoutSubTypeId": null, "completedTss": null, "id": "19324599"
+			},
+			"errors": {}
+		}`)
+	})
+
+	summary, err := client.Strength.GetSummary(context.Background(), 19324599)
+	if err != nil {
+		t.Fatalf("GetSummary returned error: %v", err)
+	}
+	if summary.ID != "19324599" || summary.CompletedSets != 22 || summary.TotalPrescriptions != 14 {
+		t.Errorf("summary = %+v", summary)
+	}
+	if summary.RPE == nil || *summary.RPE != 3 || summary.Feel == nil || *summary.Feel != 7 {
+		t.Errorf("RPE/Feel = %v/%v, want 3/7", summary.RPE, summary.Feel)
+	}
+	if summary.HasPrescribedData == nil || !*summary.HasPrescribedData || summary.HasFileData == nil || *summary.HasFileData {
+		t.Errorf("HasPrescribedData/HasFileData = %v/%v", summary.HasPrescribedData, summary.HasFileData)
+	}
+	if len(summary.SequenceSummary) != 1 || summary.SequenceSummary[0].Title != "High Plank Toe Tap" {
+		t.Errorf("SequenceSummary = %+v", summary.SequenceSummary)
+	}
+}

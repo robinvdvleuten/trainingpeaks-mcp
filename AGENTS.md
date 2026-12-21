@@ -30,7 +30,8 @@ main.go                    # Entry point: CLI, env, and the one credentials → 
 ├── mcp/
 │   ├── server.go          # MCP server setup
 │   ├── tools.go           # Tool registration (thin wrappers, all read-only)
-│   └── weekly_summary.go  # Composed get_weekly_summary tool
+│   ├── weekly_summary.go  # Composed get_weekly_summary tool
+│   └── zone_methods.go    # Composed get_zone_methods tool (probes the zone calculator)
 ├── api/                   # One file per service, holding its endpoints and the types they return
 │   ├── api.go             # Client and options
 │   ├── http.go            # Requests to tpapi.trainingpeaks.com and api.peakswaresb.com
@@ -199,9 +200,9 @@ Configure the MCP connector with:
 ## MCP Tools
 
 Tools are registered in `mcp/tools.go`; all are read-only (`addTool` sets the annotations).
-Most require `athleteId` (from `get_user`); `get_user`, `get_workout_types`, the library
-tools, `get_groups`/`get_athletes_in_group` (coach-scoped) and `search_exercises` (offline)
-do not.
+Most require `athleteId` (from `get_profile`); `get_profile`, `get_workout_types`, the library
+tools, `get_groups`/`get_athletes_in_group` (coach-scoped), `get_zone_methods` (uses the
+caller's own user ID) and `search_exercises` (offline) do not.
 
 ---
 
@@ -361,6 +362,7 @@ Our structs are a thin passthrough of TrainingPeaks JSON. The API is undocumente
 | **Wrong JSON key** → field silently decodes to zero-value; unknown keys are dropped without error | detail-data laps are under `lapsStats`, not `lapStats`; equipment uses `type`/`actualDistance`, not `equipmentType`/`distance` | Match the exact key from a captured payload |
 | **`int` field, decimal value** → hard unmarshal crash | `crankLengthMillimeters: 175.0`, strength `rpe: 7.5`, seconds like `elapsedTime: 2637.5` | Type it `*float64` (see rule below) |
 | **Wrong endpoint / version** → 404 or empty | `get_peaks` used a nonexistent `/fitness/v1/.../peaks`; correct is `/personalrecord/v2/athletes/{id}/{sport}` | Probe the live endpoint before trusting it |
+| **Retired endpoint** → 404 that looks like "no data" | `POST /workout-analysis/v1/analyze` was retired in 2026; the app now calls `/workout-analysis/v2/analyze/{summary,charts,laps}` | When a tool reports "no data" for a workout that clearly has data, re-probe the endpoint |
 
 ### Rule: numeric types
 
