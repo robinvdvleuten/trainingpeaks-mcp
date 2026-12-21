@@ -3,7 +3,9 @@
   "bump-minor-pre-major": true,
   "pull-request-title-pattern": "chore: release ${version}",
   "packages": {
-    ".": {}
+    ".": {
+      "initial-version": "0.1.0"
+    }
   },
   "extra-files": [
     {
