@@ -10,7 +10,7 @@ This document provides context for AI agents working on this codebase.
 
 | Component | Technology |
 |-----------|------------|
-| Language | Go 1.24+ |
+| Language | Go 1.26+ (toolchain pinned in go.mod) |
 | MCP SDK | `github.com/modelcontextprotocol/go-sdk` |
 | Transport | Stdio by default; HTTP/SSE for ChatGPT/OAuth clients |
 | OAuth | `github.com/luikyv/go-oidc` (OIDC provider with PKCE) |
