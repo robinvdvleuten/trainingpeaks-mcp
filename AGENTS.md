@@ -210,7 +210,7 @@ Read tools are registered in `mcp/tools.go` with `addTool` (read-only annotation
 so read-only servers never list write tools.
 Most require `athleteId` (from `get_profile`); `get_profile`, `get_workout_types`, the library
 tools, `get_groups`/`get_group_athletes` (coach-scoped), `get_zone_methods` (uses the
-caller's own user ID) and `search_strength_exercises` (the user's builder library) do not.
+caller's own user ID), `search_strength_exercises` (the user's builder library) and the training plan tools do not.
 
 ---
 

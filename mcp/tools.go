@@ -27,6 +27,7 @@ func registerTools(server *mcp.Server, client *api.Client, logger *slog.Logger, 
 	registerSettingsTools(server, client, logger)
 	registerZoneMethodsTool(server, client, logger)
 	registerLibraryTools(server, client, logger)
+	registerPlanTools(server, client, logger)
 	registerGroupsTools(server, client, logger)
 	if !readOnly {
 		registerWriteTools(server, client, logger)
@@ -207,6 +208,14 @@ type LibrariesOutput struct {
 	Libraries []map[string]any `json:"libraries"`
 }
 
+type TrainingPlansOutput struct {
+	Plans []map[string]any `json:"plans"`
+}
+
+type TrainingPlanOutput struct {
+	Plan map[string]any `json:"plan"`
+}
+
 type LibraryItemsOutput struct {
 	Items []map[string]any `json:"items"`
 }
@@ -341,6 +350,10 @@ type NoteIDInput struct {
 
 type LibraryIDInput struct {
 	LibraryID int `json:"libraryId"`
+}
+
+type PlanIDInput struct {
+	PlanID int `json:"planId"`
 }
 
 type LibraryItemIDInput struct {
@@ -762,6 +775,34 @@ func registerLibraryTools(server *mcp.Server, client *api.Client, logger *slog.L
 			return nil, nil, err
 		}
 		return nil, &LibraryItemOutput{Item: item}, nil
+	})
+}
+
+func registerPlanTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_training_plans",
+		Description: "Get the training plans the user bought, was shared or wrote, from /plans/v1/plans: title, author, weeks, workout count and description. Training plans are separate from workout libraries and the ATP",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
+		*mcp.CallToolResult, *TrainingPlansOutput, error,
+	) {
+		plans, err := client.Plans.List(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &TrainingPlansOutput{Plans: plans}, nil
+	})
+
+	addTool(server, logger, &mcp.Tool{
+		Name:        "get_training_plan",
+		Description: "Get one training plan from /plans/v1/plans/{planId}, with its training duration (hours) and distance (meters) per week, planned time per sport and the user's applications of it. Requires planId from get_training_plans",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input PlanIDInput) (
+		*mcp.CallToolResult, *TrainingPlanOutput, error,
+	) {
+		plan, err := client.Plans.Get(ctx, input.PlanID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &TrainingPlanOutput{Plan: plan}, nil
 	})
 }
 

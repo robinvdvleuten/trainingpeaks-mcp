@@ -52,6 +52,8 @@ var readTools = []string{
 	"get_libraries",
 	"get_library_items",
 	"get_library_item",
+	"get_training_plans",
+	"get_training_plan",
 	"get_groups",
 	"get_group_athletes",
 }

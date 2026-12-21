@@ -24,6 +24,7 @@ type Client struct {
 	Library     *LibraryService
 	Strength    *StrengthService
 	Groups      *GroupsService
+	Plans       *PlansService
 }
 
 // NewClient creates a TrainingPeaks API client authenticated by ts.
@@ -55,6 +56,7 @@ func NewClient(ts oauth2.TokenSource, opts ...Option) *Client {
 		Library:     &LibraryService{client: h},
 		Strength:    &StrengthService{client: h},
 		Groups:      &GroupsService{client: h},
+		Plans:       &PlansService{client: h},
 	}
 }
 

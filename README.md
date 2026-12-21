@@ -258,6 +258,13 @@ Most tools require `athleteId`; call `get_profile` and read `athleteId` from tha
 | `get_library_item` | read | Get one template, including its structure |
 | `schedule_library_item` | **write** | Put a template on the calendar as a planned workout |
 
+### Training Plans
+
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_training_plans` | read | List the training plans you bought, were shared or wrote |
+| `get_training_plan` | read | Get one plan: weekly hours and distance, time per sport, when you applied it |
+
 ### Performance & Peaks
 
 | Tool | Access | Description |
