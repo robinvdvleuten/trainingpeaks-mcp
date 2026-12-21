@@ -13,7 +13,7 @@ require (
 	github.com/luikyv/go-oidc v0.15.0
 	github.com/modelcontextprotocol/go-sdk v1.6.0
 	github.com/rs/cors v1.11.1
-	golang.org/x/oauth2 v0.35.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.21.0
 )
 
