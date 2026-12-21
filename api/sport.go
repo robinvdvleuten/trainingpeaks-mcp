@@ -38,18 +38,3 @@ func sportFromTypeValue(valueID *int) *string {
 	}
 	return &name
 }
-
-// attachSports derives the Sport name for each workout in the slice.
-func attachSports(workouts []WorkoutSummary) {
-	for i := range workouts {
-		attachSport(&workouts[i])
-	}
-}
-
-// attachSport derives the Sport name from the workout's workoutTypeValueId.
-func attachSport(workout *WorkoutSummary) {
-	if workout == nil {
-		return
-	}
-	workout.Sport = sportFromTypeValue(workout.WorkoutTypeValueID)
-}

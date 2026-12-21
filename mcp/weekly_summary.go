@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"time"
 
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
+	"golang.org/x/sync/errgroup"
 )
 
 type WeeklySummaryInput struct {
@@ -18,13 +20,44 @@ type WeekRange struct {
 	EndDate   string `json:"endDate"`
 }
 
+// WeeklySummaryOutput totals only the values TrainingPeaks reported: a workout
+// without an actual value adds nothing to the actual totals, and its planned
+// value is never counted in their place.
 type WeeklySummaryOutput struct {
-	Week               WeekRange                 `json:"week"`
-	Workouts           []api.WorkoutSummary      `json:"workouts"`
-	WorkoutCount       int                       `json:"workoutCount"`
-	TotalTSS           float64                   `json:"totalTss"`
-	TotalDurationHours float64                   `json:"totalDurationHours"`
-	Fitness            *api.PerformanceDataPoint `json:"fitness,omitempty"`
+	Week                      WeekRange                 `json:"week"`
+	Workouts                  []api.WorkoutSummary      `json:"workouts"`
+	WorkoutCount              int                       `json:"workoutCount"`
+	TotalTSSActual            float64                   `json:"totalTssActual"`
+	TotalTSSPlanned           float64                   `json:"totalTssPlanned"`
+	TotalDurationHoursActual  float64                   `json:"totalDurationHoursActual"`
+	TotalDurationHoursPlanned float64                   `json:"totalDurationHoursPlanned"`
+	Fitness                   *api.PerformanceDataPoint `json:"fitness,omitempty"`
+}
+
+// weeklySummary combines the week's workouts with end-of-week fitness.
+func weeklySummary(ctx context.Context, client *api.Client, input WeeklySummaryInput, now func() time.Time) (*WeeklySummaryOutput, error) {
+	startDate, endDate, err := weeklySummaryDateRange(input.WeekOf, now)
+	if err != nil {
+		return nil, err
+	}
+
+	var workouts []api.WorkoutSummary
+	var performance *api.PerformanceDataResponse
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var err error
+		workouts, err = client.Workouts.List(gctx, input.AthleteID, startDate, endDate)
+		return err
+	})
+	g.Go(func() error {
+		var err error
+		performance, err = client.Performance.GetData(gctx, input.AthleteID, startDate, endDate, nil)
+		return err
+	})
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return buildWeeklySummary(startDate, endDate, workouts, performance), nil
 }
 
 func weeklySummaryDateRange(weekOf string, now func() time.Time) (string, string, error) {
@@ -52,21 +85,12 @@ func weekBounds(d time.Time) (time.Time, time.Time) {
 }
 
 func buildWeeklySummary(startDate, endDate string, workouts []api.WorkoutSummary, performance *api.PerformanceDataResponse) *WeeklySummaryOutput {
-	var totalTSS float64
-	var totalDurationSeconds float64
-
+	var tssActual, tssPlanned, secondsActual, secondsPlanned float64
 	for _, workout := range workouts {
-		if workout.TSSActual != nil {
-			totalTSS += *workout.TSSActual
-		} else if workout.TSSPlanned != nil {
-			totalTSS += *workout.TSSPlanned
-		}
-
-		if workout.TotalTime != nil {
-			totalDurationSeconds += *workout.TotalTime
-		} else if workout.TotalTimePlanned != nil {
-			totalDurationSeconds += *workout.TotalTimePlanned
-		}
+		tssActual += valueOrZero(workout.TSSActual)
+		tssPlanned += valueOrZero(workout.TSSPlanned)
+		secondsActual += valueOrZero(workout.TotalTime)
+		secondsPlanned += valueOrZero(workout.TotalTimePlanned)
 	}
 
 	var fitness *api.PerformanceDataPoint
@@ -79,12 +103,21 @@ func buildWeeklySummary(startDate, endDate string, workouts []api.WorkoutSummary
 			StartDate: startDate,
 			EndDate:   endDate,
 		},
-		Workouts:           workouts,
-		WorkoutCount:       len(workouts),
-		TotalTSS:           roundTo(totalTSS, 1),
-		TotalDurationHours: roundTo(totalDurationSeconds/3600, 2),
-		Fitness:            fitness,
+		Workouts:                  workouts,
+		WorkoutCount:              len(workouts),
+		TotalTSSActual:            roundTo(tssActual, 1),
+		TotalTSSPlanned:           roundTo(tssPlanned, 1),
+		TotalDurationHoursActual:  roundTo(secondsActual/3600, 2),
+		TotalDurationHoursPlanned: roundTo(secondsPlanned/3600, 2),
+		Fitness:                   fitness,
 	}
+}
+
+func valueOrZero(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
 }
 
 func roundTo(value float64, places int) float64 {

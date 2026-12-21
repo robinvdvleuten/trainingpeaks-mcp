@@ -1,4 +1,3 @@
-// Package oauth provides OAuth 2.0 / OpenID Connect server functionality.
 package oauth
 
 import (
@@ -9,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/luikyv/go-oidc/pkg/goidc"
+	"github.com/robinvdvleuten/trainingpeaks-mcp/internal/atomicfile"
 )
 
 const (
@@ -16,22 +16,12 @@ const (
 	maxOAuthSessionSet = 100
 )
 
-// FileOAuthStore stores OAuth authorization and grant sessions in a JSON file.
-type FileOAuthStore struct {
-	store *oauthFileStore
-}
+var errNotFound = errors.New("entity not found")
 
-// FileAuthnSessionStore stores OAuth authorization sessions in a JSON file.
-type FileAuthnSessionStore struct {
-	store *oauthFileStore
-}
-
-// FileGrantSessionStore stores OAuth grant sessions in a JSON file.
-type FileGrantSessionStore struct {
-	store *oauthFileStore
-}
-
-type oauthFileStore struct {
+// fileStore keeps OAuth authorization and grant sessions in one JSON file, so
+// issued tokens survive restarts. authnStore and grantStore expose it as the
+// two go-oidc session managers.
+type fileStore struct {
 	path          string
 	mu            sync.RWMutex
 	authnSessions map[string]*goidc.AuthnSession
@@ -48,60 +38,35 @@ type oauthSessionFile struct {
 	GrantSessions map[string]*goidc.GrantSession `json:"grant_sessions,omitempty"`
 }
 
-// NewFileOAuthStore creates a shared file-backed OAuth session store.
-func NewFileOAuthStore(path string) (*FileOAuthStore, error) {
-	store, err := newOAuthFileStore(path)
-	if err != nil {
-		return nil, err
-	}
-	return &FileOAuthStore{store: store}, nil
-}
+type authnStore struct{ *fileStore }
 
-// NewFileGrantSessionStore creates a file-backed grant session store.
-func NewFileGrantSessionStore(path string) (*FileGrantSessionStore, error) {
-	store, err := newOAuthFileStore(path)
-	if err != nil {
-		return nil, err
-	}
-	return &FileGrantSessionStore{store: store}, nil
-}
+type grantStore struct{ *fileStore }
 
-// AuthnSessionStore returns the authn session manager backed by this file.
-func (s *FileOAuthStore) AuthnSessionStore() *FileAuthnSessionStore {
-	return &FileAuthnSessionStore{store: s.store}
-}
+var (
+	_ goidc.AuthnSessionManager = authnStore{}
+	_ goidc.GrantSessionManager = grantStore{}
+)
 
-// GrantSessionStore returns the grant session manager backed by this file.
-func (s *FileOAuthStore) GrantSessionStore() *FileGrantSessionStore {
-	return &FileGrantSessionStore{store: s.store}
-}
-
-func newOAuthFileStore(path string) (*oauthFileStore, error) {
-	store := &oauthFileStore{
+func openFileStore(path string) (*fileStore, error) {
+	s := &fileStore{
 		path:          path,
 		authnSessions: make(map[string]*goidc.AuthnSession),
 		grantSessions: make(map[string]*goidc.GrantSession),
 	}
-	if err := store.load(); err != nil {
-		return nil, err
-	}
-	return store, nil
-}
 
-func (s *oauthFileStore) load() error {
-	data, err := os.ReadFile(s.path)
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		s.reindexGrantsLocked()
+		return s, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var file oauthSessionFile
 	if err := json.Unmarshal(data, &file); err != nil {
-		return err
+		return nil, err
 	}
-
 	if file.AuthnSessions != nil {
 		s.authnSessions = file.AuthnSessions
 	}
@@ -109,13 +74,13 @@ func (s *oauthFileStore) load() error {
 		s.grantSessions = file.GrantSessions
 	}
 	s.pruneExpiredLocked()
-	s.reindexGrantsLocked()
-	return os.Chmod(s.path, oauthFileMode)
+	return s, os.Chmod(path, oauthFileMode)
 }
 
 // pruneExpiredLocked drops expired sessions so they cannot pin the store
-// against the size cap. Callers must hold the write lock.
-func (s *oauthFileStore) pruneExpiredLocked() {
+// against the size cap, and rebuilds the grant indexes so they never point at
+// a dropped session. Callers must hold the write lock.
+func (s *fileStore) pruneExpiredLocked() {
 	for id, session := range s.authnSessions {
 		if session.IsExpired() {
 			delete(s.authnSessions, id)
@@ -126,12 +91,13 @@ func (s *oauthFileStore) pruneExpiredLocked() {
 			delete(s.grantSessions, id)
 		}
 	}
+	s.reindexGrantsLocked()
 }
 
 // reindexGrantsLocked rebuilds the token lookup indexes. Sessions are capped
 // at maxOAuthSessionSet, so a full rebuild on (rare) writes keeps the (hot)
 // reads O(1) without per-entry bookkeeping. Callers must hold the write lock.
-func (s *oauthFileStore) reindexGrantsLocked() {
+func (s *fileStore) reindexGrantsLocked() {
 	s.grantsByTokenID = make(map[string]*goidc.GrantSession, len(s.grantSessions))
 	s.grantsByRefreshToken = make(map[string]*goidc.GrantSession, len(s.grantSessions))
 	for _, gs := range s.grantSessions {
@@ -144,154 +110,7 @@ func (s *oauthFileStore) reindexGrantsLocked() {
 	}
 }
 
-// Save persists an authentication session.
-func (s *FileAuthnSessionStore) Save(_ context.Context, session *goidc.AuthnSession) error {
-	s.store.mu.Lock()
-	defer s.store.mu.Unlock()
-
-	s.store.pruneExpiredLocked()
-	if _, exists := s.store.authnSessions[session.ID]; !exists && len(s.store.authnSessions) >= maxOAuthSessionSet {
-		deleteOldest(s.store.authnSessions, func(session *goidc.AuthnSession) int {
-			return session.CreatedAtTimestamp
-		})
-	}
-
-	cloned, err := cloneSession(session)
-	if err != nil {
-		return err
-	}
-	s.store.authnSessions[session.ID] = cloned
-	s.store.reindexGrantsLocked()
-	return s.store.persistLocked()
-}
-
-// SessionByCallbackID retrieves an authentication session by callback ID.
-func (s *FileAuthnSessionStore) SessionByCallbackID(_ context.Context, callbackID string) (*goidc.AuthnSession, error) {
-	return s.firstSession(func(session *goidc.AuthnSession) bool {
-		return session.CallbackID == callbackID
-	})
-}
-
-// SessionByAuthCode retrieves an authentication session by authorization code.
-func (s *FileAuthnSessionStore) SessionByAuthCode(_ context.Context, authorizationCode string) (*goidc.AuthnSession, error) {
-	return s.firstSession(func(session *goidc.AuthnSession) bool {
-		return session.AuthCode == authorizationCode
-	})
-}
-
-// SessionByPushedAuthReqID retrieves an authentication session by pushed authorization request ID.
-func (s *FileAuthnSessionStore) SessionByPushedAuthReqID(_ context.Context, id string) (*goidc.AuthnSession, error) {
-	return s.firstSession(func(session *goidc.AuthnSession) bool {
-		return session.PushedAuthReqID == id
-	})
-}
-
-// SessionByCIBAAuthID retrieves an authentication session by CIBA auth ID.
-func (s *FileAuthnSessionStore) SessionByCIBAAuthID(_ context.Context, id string) (*goidc.AuthnSession, error) {
-	return s.firstSession(func(session *goidc.AuthnSession) bool {
-		return session.CIBAAuthID == id
-	})
-}
-
-// Delete removes an authentication session by ID.
-func (s *FileAuthnSessionStore) Delete(_ context.Context, id string) error {
-	s.store.mu.Lock()
-	defer s.store.mu.Unlock()
-
-	delete(s.store.authnSessions, id)
-	return s.store.persistLocked()
-}
-
-func (s *FileAuthnSessionStore) firstSession(condition func(*goidc.AuthnSession) bool) (*goidc.AuthnSession, error) {
-	s.store.mu.RLock()
-	defer s.store.mu.RUnlock()
-
-	for _, session := range s.store.authnSessions {
-		if condition(session) {
-			return cloneSession(session)
-		}
-	}
-	return nil, errors.New("entity not found")
-}
-
-// Save persists a grant session.
-func (s *FileGrantSessionStore) Save(_ context.Context, grantSession *goidc.GrantSession) error {
-	s.store.mu.Lock()
-	defer s.store.mu.Unlock()
-
-	s.store.pruneExpiredLocked()
-	if _, exists := s.store.grantSessions[grantSession.ID]; !exists && len(s.store.grantSessions) >= maxOAuthSessionSet {
-		deleteOldest(s.store.grantSessions, func(session *goidc.GrantSession) int {
-			return session.CreatedAtTimestamp
-		})
-	}
-
-	cloned, err := cloneGrantSession(grantSession)
-	if err != nil {
-		return err
-	}
-	s.store.grantSessions[grantSession.ID] = cloned
-	s.store.reindexGrantsLocked()
-	return s.store.persistLocked()
-}
-
-// SessionByTokenID retrieves a grant session by access token ID.
-func (s *FileGrantSessionStore) SessionByTokenID(_ context.Context, tokenID string) (*goidc.GrantSession, error) {
-	return s.indexedSession(s.store.grantsByTokenID, tokenID)
-}
-
-// SessionByRefreshToken retrieves a grant session by refresh token.
-func (s *FileGrantSessionStore) SessionByRefreshToken(_ context.Context, token string) (*goidc.GrantSession, error) {
-	return s.indexedSession(s.store.grantsByRefreshToken, token)
-}
-
-func (s *FileGrantSessionStore) indexedSession(index map[string]*goidc.GrantSession, key string) (*goidc.GrantSession, error) {
-	s.store.mu.RLock()
-	defer s.store.mu.RUnlock()
-
-	if key != "" {
-		if gs, ok := index[key]; ok {
-			return cloneGrantSession(gs)
-		}
-	}
-	return nil, errors.New("entity not found")
-}
-
-// Delete removes a grant session by ID.
-func (s *FileGrantSessionStore) Delete(_ context.Context, id string) error {
-	s.store.mu.Lock()
-	defer s.store.mu.Unlock()
-
-	delete(s.store.grantSessions, id)
-	s.store.reindexGrantsLocked()
-	return s.store.persistLocked()
-}
-
-// DeleteByAuthCode removes a grant session associated with an authorization code.
-func (s *FileGrantSessionStore) DeleteByAuthCode(ctx context.Context, code string) error {
-	grantSession, err := s.firstSession(func(gs *goidc.GrantSession) bool {
-		return gs.AuthCode == code
-	})
-	if err != nil {
-		return nil
-	}
-
-	return s.Delete(ctx, grantSession.ID)
-}
-
-func (s *FileGrantSessionStore) firstSession(condition func(*goidc.GrantSession) bool) (*goidc.GrantSession, error) {
-	s.store.mu.RLock()
-	defer s.store.mu.RUnlock()
-
-	for _, grantSession := range s.store.grantSessions {
-		if condition(grantSession) {
-			return cloneGrantSession(grantSession)
-		}
-	}
-	return nil, errors.New("entity not found")
-}
-
-func (s *oauthFileStore) persistLocked() error {
+func (s *fileStore) persistLocked() error {
 	data, err := json.MarshalIndent(oauthSessionFile{
 		AuthnSessions: s.authnSessions,
 		GrantSessions: s.grantSessions,
@@ -299,15 +118,116 @@ func (s *oauthFileStore) persistLocked() error {
 	if err != nil {
 		return err
 	}
+	return atomicfile.Write(s.path, data, oauthFileMode)
+}
 
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, oauthFileMode); err != nil {
+// put stores a copy of session under id, evicting the oldest session when a
+// new id would exceed the cap. Callers must hold the write lock.
+func put[T any](s *fileStore, sessions map[string]*T, id string, session *T, createdAt func(*T) int) error {
+	s.pruneExpiredLocked()
+	if _, exists := sessions[id]; !exists && len(sessions) >= maxOAuthSessionSet {
+		deleteOldest(sessions, createdAt)
+	}
+	cloned, err := clone(session)
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	sessions[id] = cloned
+	return nil
+}
+
+func first[T any](s *fileStore, sessions map[string]*T, match func(*T) bool) (*T, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, session := range sessions {
+		if match(session) {
+			return clone(session)
+		}
+	}
+	return nil, errNotFound
+}
+
+func (s authnStore) Save(_ context.Context, session *goidc.AuthnSession) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := put(s.fileStore, s.authnSessions, session.ID, session, func(as *goidc.AuthnSession) int { return as.CreatedAtTimestamp }); err != nil {
 		return err
 	}
-	return os.Chmod(s.path, oauthFileMode)
+	return s.persistLocked()
+}
+
+func (s authnStore) SessionByCallbackID(_ context.Context, callbackID string) (*goidc.AuthnSession, error) {
+	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.CallbackID == callbackID })
+}
+
+func (s authnStore) SessionByAuthCode(_ context.Context, code string) (*goidc.AuthnSession, error) {
+	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.AuthCode == code })
+}
+
+func (s authnStore) SessionByPushedAuthReqID(_ context.Context, id string) (*goidc.AuthnSession, error) {
+	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.PushedAuthReqID == id })
+}
+
+func (s authnStore) SessionByCIBAAuthID(_ context.Context, id string) (*goidc.AuthnSession, error) {
+	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.CIBAAuthID == id })
+}
+
+func (s authnStore) Delete(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.authnSessions, id)
+	return s.persistLocked()
+}
+
+func (s grantStore) Save(_ context.Context, session *goidc.GrantSession) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := put(s.fileStore, s.grantSessions, session.ID, session, func(gs *goidc.GrantSession) int { return gs.CreatedAtTimestamp }); err != nil {
+		return err
+	}
+	s.reindexGrantsLocked()
+	return s.persistLocked()
+}
+
+func (s grantStore) SessionByTokenID(_ context.Context, tokenID string) (*goidc.GrantSession, error) {
+	return s.indexed(s.grantsByTokenID, tokenID)
+}
+
+func (s grantStore) SessionByRefreshToken(_ context.Context, token string) (*goidc.GrantSession, error) {
+	return s.indexed(s.grantsByRefreshToken, token)
+}
+
+func (s grantStore) indexed(index map[string]*goidc.GrantSession, key string) (*goidc.GrantSession, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if gs, ok := index[key]; ok && key != "" {
+		return clone(gs)
+	}
+	return nil, errNotFound
+}
+
+func (s grantStore) Delete(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.grantSessions, id)
+	s.reindexGrantsLocked()
+	return s.persistLocked()
+}
+
+// DeleteByAuthCode removes the grant session issued for an authorization code;
+// a code without one is not an error.
+func (s grantStore) DeleteByAuthCode(ctx context.Context, code string) error {
+	gs, err := first(s.fileStore, s.grantSessions, func(gs *goidc.GrantSession) bool { return gs.AuthCode == code })
+	if err != nil {
+		return nil
+	}
+	return s.Delete(ctx, gs.ID)
 }
 
 func deleteOldest[T any](sessions map[string]*T, createdAt func(*T) int) {
@@ -322,7 +242,8 @@ func deleteOldest[T any](sessions map[string]*T, createdAt func(*T) int) {
 	delete(sessions, oldestID)
 }
 
-func cloneSession(session *goidc.AuthnSession) (*goidc.AuthnSession, error) {
+// clone deep-copies a session so callers can never mutate stored state.
+func clone[T any](session *T) (*T, error) {
 	if session == nil {
 		return nil, nil
 	}
@@ -330,27 +251,9 @@ func cloneSession(session *goidc.AuthnSession) (*goidc.AuthnSession, error) {
 	if err != nil {
 		return nil, err
 	}
-	var clone goidc.AuthnSession
-	if err := json.Unmarshal(data, &clone); err != nil {
+	var c T
+	if err := json.Unmarshal(data, &c); err != nil {
 		return nil, err
 	}
-	return &clone, nil
+	return &c, nil
 }
-
-func cloneGrantSession(grantSession *goidc.GrantSession) (*goidc.GrantSession, error) {
-	if grantSession == nil {
-		return nil, nil
-	}
-	data, err := json.Marshal(grantSession)
-	if err != nil {
-		return nil, err
-	}
-	var clone goidc.GrantSession
-	if err := json.Unmarshal(data, &clone); err != nil {
-		return nil, err
-	}
-	return &clone, nil
-}
-
-var _ goidc.AuthnSessionManager = (*FileAuthnSessionStore)(nil)
-var _ goidc.GrantSessionManager = (*FileGrantSessionStore)(nil)

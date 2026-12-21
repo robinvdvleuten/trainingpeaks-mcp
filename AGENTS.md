@@ -4,7 +4,7 @@ This document provides context for AI agents working on this codebase.
 
 ## Project Overview
 
-**TrainingPeaks MCP** is a Model Context Protocol (MCP) server that exposes TrainingPeaks fitness data to AI assistants (Claude, Cursor, etc.). It provides 15 tools for accessing workouts, performance metrics, peaks/PRs, equipment, events, and settings.
+**TrainingPeaks MCP** is a Model Context Protocol (MCP) server that exposes TrainingPeaks fitness data to AI assistants (Claude, Cursor, etc.). It provides read-only tools for accessing workouts, performance metrics, peaks/PRs, equipment, events, and settings (registered in `mcp/tools.go`).
 
 ### Tech Stack
 
@@ -20,27 +20,25 @@ This document provides context for AI agents working on this codebase.
 ## Architecture
 
 ```
-main.go                    # Entry point, wiring only
+main.go                    # Entry point: CLI, env, and the one credentials → MCP server wiring
 ├── server/
-│   └── server.go          # HTTP server with MCP + OIDC endpoints
+│   ├── server.go          # HTTP routes: /sse (OAuth), /mcp, metadata, /health; auth server mounted at /
+│   └── mcp.go             # /mcp: per-credential server cache (401 vs 503, rejection TTL)
 ├── oauth/
-│   └── oauth.go           # OIDC provider (luikyv/go-oidc wrapper)
+│   ├── oauth.go           # Authorization server: fixed client, scopes, endpoints, RFC 8414 metadata
+│   └── store.go           # File-backed OAuth session store
 ├── mcp/
-│   ├── server.go          # MCP server setup with WithLogger option
-│   └── tools.go           # 15 tool handlers (thin wrappers)
-├── api/
-│   ├── api.go             # Client with 9 services
-│   ├── types.go           # Domain types (User, Workout, etc.)
-│   ├── user.go            # UserService
-│   ├── workouts.go        # WorkoutsService
-│   ├── performance.go     # PerformanceService (CTL/ATL/TSB)
-│   ├── peaks.go           # PeaksService (PRs)
-│   ├── equipment.go       # EquipmentService
-│   ├── events.go          # EventsService
-│   ├── settings.go        # SettingsService
-│   └── calendar.go        # CalendarService
-└── session/
-    └── session.go         # Browser-based token capture
+│   ├── server.go          # MCP server setup
+│   ├── tools.go           # Tool registration (thin wrappers, all read-only)
+│   └── weekly_summary.go  # Composed get_weekly_summary tool
+├── api/                   # One file per service, holding its endpoints and the types they return
+│   ├── api.go             # Client and options
+│   ├── http.go            # Requests to tpapi.trainingpeaks.com and api.peakswaresb.com
+│   └── raw.go             # Helpers for reading irregular JSON decoded into `any`
+├── session/
+│   ├── session.go         # Browser-based token capture, Credentials.Key()
+│   └── store.go           # Token file store
+└── internal/atomicfile/   # Atomic owner-only writes for token/session files
 ```
 
 ### Key Design Principles
@@ -48,7 +46,8 @@ main.go                    # Entry point, wiring only
 1. **Separation of concerns**: `api/` has zero MCP knowledge, `mcp/` only handles protocol, `server/` handles HTTP
 2. **1:1 tool mapping**: Each MCP tool maps to exactly one API method
 3. **Thin wrappers**: MCP handlers only delegate to API client, no business logic
-4. **Options pattern**: `api.NewClient()`, `mcp.NewServer()`, and `server.NewServer()` all use functional options
+4. **Constructors**: `api.NewClient(ts, ...)`, `mcp.NewServer(client, ...)` and `server.NewServer(...)` take required dependencies positionally and optional settings as functional options
+5. **Derived fields on decode**: fields computed from a payload (`WorkoutSummary.Sport`/`Targets`, `RaceEvent.DistanceKm`) are set in the type's `UnmarshalJSON`, so every endpoint returning the type gets them
 
 ## Running the Server
 
@@ -63,6 +62,7 @@ export TP_PASSWORD="your-trainingpeaks-password"
 
 # For SSE mode (ChatGPT), also required:
 export OAUTH_CLIENT_ID="chatgpt-mcp-client"  # Pre-registered client ID
+export OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)"  # PEM RSA key that signs OAuth tokens
 
 # Default: serve via stdin/stdout
 go run .
@@ -78,7 +78,7 @@ go build -o trainingpeaks-mcp .
 ### SSE Mode (ChatGPT Integration)
 
 ```bash
-# Serve via HTTP/SSE (requires OAUTH_CLIENT_ID)
+# Serve via HTTP/SSE (requires OAUTH_CLIENT_ID and OAUTH_PRIVATE_KEY)
 ./trainingpeaks-mcp sse
 
 # Configure host/port
@@ -102,10 +102,11 @@ The SSE server listens on `http://localhost:8080` by default, with MCP endpoint 
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `/sse` | Bearer token | OAuth-protected MCP endpoint for claude.ai/ChatGPT (uses go-sdk NewStreamableHTTPHandler, stateless; the path name is historical — the legacy SSE transport was removed) |
+| `/sse` | Bearer token | OAuth-protected MCP endpoint for claude.ai/ChatGPT (uses go-sdk NewStreamableHTTPHandler, stateful — Claude Desktop needs the GET stream; the path name is historical — the legacy SSE transport was removed) |
 | `/mcp` | HTTP Basic (TrainingPeaks username/password) | Streamable HTTP endpoint; each request brings its own credentials (uses go-sdk NewStreamableHTTPHandler, stateless) |
 | `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
-| `/.well-known/openid-configuration` | None | OIDC Discovery (RFC 8414) |
+| `/.well-known/oauth-authorization-server` | None | OAuth 2.0 Authorization Server Metadata (RFC 8414) |
+| `/.well-known/openid-configuration` | None | OIDC Discovery |
 | `/.well-known/jwks.json` | None | JSON Web Key Set for token verification |
 | `/authorize` | None | OAuth 2.0 Authorization endpoint |
 | `/token` | None | OAuth 2.0 Token endpoint |
@@ -142,13 +143,14 @@ Unlike `/sse` (single global account, OAuth-gated), `/mcp` is multi-tenant: ever
 carries a TrainingPeaks username/password via HTTP Basic auth. `server/mcp.go` holds an
 `mcpProvider` that resolves a credential to a cached `*mcp.Server` — one browser login per
 distinct credential, deduped across concurrent first-requests via `singleflight`. The cache
-is keyed by `sha256(user \x00 pass)`, so a cache hit is only possible for the correct
-password (keying by username alone would be an auth bypass). Credentials are validated in
-the handler (which can return `401`) and the resolved server is passed to the streamable
-transport through the request context. It reuses `session.NewTokenSource` → `api.NewClient`
-→ `mcp.NewServer` unchanged; no OAuth/OIDC involvement. Each credential's tokens are
-persisted under `SESSION_DIR` (keyed by the credential hash), so restarts reuse cached
-sessions instead of forcing a browser login.
+is keyed by `session.Credentials.Key()` (`sha256(user \x00 pass)`), so a cache hit is only
+possible for the correct password (keying by username alone would be an auth bypass).
+Credentials are validated in the handler (which can return `401`) and the resolved server is
+passed to the streamable transport through the request context. `server` does not build
+servers itself: `main.go` passes a `server.CredentialServers` builder that uses the same
+`newTrainingPeaksServer` wiring as the global account; no OAuth/OIDC involvement. Each
+credential's tokens are persisted under `SESSION_DIR/<Credentials.Key()>.json`, so restarts
+reuse cached sessions instead of forcing a browser login.
 
 ### Startup and authentication timing
 
@@ -194,30 +196,12 @@ Configure the MCP connector with:
 
 **Note:** Set `APP_URL` to your public HTTPS URL in production. This URL must exactly match how clients access the server externally.
 
-## MCP Tools (15 total)
+## MCP Tools
 
-### No athleteId required
-| Tool | Description |
-|------|-------------|
-| `get_user` | Get current user profile |
-| `get_workout_types` | Get master list of workout types |
-
-### Requires athleteId
-| Tool | Description |
-|------|-------------|
-| `get_workouts` | List workouts in date range |
-| `get_workout` | Get single workout summary |
-| `get_workout_details` | Get workout zones, mean-maxes, and file info |
-| `get_workout_detail_data` | Get detailed workout stats including native fields like `powerPulseDecoupling` |
-| `get_performance_data` | Get CTL/ATL/TSB metrics |
-| `get_peaks` | Get peaks for sport+type |
-| `get_all_peaks` | Get all peaks for sport |
-| `get_personalrecord_workout` | Get PRs from specific workout |
-| `get_equipment` | List bikes, shoes, etc. |
-| `get_events` | List races and events |
-| `get_settings` | Get training zones, profile |
-| `get_availability` | Get availability periods |
-| `get_calendar_notes` | Get calendar notes |
+Tools are registered in `mcp/tools.go`; all are read-only (`addTool` sets the annotations).
+Most require `athleteId` (from `get_user`); `get_user`, `get_workout_types`, the library
+tools, `get_groups`/`get_athletes_in_group` (coach-scoped) and `search_exercises` (offline)
+do not.
 
 ---
 
@@ -408,7 +392,7 @@ go test ./...
 go test ./api/...
 
 # Start SSE server (in one terminal)
-TP_USERNAME=test TP_PASSWORD=test OAUTH_CLIENT_ID=test-client go run . sse
+TP_USERNAME=test TP_PASSWORD=test OAUTH_CLIENT_ID=test-client OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)" go run . sse
 
 # Test OIDC discovery
 curl http://localhost:8080/.well-known/openid-configuration
@@ -428,7 +412,7 @@ Before adding a new tool, check whether the data already belongs to an existing 
 1. For a 1:1 TrainingPeaks endpoint tool, add a method to the appropriate service in `api/`
 2. Create input struct in `mcp/tools.go` (json tags only, no jsonschema)
 3. If return is slice/primitive, create output wrapper struct
-4. Add `mcp.AddTool()` call in the appropriate `register*Tools()` function
+4. Add an `addTool(...)` call in the appropriate `register*Tools()` function
 5. Update tool descriptions to mention required parameters
 
 For composed/convenience tools that combine multiple existing API calls (for example, a weekly summary combining workouts and performance data), keep the composition in the MCP layer. The `api/` package should reflect real TrainingPeaks endpoints rather than synthetic aggregates.
@@ -466,7 +450,7 @@ mux.HandleFunc("/health", healthHandler)  // Add new endpoints here
 | MCP server | `mcp/server.go` |
 | Tool handlers | `mcp/tools.go` |
 | API client | `api/api.go` |
-| Domain types | `api/types.go` |
+| Domain types | Next to their service, e.g. `api/workouts.go` |
 | Session | `session/session.go` |
 
 ## Dependencies

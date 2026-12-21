@@ -2,8 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"strconv"
 )
 
 // PerformanceService handles performance metrics (CTL/ATL/TSB).
@@ -39,27 +39,9 @@ func (s *PerformanceService) GetData(ctx context.Context, athleteID int, startDa
 		WorkoutTypes: []int{},
 	}
 
-	var raw any
-	if err := s.client.do(ctx, "POST", endpoint, body, &raw); err != nil {
+	var data PerformanceDataResponse
+	if err := s.client.do(ctx, "POST", endpoint, body, &data.Data); err != nil {
 		return nil, err
-	}
-
-	data := PerformanceDataResponse{}
-	switch v := raw.(type) {
-	case []any:
-		for _, item := range v {
-			if m, ok := item.(map[string]any); ok {
-				data.Data = append(data.Data, performanceDataPointFromMap(m))
-			}
-		}
-	case map[string]any:
-		if items, ok := v["data"].([]any); ok {
-			for _, item := range items {
-				if m, ok := item.(map[string]any); ok {
-					data.Data = append(data.Data, performanceDataPointFromMap(m))
-				}
-			}
-		}
 	}
 
 	return &data, nil
@@ -79,38 +61,41 @@ type performanceDataRequest struct {
 	WorkoutTypes []int `json:"workoutTypes"`
 }
 
-func performanceDataPointFromMap(m map[string]any) PerformanceDataPoint {
-	point := PerformanceDataPoint{
-		CTL:        optionalFloat(m["ctl"]),
-		ATL:        optionalFloat(m["atl"]),
-		TSB:        optionalFloat(m["tsb"]),
-		TSSActual:  optionalFloat(m["tssActual"]),
-		TSSPlanned: optionalFloat(m["tssPlanned"]),
-		IFActual:   optionalFloat(m["ifActual"]),
-		IFPlanned:  optionalFloat(m["ifPlanned"]),
-	}
-	if workoutDay, ok := m["workoutDay"].(string); ok {
-		point.WorkoutDay = workoutDay
-	}
-	return point
+// PerformanceDataResponse represents the performance data endpoint payload.
+type PerformanceDataResponse struct {
+	Data []PerformanceDataPoint `json:"data"`
 }
 
-func optionalFloat(v any) *float64 {
-	switch value := v.(type) {
-	case nil:
-		return nil
-	case float64:
-		return &value
-	case string:
-		if value == "" || value == "NaN" {
-			return nil
-		}
-		parsed, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			return nil
-		}
-		return &parsed
-	default:
-		return nil
+// PerformanceDataPoint contains one day of TrainingPeaks performance metrics.
+// Missing, null, or NaN values are represented as nil; values are never estimated.
+type PerformanceDataPoint struct {
+	WorkoutDay string   `json:"workoutDay"`
+	CTL        *float64 `json:"ctl"`
+	ATL        *float64 `json:"atl"`
+	TSB        *float64 `json:"tsb"`
+	TSSActual  *float64 `json:"tssActual"`
+	TSSPlanned *float64 `json:"tssPlanned"`
+	IFActual   *float64 `json:"ifActual"`
+	IFPlanned  *float64 `json:"ifPlanned"`
+}
+
+// UnmarshalJSON reads each metric leniently: TrainingPeaks may send a metric
+// as null, a number, a numeric string or "NaN", and anything but a finite
+// number is reported as unavailable.
+func (p *PerformanceDataPoint) UnmarshalJSON(data []byte) error {
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
 	}
+	*p = PerformanceDataPoint{
+		WorkoutDay: stringFromAny(m["workoutDay"]),
+		CTL:        floatPtrFromAny(m["ctl"]),
+		ATL:        floatPtrFromAny(m["atl"]),
+		TSB:        floatPtrFromAny(m["tsb"]),
+		TSSActual:  floatPtrFromAny(m["tssActual"]),
+		TSSPlanned: floatPtrFromAny(m["tssPlanned"]),
+		IFActual:   floatPtrFromAny(m["ifActual"]),
+		IFPlanned:  floatPtrFromAny(m["ifPlanned"]),
+	}
+	return nil
 }

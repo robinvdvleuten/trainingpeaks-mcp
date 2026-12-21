@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -17,20 +18,24 @@ func TestUserService_Get(t *testing.T) {
 	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		testHeader(t, r, "Authorization", "Bearer test-token")
+		// Keys mirror the captured /users/v3/user payload.
 		fmt.Fprint(w, `{
 			"user": {
 				"userId": 123,
+				"personId": 123,
 				"firstName": "John",
 				"lastName": "Doe",
 				"email": "john@example.com",
-				"dateOfBirth": "1990-01-15",
+				"birthday": "1990-01-15",
 				"gender": "Male",
-				"countryCode": "US",
-				"timezone": "America/New_York"
+				"country": "US",
+				"timeZone": "America/New_York",
+				"settings": {"account": {"isPremium": true}},
+				"athletes": [
+					{"athleteId": 456, "firstName": "John", "lastName": "Doe"}
+				]
 			},
-			"athletes": [
-				{"athleteId": 456, "isPremium": true}
-			]
+			"accountStatus": {}
 		}`)
 	})
 
@@ -69,9 +74,9 @@ func TestUserService_Get_NoAthletes(t *testing.T) {
 				"userId": 789,
 				"firstName": "Jane",
 				"lastName": "Smith",
-				"email": "jane@example.com"
-			},
-			"athletes": []
+				"email": "jane@example.com",
+				"athletes": []
+			}
 		}`)
 	})
 
@@ -103,7 +108,8 @@ func TestUserService_Get_Error(t *testing.T) {
 		t.Fatal("User.Get should have returned an error")
 	}
 
-	if !IsUnauthorized(err) {
-		t.Errorf("Expected unauthorized error, got: %v", err)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusUnauthorized || apiErr.Message != "Invalid token" {
+		t.Errorf("Expected 401 Invalid token error, got: %v", err)
 	}
 }

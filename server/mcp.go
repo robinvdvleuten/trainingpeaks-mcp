@@ -2,20 +2,14 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
-	mcpserver "github.com/robinvdvleuten/trainingpeaks-mcp/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 	"golang.org/x/sync/singleflight"
 )
@@ -37,18 +31,14 @@ func serverFromContext(ctx context.Context) *gomcp.Server {
 // server per distinct credential so a headless-Chrome login happens only once.
 type mcpProvider struct {
 	logger *slog.Logger
-
-	// build turns a credential into a ready MCP server. It performs the
-	// TrainingPeaks login and returns an error for invalid credentials. It is a
-	// field so tests can substitute a fake that does not launch a browser.
-	build func(session.Credentials) (*gomcp.Server, error)
+	build  CredentialServers
 
 	mu      sync.Mutex
-	servers map[string]*gomcp.Server // key: credKey(user, pass)
+	servers map[string]*gomcp.Server // key: Credentials.Key()
 	// rejected remembers credentials TrainingPeaks recently refused, so a
 	// misconfigured client retrying the same wrong password gets an instant
 	// 401 instead of burning a 60s browser login per attempt.
-	rejected map[string]time.Time // key: credKey → retry-allowed-after
+	rejected map[string]time.Time // key: Credentials.Key() → retry-allowed-after
 	sf       singleflight.Group   // dedupe concurrent first-logins per credential
 }
 
@@ -58,59 +48,20 @@ type mcpProvider struct {
 // valid again, e.g. after an account unlock) is not locked out for long.
 const invalidCredsTTL = 5 * time.Minute
 
-// newMCPProvider creates a provider whose build step logs in to TrainingPeaks
-// via a browser session (using chromePath when set) and registers the tools.
-// When sessionDir is set, each credential's tokens are persisted there (keyed
-// by the credential hash) so a restart reuses the cached session instead of
-// forcing a fresh browser login.
-func newMCPProvider(logger *slog.Logger, chromePath, sessionDir string) *mcpProvider {
-	p := &mcpProvider{
+func newMCPProvider(logger *slog.Logger, build CredentialServers) *mcpProvider {
+	return &mcpProvider{
 		logger:   logger,
+		build:    build,
 		servers:  make(map[string]*gomcp.Server),
 		rejected: make(map[string]time.Time),
 	}
-	p.build = func(creds session.Credentials) (*gomcp.Server, error) {
-		opts := []session.Option{
-			session.WithChromePath(chromePath),
-			session.WithLogger(logger),
-		}
-		if sessionDir != "" {
-			if err := os.MkdirAll(sessionDir, 0700); err != nil {
-				logger.Warn("failed to create session dir, tokens will not persist", "dir", sessionDir, "error", err)
-			} else {
-				path := filepath.Join(sessionDir, credKey(creds.Username, creds.Password)+".json")
-				opts = append(opts, session.WithTokenStore(session.NewFileTokenStore(path)))
-			}
-		}
-		ts := session.NewTokenSource(creds, opts...)
-		// Force authentication now so invalid credentials fail here rather than
-		// on the first tool call.
-		if _, err := ts.Token(); err != nil {
-			return nil, err
-		}
-		client, err := api.NewClient(api.WithTokenSource(ts), api.WithLogger(logger))
-		if err != nil {
-			return nil, err
-		}
-		return mcpserver.NewServer(client, mcpserver.WithLogger(logger.With("component", "mcp"))), nil
-	}
-	return p
-}
-
-// credKey binds a cache entry to the full credential, so a cache hit is only
-// possible for a caller who presented the correct password. Keying by username
-// alone would let anyone who knows a cached username reuse that user's session
-// with any password.
-func credKey(user, pass string) string {
-	sum := sha256.Sum256([]byte(user + "\x00" + pass))
-	return hex.EncodeToString(sum[:])
 }
 
 // server returns the cached MCP server for the given credentials, building (and
 // authenticating) one on first use. Concurrent first-calls for the same
 // credential share a single login via singleflight.
 func (p *mcpProvider) server(creds session.Credentials) (*gomcp.Server, error) {
-	key := credKey(creds.Username, creds.Password)
+	key := creds.Key()
 
 	v, err, _ := p.sf.Do(key, func() (any, error) {
 		p.mu.Lock()
@@ -137,9 +88,6 @@ func (p *mcpProvider) server(creds session.Credentials) (*gomcp.Server, error) {
 
 		p.mu.Lock()
 		delete(p.rejected, key)
-		p.mu.Unlock()
-
-		p.mu.Lock()
 		p.servers[key] = s
 		p.mu.Unlock()
 		return s, nil

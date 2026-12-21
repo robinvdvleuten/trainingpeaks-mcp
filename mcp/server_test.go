@@ -18,10 +18,7 @@ import (
 func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	t.Parallel()
 
-	apiClient, err := api.NewClient(api.WithToken(&oauth2.Token{AccessToken: "test-token"}))
-	if err != nil {
-		t.Fatalf("api.NewClient returned error: %v", err)
-	}
+	apiClient := api.NewClient(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token"}))
 
 	serverTransport, clientTransport := mcpsdk.NewInMemoryTransports()
 	server := NewServer(apiClient)
@@ -48,10 +45,8 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	}
 
 	tools := make(map[string]bool, len(result.Tools))
-	descriptions := make(map[string]string, len(result.Tools))
 	for _, tool := range result.Tools {
 		tools[tool.Name] = true
-		descriptions[tool.Name] = tool.Description
 
 		if tool.Annotations == nil {
 			t.Fatalf("tool %q annotations are nil", tool.Name)
@@ -118,21 +113,6 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		t.Fatalf("registered %d tools, want %d: %v", len(tools), len(want), tools)
 	}
 
-	for _, name := range []string{"get_athlete_id", "get_workout_peaks"} {
-		if tools[name] {
-			t.Fatalf("removed tool %q is still registered", name)
-		}
-	}
-	for _, name := range []string{"get_workouts", "get_workout"} {
-		description := descriptions[name]
-		if !strings.Contains(description, "planned targets") {
-			t.Fatalf("tool %q description %q does not mention planned targets", name, description)
-		}
-		if !strings.Contains(description, "structure") {
-			t.Fatalf("tool %q description %q does not mention structure", name, description)
-		}
-	}
-
 	cancel()
 	if err := <-errc; err != nil && err != context.Canceled {
 		t.Fatalf("server.Connect returned error: %v", err)
@@ -146,10 +126,7 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 func TestToolSchemasHaveNoBooleanSubschemas(t *testing.T) {
 	t.Parallel()
 
-	apiClient, err := api.NewClient(api.WithToken(&oauth2.Token{AccessToken: "test-token"}))
-	if err != nil {
-		t.Fatalf("api.NewClient returned error: %v", err)
-	}
+	apiClient := api.NewClient(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token"}))
 	server := NewServer(apiClient)
 
 	session, cleanup := connectTestClient(t, server)
@@ -208,7 +185,7 @@ func TestAddToolLogsSuccessfulCall(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
 
-	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"}, readOnlyToolAnnotations(),
+	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"},
 		func(ctx context.Context, req *mcpsdk.CallToolRequest, input struct{}) (
 			*mcpsdk.CallToolResult, *logToolOutput, error,
 		) {
@@ -250,7 +227,7 @@ func TestAddToolLogsFailedCall(t *testing.T) {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
 	handlerErr := errors.New("boom")
 
-	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"}, readOnlyToolAnnotations(),
+	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"},
 		func(ctx context.Context, req *mcpsdk.CallToolRequest, input struct{}) (
 			*mcpsdk.CallToolResult, *logToolOutput, error,
 		) {

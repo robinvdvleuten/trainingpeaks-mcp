@@ -9,7 +9,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func TestFileTokenStore_SaveCorrectsExistingFileMode(t *testing.T) {
+func TestTokenFile_SaveCorrectsExistingFileMode(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "session.json")
@@ -17,8 +17,7 @@ func TestFileTokenStore_SaveCorrectsExistingFileMode(t *testing.T) {
 		t.Fatalf("WriteFile returned error: %v", err)
 	}
 
-	store := NewFileTokenStore(path)
-	if err := store.Save(&oauth2.Token{
+	if err := tokenFile(path).Save(&oauth2.Token{
 		AccessToken:  "access",
 		RefreshToken: "refresh",
 		Expiry:       time.Now().Add(time.Hour),

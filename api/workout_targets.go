@@ -1,17 +1,6 @@
 package api
 
-func attachWorkoutTargets(workouts []WorkoutSummary) {
-	for i := range workouts {
-		attachWorkoutTarget(&workouts[i])
-	}
-}
-
-func attachWorkoutTarget(workout *WorkoutSummary) {
-	if workout == nil || len(workout.Structure) == 0 {
-		return
-	}
-	workout.Targets = parseWorkoutTargets(workout.Structure)
-}
+import "cmp"
 
 func parseWorkoutTargets(structure map[string]any) *WorkoutTargets {
 	rawBlocks, ok := asSlice(structure["structure"])
@@ -53,9 +42,8 @@ func parseWorkoutTargetBlock(block map[string]any) (WorkoutTargetStep, bool) {
 
 	if blockType == "repetition" {
 		step := WorkoutTargetStep{
-			Type:            "repetition",
-			Reps:            repetitionCount(block),
-			DurationSeconds: durationFromBlock(block),
+			WorkoutTargetChild: WorkoutTargetChild{Type: "repetition", DurationSeconds: durationFromBlock(block)},
+			Reps:               repetitionCount(block),
 		}
 		if name := stringPtrFromAny(block["name"]); name != nil {
 			step.Name = name
@@ -84,11 +72,11 @@ func parseWorkoutTargetBlock(block map[string]any) (WorkoutTargetStep, bool) {
 		return parseWorkoutTargetInnerStep(inner, durationFromBlock(block))
 	}
 
-	step := WorkoutTargetStep{
-		Type:            defaultString(blockType, "step"),
+	step := WorkoutTargetStep{WorkoutTargetChild: WorkoutTargetChild{
+		Type:            cmp.Or(blockType, "step"),
 		Name:            stringPtrFromAny(block["name"]),
 		DurationSeconds: durationFromBlock(block),
-	}
+	}}
 	for _, rawInner := range rawSteps {
 		inner, ok := asMap(rawInner)
 		if !ok {
@@ -111,23 +99,12 @@ func parseWorkoutTargetInnerStep(raw map[string]any, fallbackDuration *int) (Wor
 	if !ok {
 		return WorkoutTargetStep{}, false
 	}
-	return WorkoutTargetStep{
-		Type:            child.Type,
-		Name:            child.Name,
-		DurationSeconds: child.DurationSeconds,
-		IntensityMin:    child.IntensityMin,
-		IntensityMax:    child.IntensityMax,
-		CadenceMin:      child.CadenceMin,
-		CadenceMax:      child.CadenceMax,
-		IntensityClass:  child.IntensityClass,
-		OpenDuration:    child.OpenDuration,
-		Targets:         child.Targets,
-	}, true
+	return WorkoutTargetStep{WorkoutTargetChild: child}, true
 }
 
 func parseWorkoutTargetChildStep(raw map[string]any, fallbackDuration *int) (WorkoutTargetChild, bool) {
 	step := WorkoutTargetChild{
-		Type:            defaultString(stringFromAny(raw["type"]), "step"),
+		Type:            cmp.Or(stringFromAny(raw["type"]), "step"),
 		Name:            stringPtrFromAny(raw["name"]),
 		DurationSeconds: durationFromLength(raw["length"]),
 		IntensityClass:  stringPtrFromAny(raw["intensityClass"]),
@@ -213,77 +190,40 @@ func workoutTargetStepsDuration(steps []WorkoutTargetStep) (int, bool) {
 	return total, true
 }
 
-func asMap(value any) (map[string]any, bool) {
-	m, ok := value.(map[string]any)
-	return m, ok
+// WorkoutTargets contains normalized planned workout targets derived from structure.
+type WorkoutTargets struct {
+	PrimaryIntensityMetric        *string             `json:"primaryIntensityMetric,omitempty"`
+	PrimaryLengthMetric           *string             `json:"primaryLengthMetric,omitempty"`
+	PrimaryIntensityTargetOrRange *string             `json:"primaryIntensityTargetOrRange,omitempty"`
+	TotalDurationSeconds          *int                `json:"totalDurationSeconds,omitempty"`
+	Steps                         []WorkoutTargetStep `json:"steps,omitempty"`
 }
 
-func asSlice(value any) ([]any, bool) {
-	s, ok := value.([]any)
-	return s, ok
+// WorkoutTargetStep is a normalized planned workout step or repetition block.
+type WorkoutTargetStep struct {
+	WorkoutTargetChild
+	Reps  *int                 `json:"reps,omitempty"`
+	Steps []WorkoutTargetChild `json:"steps,omitempty"`
 }
 
-func stringPtrFromAny(value any) *string {
-	s := stringFromAny(value)
-	if s == "" {
-		return nil
-	}
-	return &s
+// WorkoutTargetChild is a planned step: a top-level step's own fields, or a
+// non-recursive child step inside a repetition block.
+type WorkoutTargetChild struct {
+	Type            string               `json:"type"`
+	Name            *string              `json:"name,omitempty"`
+	DurationSeconds *int                 `json:"durationSeconds,omitempty"`
+	IntensityMin    *float64             `json:"intensityMin,omitempty"`
+	IntensityMax    *float64             `json:"intensityMax,omitempty"`
+	CadenceMin      *float64             `json:"cadenceMin,omitempty"`
+	CadenceMax      *float64             `json:"cadenceMax,omitempty"`
+	IntensityClass  *string              `json:"intensityClass,omitempty"`
+	OpenDuration    *bool                `json:"openDuration,omitempty"`
+	Targets         []WorkoutTargetRange `json:"targets,omitempty"`
 }
 
-func stringFromAny(value any) string {
-	s, ok := value.(string)
-	if !ok {
-		return ""
-	}
-	return s
-}
-
-func boolPtrFromAny(value any) *bool {
-	b, ok := value.(bool)
-	if !ok {
-		return nil
-	}
-	return &b
-}
-
-func intPtrFromAny(value any) *int {
-	n, ok := numberFromAny(value)
-	if !ok {
-		return nil
-	}
-	i := int(n)
-	return &i
-}
-
-func floatPtrFromAny(value any) *float64 {
-	n, ok := numberFromAny(value)
-	if !ok {
-		return nil
-	}
-	return &n
-}
-
-func numberFromAny(value any) (float64, bool) {
-	switch v := value.(type) {
-	case float64:
-		return v, true
-	case float32:
-		return float64(v), true
-	case int:
-		return float64(v), true
-	case int64:
-		return float64(v), true
-	case int32:
-		return float64(v), true
-	default:
-		return 0, false
-	}
-}
-
-func defaultString(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
+// WorkoutTargetRange is one target range from a planned workout step.
+type WorkoutTargetRange struct {
+	Unit     *string  `json:"unit,omitempty"`
+	MinValue *float64 `json:"minValue,omitempty"`
+	MaxValue *float64 `json:"maxValue,omitempty"`
 }

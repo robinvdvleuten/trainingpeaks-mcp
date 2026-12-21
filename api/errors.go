@@ -20,15 +20,3 @@ func IsNotFound(err error) bool {
 	var e *Error
 	return errors.As(err, &e) && e.StatusCode == 404
 }
-
-// IsUnauthorized reports whether err is a 401 error.
-func IsUnauthorized(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.StatusCode == 401
-}
-
-// IsRateLimited reports whether err is a 429 error.
-func IsRateLimited(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.StatusCode == 429
-}

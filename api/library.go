@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"strconv"
+	"fmt"
 )
 
 // LibraryService handles workout library read endpoints.
@@ -25,7 +25,7 @@ func (s *LibraryService) GetLibraries(ctx context.Context) ([]map[string]any, er
 // GET /exerciselibrary/v2/libraries/{libraryId}/items
 func (s *LibraryService) GetLibraryItems(ctx context.Context, libraryID int) ([]map[string]any, error) {
 	var items []map[string]any
-	endpoint := "/exerciselibrary/v2/libraries/" + itoa(libraryID) + "/items"
+	endpoint := fmt.Sprintf("/exerciselibrary/v2/libraries/%d/items", libraryID)
 	if err := s.client.do(ctx, "GET", endpoint, nil, &items); err != nil {
 		return nil, err
 	}
@@ -38,8 +38,8 @@ func (s *LibraryService) GetLibraryItems(ctx context.Context, libraryID int) ([]
 // and filtered client-side.
 // GET /exerciselibrary/v2/libraries/{libraryId}/items
 func (s *LibraryService) GetLibraryItem(ctx context.Context, libraryID, itemID int) (map[string]any, error) {
-	// intFromAny returns 0 for missing ID keys, so a zero itemID would
-	// false-match any item without one.
+	// A missing ID key reads as 0, so a zero itemID would false-match any
+	// item without one.
 	if itemID <= 0 {
 		return nil, &Error{StatusCode: 400, Message: "itemId must be a positive integer"}
 	}
@@ -50,7 +50,7 @@ func (s *LibraryService) GetLibraryItem(ctx context.Context, libraryID, itemID i
 	}
 
 	for _, item := range items {
-		if intFromAny(item["exerciseLibraryItemId"]) == itemID || intFromAny(item["id"]) == itemID {
+		if idOf(item, "exerciseLibraryItemId") == itemID || idOf(item, "id") == itemID {
 			return item, nil
 		}
 	}
@@ -58,17 +58,7 @@ func (s *LibraryService) GetLibraryItem(ctx context.Context, libraryID, itemID i
 	return nil, &Error{StatusCode: 404, Message: "library item not found"}
 }
 
-func itoa(v int) string {
-	return strconv.Itoa(v)
-}
-
-func intFromAny(v any) int {
-	switch value := v.(type) {
-	case int:
-		return value
-	case float64:
-		return int(value)
-	default:
-		return 0
-	}
+func idOf(item map[string]any, key string) int {
+	n, _ := numberFromAny(item[key])
+	return int(n)
 }

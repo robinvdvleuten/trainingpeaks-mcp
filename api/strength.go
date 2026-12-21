@@ -25,7 +25,7 @@ func (s *StrengthService) List(ctx context.Context, athleteID int, startDate, en
 	}
 	var workouts []StrengthWorkoutSummary
 	endpoint := fmt.Sprintf("/rx/activity/v1/workouts/calendar/%d/%s/%s", athleteID, startDate, endDate)
-	if err := s.client.doAnalysis(ctx, "GET", endpoint, nil, &workouts); err != nil {
+	if err := s.client.doPeaksware(ctx, "GET", endpoint, nil, &workouts); err != nil {
 		return nil, err
 	}
 
@@ -40,7 +40,7 @@ func (s *StrengthService) Get(ctx context.Context, workoutID int) (*StrengthWork
 		Data StrengthWorkoutDetail `json:"data"`
 	}
 	endpoint := fmt.Sprintf("/rx/activity/v1/workouts/%d", workoutID)
-	if err := s.client.doAnalysis(ctx, "GET", endpoint, nil, &envelope); err != nil {
+	if err := s.client.doPeaksware(ctx, "GET", endpoint, nil, &envelope); err != nil {
 		return nil, err
 	}
 

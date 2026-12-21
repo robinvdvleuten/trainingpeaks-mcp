@@ -63,47 +63,24 @@ type coachInfo struct {
 	roster   map[int]string
 }
 
-// resolveCoachInfo fetches the coach's personId and athlete roster from
-// /users/v3/user. It tolerates both response shapes seen in the wild:
-// personId/athletes nested under "user", and at the top level.
+// resolveCoachInfo reads the token owner's personId (the coachId) and roster
+// from /users/v3/user.
 func (s *GroupsService) resolveCoachInfo(ctx context.Context) (*coachInfo, error) {
-	type rosterAthlete struct {
-		AthleteID int    `json:"athleteId"`
-		FirstName string `json:"firstName"`
-		LastName  string `json:"lastName"`
-	}
-	var resp struct {
-		User struct {
-			PersonID int             `json:"personId"`
-			Athletes []rosterAthlete `json:"athletes"`
-		} `json:"user"`
-		PersonID int             `json:"personId"`
-		Athletes []rosterAthlete `json:"athletes"`
-	}
-	if err := s.client.do(ctx, "GET", "/users/v3/user", nil, &resp); err != nil {
+	resp, err := fetchUser(ctx, s.client)
+	if err != nil {
 		return nil, err
 	}
-
-	personID := resp.User.PersonID
-	if personID == 0 {
-		personID = resp.PersonID
-	}
-	if personID == 0 {
+	if resp.User.PersonID == 0 {
 		return nil, errors.New("api: could not resolve coach personId (not a coach account?)")
 	}
 
-	athletes := resp.User.Athletes
-	if len(athletes) == 0 {
-		athletes = resp.Athletes
-	}
-	roster := make(map[int]string, len(athletes))
-	for _, a := range athletes {
+	roster := make(map[int]string, len(resp.User.Athletes))
+	for _, a := range resp.User.Athletes {
 		roster[a.AthleteID] = strings.TrimSpace(a.FirstName + " " + a.LastName)
 	}
-	return &coachInfo{personID: personID, roster: roster}, nil
+	return &coachInfo{personID: resp.User.PersonID, roster: roster}, nil
 }
 
-// tags fetches the coach's raw tags list.
 func (s *GroupsService) tags(ctx context.Context, coachID int) ([]coachTag, error) {
 	var tags []coachTag
 	endpoint := fmt.Sprintf(groupsTagsEndpoint, coachID)
@@ -179,8 +156,8 @@ func (s *GroupsService) GetGroupMembers(ctx context.Context, groupID int) (*Grou
 	}, nil
 }
 
-// groupAthleteSortKey lowercases the name for stable, case-insensitive sorting.
-// Athletes without a resolved name sort last (empty string would sort first).
+// groupAthleteSortKey sorts athletes without a resolved name last (an empty
+// string would sort first).
 func groupAthleteSortKey(a GroupAthlete) string {
 	if a.Name == nil {
 		return "￿"

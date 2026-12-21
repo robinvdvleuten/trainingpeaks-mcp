@@ -46,31 +46,6 @@ func TestPerformanceService_GetData(t *testing.T) {
 	}
 }
 
-func TestPerformanceService_GetData_WrappedResponse(t *testing.T) {
-	t.Parallel()
-	client, mux, teardown := setup(t)
-	defer teardown()
-
-	mux.HandleFunc("/fitness/v1/athletes/456/reporting/performancedata/2025-01-01/2025-01-07", func(w http.ResponseWriter, r *http.Request) {
-		// API sometimes returns wrapped response
-		fmt.Fprint(w, `{
-			"data": [
-				{"workoutDay": "2025-01-01", "ctl": 50, "atl": 45, "tsb": 5}
-			]
-		}`)
-	})
-
-	ctx := context.Background()
-	resp, err := client.Performance.GetData(ctx, 456, "2025-01-01", "2025-01-07", nil)
-	if err != nil {
-		t.Fatalf("Performance.GetData returned error: %v", err)
-	}
-
-	if len(resp.Data) != 1 {
-		t.Fatalf("Performance.GetData returned %d items, want 1", len(resp.Data))
-	}
-}
-
 func TestPerformanceService_GetData_StringValues(t *testing.T) {
 	t.Parallel()
 	client, mux, teardown := setup(t)

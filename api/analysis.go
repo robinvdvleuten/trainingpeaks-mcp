@@ -13,13 +13,13 @@ type AnalysisService struct {
 
 // GetWorkoutAnalysis retrieves summarized workout analysis data.
 // POST /workout-analysis/v1/analyze
-func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, workoutID int, opts ...WorkoutAnalysisOption) (*WorkoutAnalysis, error) {
+//
+// Raw time-series points are returned only when includeTimeSeries is set or
+// timeSeriesFields is non-empty; fields limit each point to time plus the
+// named fields.
+func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, workoutID int, includeTimeSeries bool, timeSeriesFields []string) (*WorkoutAnalysis, error) {
 	if err := validateAthleteID(athleteID); err != nil {
 		return nil, err
-	}
-	options := workoutAnalysisOptions{}
-	for _, opt := range opts {
-		opt(&options)
 	}
 
 	var raw struct {
@@ -36,17 +36,13 @@ func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, wor
 		"workoutId":       workoutID,
 		"viewingPersonId": athleteID,
 	}
-	if err := s.client.doAnalysis(ctx, "POST", "/workout-analysis/v1/analyze", body, &raw); err != nil {
-		switch {
-		case IsNotFound(err):
+	if err := s.client.doPeaksware(ctx, "POST", "/workout-analysis/v1/analyze", body, &raw); err != nil {
+		if IsNotFound(err) {
 			// TrainingPeaks returns 404 when a workout has no analysis (e.g. no
 			// recorded file / detailed data), not because the tool is broken.
 			return nil, fmt.Errorf("no analysis available for workout %d", workoutID)
-		case IsUnauthorized(err):
-			return nil, fmt.Errorf("unauthorized fetching analysis for workout %d", workoutID)
-		default:
-			return nil, err
 		}
+		return nil, err
 	}
 
 	analysis := &WorkoutAnalysis{
@@ -59,28 +55,11 @@ func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, wor
 		LapColumns:       raw.LapColumns,
 		TimeSeriesPoints: len(raw.Data),
 	}
-	if options.includeTimeSeries || len(options.timeSeriesFields) > 0 {
-		analysis.Data = filterTimeSeries(raw.Data, options.timeSeriesFields)
+	if includeTimeSeries || len(timeSeriesFields) > 0 {
+		analysis.Data = filterTimeSeries(raw.Data, timeSeriesFields)
 	}
 
 	return analysis, nil
-}
-
-type workoutAnalysisOptions struct {
-	includeTimeSeries bool
-	timeSeriesFields  []string
-}
-
-// WorkoutAnalysisOption configures workout analysis responses.
-type WorkoutAnalysisOption func(*workoutAnalysisOptions)
-
-// WithWorkoutAnalysisTimeSeries includes raw time-series points in the response.
-// When fields are provided, each point includes time plus only matching fields.
-func WithWorkoutAnalysisTimeSeries(fields ...string) WorkoutAnalysisOption {
-	return func(opts *workoutAnalysisOptions) {
-		opts.includeTimeSeries = true
-		opts.timeSeriesFields = fields
-	}
 }
 
 func filterTimeSeries(data []map[string]any, fields []string) []map[string]any {
@@ -109,4 +88,35 @@ func filterTimeSeries(data []map[string]any, fields []string) []map[string]any {
 	}
 
 	return filtered
+}
+
+// WorkoutAnalysis contains summarized workout analysis data from Peaksware.
+type WorkoutAnalysis struct {
+	WorkoutID        int               `json:"workoutId"`
+	StartTimestamp   *string           `json:"startTimestamp,omitempty"`
+	StopTimestamp    *string           `json:"stopTimestamp,omitempty"`
+	Totals           []AnalysisTotal   `json:"totals,omitempty"`
+	DataChannels     []AnalysisChannel `json:"dataChannels,omitempty"`
+	Data             []map[string]any  `json:"data,omitempty"`
+	LapData          []map[string]any  `json:"lapData,omitempty"`
+	LapColumns       []map[string]any  `json:"lapColumns,omitempty"`
+	TimeSeriesPoints int               `json:"timeSeriesPoints"`
+}
+
+// AnalysisTotal is a single total metric from workout analysis.
+type AnalysisTotal struct {
+	Name  string `json:"name"`
+	Value any    `json:"value,omitempty"`
+	Unit  string `json:"unit,omitempty"`
+}
+
+// AnalysisChannel describes one analysis data channel and its optional zone data.
+type AnalysisChannel struct {
+	Identifier *string          `json:"identifier,omitempty"`
+	Name       *string          `json:"name,omitempty"`
+	Unit       *string          `json:"unit,omitempty"`
+	Min        *float64         `json:"min,omitempty"`
+	Max        *float64         `json:"max,omitempty"`
+	Average    *float64         `json:"average,omitempty"`
+	Zones      []map[string]any `json:"zones,omitempty"`
 }

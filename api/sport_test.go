@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func intp(v int) *int { return &v }
 
@@ -47,15 +50,13 @@ func TestSportFromTypeValue(t *testing.T) {
 	}
 }
 
-func TestAttachSport(t *testing.T) {
+func TestWorkoutSummaryDecodeDerivesSport(t *testing.T) {
 	t.Parallel()
 
-	workouts := []WorkoutSummary{
-		{WorkoutTypeValueID: intp(3)},
-		{WorkoutTypeValueID: intp(9999)},
-		{WorkoutTypeValueID: nil},
+	var workouts []WorkoutSummary
+	if err := json.Unmarshal([]byte(`[{"workoutTypeValueId":3},{"workoutTypeValueId":9999},{}]`), &workouts); err != nil {
+		t.Fatal(err)
 	}
-	attachSports(workouts)
 
 	if workouts[0].Sport == nil || *workouts[0].Sport != "Run" {
 		t.Errorf("workouts[0].Sport = %v, want Run", workouts[0].Sport)

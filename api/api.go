@@ -2,10 +2,11 @@
 package api
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 // Client is the TrainingPeaks API client.
@@ -16,7 +17,6 @@ type Client struct {
 	Performance *PerformanceService
 	Metrics     *MetricsService
 	Peaks       *PeaksService
-	Files       *FilesService
 	Equipment   *EquipmentService
 	Events      *EventsService
 	Settings    *SettingsService
@@ -24,46 +24,55 @@ type Client struct {
 	Library     *LibraryService
 	Strength    *StrengthService
 	Groups      *GroupsService
-
-	http *httpClient
 }
 
-// NewClient creates a new TrainingPeaks API client.
-func NewClient(opts ...Option) (*Client, error) {
-	cfg := &config{
-		baseURL:         defaultBaseURL,
-		analysisBaseURL: defaultAnalysisBaseURL,
+// NewClient creates a TrainingPeaks API client authenticated by ts.
+func NewClient(ts oauth2.TokenSource, opts ...Option) *Client {
+	h := &httpClient{
+		baseURL:          defaultBaseURL,
+		peakswareBaseURL: defaultPeakswareBaseURL,
 		// Bounded overall timeout so a hung TrainingPeaks response can never
 		// wedge a tool call forever; large detail-data payloads fit comfortably.
-		httpClient: &http.Client{Timeout: 90 * time.Second},
-		logger:     slog.Default(),
+		client:      &http.Client{Timeout: 90 * time.Second},
+		tokenSource: ts,
+		logger:      slog.Default(),
 	}
-
 	for _, opt := range opts {
-		opt(cfg)
+		opt(h)
 	}
 
-	if cfg.tokenSource == nil {
-		return nil, errors.New("api: token source required (use WithTokenSource or WithToken)")
+	return &Client{
+		User:        &UserService{client: h},
+		Workouts:    &WorkoutsService{client: h},
+		Analysis:    &AnalysisService{client: h},
+		Performance: &PerformanceService{client: h},
+		Metrics:     &MetricsService{client: h},
+		Peaks:       &PeaksService{client: h},
+		Equipment:   &EquipmentService{client: h},
+		Events:      &EventsService{client: h},
+		Settings:    &SettingsService{client: h},
+		Calendar:    &CalendarService{client: h},
+		Library:     &LibraryService{client: h},
+		Strength:    &StrengthService{client: h},
+		Groups:      &GroupsService{client: h},
 	}
+}
 
-	h := newHTTPClient(cfg.baseURL, cfg.analysisBaseURL, cfg.httpClient, cfg.tokenSource, cfg.logger)
+// Option configures the Client.
+type Option func(*httpClient)
 
-	c := &Client{http: h}
-	c.User = &UserService{client: h}
-	c.Workouts = &WorkoutsService{client: h}
-	c.Analysis = &AnalysisService{client: h}
-	c.Performance = &PerformanceService{client: h}
-	c.Metrics = &MetricsService{client: h}
-	c.Peaks = &PeaksService{client: h}
-	c.Files = &FilesService{client: h}
-	c.Equipment = &EquipmentService{client: h}
-	c.Events = &EventsService{client: h}
-	c.Settings = &SettingsService{client: h}
-	c.Calendar = &CalendarService{client: h}
-	c.Library = &LibraryService{client: h}
-	c.Strength = &StrengthService{client: h}
-	c.Groups = &GroupsService{client: h}
+// WithBaseURL sets the base URL of the TrainingPeaks API.
+func WithBaseURL(url string) Option {
+	return func(c *httpClient) { c.baseURL = url }
+}
 
-	return c, nil
+// WithPeakswareBaseURL sets the base URL of the Peaksware API that serves
+// workout analysis and strength workouts.
+func WithPeakswareBaseURL(url string) Option {
+	return func(c *httpClient) { c.peakswareBaseURL = url }
+}
+
+// WithLogger sets a custom logger.
+func WithLogger(l *slog.Logger) Option {
+	return func(c *httpClient) { c.logger = l }
 }

@@ -14,9 +14,9 @@ import (
 func TestFileGrantSessionStore_MissingFileStartsEmpty(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewFileGrantSessionStore(filepath.Join(t.TempDir(), "oauth.json"))
+	store, err := openGrantStore(filepath.Join(t.TempDir(), "oauth.json"))
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	_, err = store.SessionByTokenID(t.Context(), "missing")
@@ -29,9 +29,9 @@ func TestFileGrantSessionStore_SavePersistsAndLoads(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "oauth.json")
-	store, err := NewFileGrantSessionStore(path)
+	store, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	want := testGrantSession("grant-1", "token-1", "refresh-1", "code-1", 100)
@@ -47,9 +47,9 @@ func TestFileGrantSessionStore_SavePersistsAndLoads(t *testing.T) {
 		t.Fatalf("file mode = %v, want %v", got, os.FileMode(oauthFileMode))
 	}
 
-	reloaded, err := NewFileGrantSessionStore(path)
+	reloaded, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	got, err := reloaded.SessionByTokenID(t.Context(), "token-1")
@@ -65,9 +65,9 @@ func TestFileGrantSessionStore_LoadCorrectsExistingFileMode(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "oauth.json")
-	store, err := NewFileGrantSessionStore(path)
+	store, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	if err := store.Save(t.Context(), testGrantSession("grant-1", "token-1", "refresh-1", "code-1", 100)); err != nil {
 		t.Fatalf("Save returned error: %v", err)
@@ -76,8 +76,8 @@ func TestFileGrantSessionStore_LoadCorrectsExistingFileMode(t *testing.T) {
 		t.Fatalf("Chmod returned error: %v", err)
 	}
 
-	if _, err := NewFileGrantSessionStore(path); err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+	if _, err := openGrantStore(path); err != nil {
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	info, err := os.Stat(path)
@@ -93,22 +93,22 @@ func TestFileOAuthStore_AuthnSessionPersistsAndLoadsByAuthCode(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "oauth.json")
-	store, err := NewFileOAuthStore(path)
+	store, err := openFileStore(path)
 	if err != nil {
-		t.Fatalf("NewFileOAuthStore returned error: %v", err)
+		t.Fatalf("openFileStore returned error: %v", err)
 	}
 
 	want := testAuthnSession("authn-1", "callback-1", "code-1", 100)
-	if err := store.AuthnSessionStore().Save(t.Context(), want); err != nil {
+	if err := (authnStore{store}).Save(t.Context(), want); err != nil {
 		t.Fatalf("Save returned error: %v", err)
 	}
 
-	reloaded, err := NewFileOAuthStore(path)
+	reloaded, err := openFileStore(path)
 	if err != nil {
-		t.Fatalf("NewFileOAuthStore returned error: %v", err)
+		t.Fatalf("openFileStore returned error: %v", err)
 	}
 
-	got, err := reloaded.AuthnSessionStore().SessionByAuthCode(t.Context(), "code-1")
+	got, err := authnStore{reloaded}.SessionByAuthCode(t.Context(), "code-1")
 	if err != nil {
 		t.Fatalf("SessionByAuthCode returned error: %v", err)
 	}
@@ -121,23 +121,23 @@ func TestFileOAuthStore_AuthnSessionDeletePersists(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "oauth.json")
-	store, err := NewFileOAuthStore(path)
+	store, err := openFileStore(path)
 	if err != nil {
-		t.Fatalf("NewFileOAuthStore returned error: %v", err)
+		t.Fatalf("openFileStore returned error: %v", err)
 	}
-	authnStore := store.AuthnSessionStore()
-	if err := authnStore.Save(t.Context(), testAuthnSession("authn-1", "callback-1", "code-1", 100)); err != nil {
+	authn := authnStore{store}
+	if err := authn.Save(t.Context(), testAuthnSession("authn-1", "callback-1", "code-1", 100)); err != nil {
 		t.Fatalf("Save returned error: %v", err)
 	}
-	if err := authnStore.Delete(t.Context(), "authn-1"); err != nil {
+	if err := authn.Delete(t.Context(), "authn-1"); err != nil {
 		t.Fatalf("Delete returned error: %v", err)
 	}
 
-	reloaded, err := NewFileOAuthStore(path)
+	reloaded, err := openFileStore(path)
 	if err != nil {
-		t.Fatalf("NewFileOAuthStore returned error: %v", err)
+		t.Fatalf("openFileStore returned error: %v", err)
 	}
-	_, err = reloaded.AuthnSessionStore().SessionByAuthCode(t.Context(), "code-1")
+	_, err = authnStore{reloaded}.SessionByAuthCode(t.Context(), "code-1")
 	if err == nil {
 		t.Fatal("SessionByAuthCode returned nil error after delete")
 	}
@@ -146,9 +146,9 @@ func TestFileOAuthStore_AuthnSessionDeletePersists(t *testing.T) {
 func TestFileGrantSessionStore_SessionByRefreshToken(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewFileGrantSessionStore(filepath.Join(t.TempDir(), "oauth.json"))
+	store, err := openGrantStore(filepath.Join(t.TempDir(), "oauth.json"))
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	if err := store.Save(t.Context(), testGrantSession("grant-1", "token-1", "refresh-1", "code-1", 100)); err != nil {
 		t.Fatalf("Save returned error: %v", err)
@@ -167,9 +167,9 @@ func TestFileGrantSessionStore_DeletePersists(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "oauth.json")
-	store, err := NewFileGrantSessionStore(path)
+	store, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	if err := store.Save(t.Context(), testGrantSession("grant-1", "token-1", "refresh-1", "code-1", 100)); err != nil {
 		t.Fatalf("Save returned error: %v", err)
@@ -178,9 +178,9 @@ func TestFileGrantSessionStore_DeletePersists(t *testing.T) {
 		t.Fatalf("Delete returned error: %v", err)
 	}
 
-	reloaded, err := NewFileGrantSessionStore(path)
+	reloaded, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	_, err = reloaded.SessionByTokenID(t.Context(), "token-1")
 	if err == nil {
@@ -192,9 +192,9 @@ func TestFileGrantSessionStore_DeleteByAuthCodePersists(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "oauth.json")
-	store, err := NewFileGrantSessionStore(path)
+	store, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	if err := store.Save(t.Context(), testGrantSession("grant-1", "token-1", "refresh-1", "code-1", 100)); err != nil {
 		t.Fatalf("Save returned error: %v", err)
@@ -203,9 +203,9 @@ func TestFileGrantSessionStore_DeleteByAuthCodePersists(t *testing.T) {
 		t.Fatalf("DeleteByAuthCode returned error: %v", err)
 	}
 
-	reloaded, err := NewFileGrantSessionStore(path)
+	reloaded, err := openGrantStore(path)
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	_, err = reloaded.SessionByTokenID(t.Context(), "token-1")
 	if err == nil {
@@ -216,9 +216,9 @@ func TestFileGrantSessionStore_DeleteByAuthCodePersists(t *testing.T) {
 func TestFileGrantSessionStore_PrunesOldestSession(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewFileGrantSessionStore(filepath.Join(t.TempDir(), "oauth.json"))
+	store, err := openGrantStore(filepath.Join(t.TempDir(), "oauth.json"))
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	for i := 0; i < maxOAuthSessionSet+1; i++ {
@@ -250,17 +250,17 @@ func TestFileGrantSessionStore_InvalidJSONReturnsError(t *testing.T) {
 		t.Fatalf("WriteFile returned error: %v", err)
 	}
 
-	if _, err := NewFileGrantSessionStore(path); err == nil {
-		t.Fatal("NewFileGrantSessionStore returned nil error for invalid JSON")
+	if _, err := openGrantStore(path); err == nil {
+		t.Fatal("openGrantStore returned nil error for invalid JSON")
 	}
 }
 
 func TestFileGrantSessionStore_ReturnsDeepCopies(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewFileGrantSessionStore(filepath.Join(t.TempDir(), "oauth.json"))
+	store, err := openGrantStore(filepath.Join(t.TempDir(), "oauth.json"))
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 	if err := store.Save(t.Context(), testGrantSession("grant-1", "token-1", "refresh-1", "code-1", 100)); err != nil {
 		t.Fatalf("Save returned error: %v", err)
@@ -284,9 +284,9 @@ func TestFileGrantSessionStore_ReturnsDeepCopies(t *testing.T) {
 func TestFileGrantSessionStore_DeleteByMissingAuthCodeIsNoop(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewFileGrantSessionStore(filepath.Join(t.TempDir(), "oauth.json"))
+	store, err := openGrantStore(filepath.Join(t.TempDir(), "oauth.json"))
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	if err := store.DeleteByAuthCode(t.Context(), "missing"); err != nil {
@@ -297,9 +297,9 @@ func TestFileGrantSessionStore_DeleteByMissingAuthCodeIsNoop(t *testing.T) {
 func TestFileGrantSessionStore_LookupReturnsNotFoundError(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewFileGrantSessionStore(filepath.Join(t.TempDir(), "oauth.json"))
+	store, err := openGrantStore(filepath.Join(t.TempDir(), "oauth.json"))
 	if err != nil {
-		t.Fatalf("NewFileGrantSessionStore returned error: %v", err)
+		t.Fatalf("openGrantStore returned error: %v", err)
 	}
 
 	_, err = store.SessionByRefreshToken(t.Context(), "missing")
@@ -357,4 +357,9 @@ func testAuthnSession(id, callbackID, authCode string, createdAt int) *goidc.Aut
 			"role": "owner",
 		},
 	}
+}
+
+func openGrantStore(path string) (grantStore, error) {
+	s, err := openFileStore(path)
+	return grantStore{s}, err
 }

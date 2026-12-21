@@ -380,7 +380,7 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	data, err := client.Workouts.GetDetailData(ctx, 456, 1001)
+	data, err := client.Workouts.GetDetailData(ctx, 456, 1001, false)
 	if err != nil {
 		t.Fatalf("Workouts.GetDetailData returned error: %v", err)
 	}
@@ -430,13 +430,13 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 		t.Errorf("Samples should be omitted by default, got %d", len(data.SampleList.Samples))
 	}
 
-	// With WithWorkoutSamples the raw samples are returned, nulls included.
-	full, err := client.Workouts.GetDetailData(ctx, 456, 1001, WithWorkoutSamples())
+	// With includeSamples the raw samples are returned, nulls included.
+	full, err := client.Workouts.GetDetailData(ctx, 456, 1001, true)
 	if err != nil {
-		t.Fatalf("GetDetailData(WithWorkoutSamples) returned error: %v", err)
+		t.Fatalf("GetDetailData(includeSamples) returned error: %v", err)
 	}
 	if full.SampleList == nil || len(full.SampleList.Samples) != 2 {
-		t.Fatalf("Samples = %v, want 2 with WithWorkoutSamples", full.SampleList)
+		t.Fatalf("Samples = %v, want 2 with includeSamples", full.SampleList)
 	}
 	if full.SampleList.Samples[1].Values[0] != nil {
 		t.Errorf("second sample heartRate should be null, got %v", *full.SampleList.Samples[1].Values[0])

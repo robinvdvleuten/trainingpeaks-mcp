@@ -5,16 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"golang.org/x/oauth2"
 )
 
 func TestAnalysisService_GetWorkoutAnalysis(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +54,7 @@ func TestAnalysisService_GetWorkoutAnalysis(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	analysis, err := client.Analysis.GetWorkoutAnalysis(ctx, 456, 1001)
+	analysis, err := client.Analysis.GetWorkoutAnalysis(ctx, 456, 1001, false, nil)
 	if err != nil {
 		t.Fatalf("Analysis.GetWorkoutAnalysis returned error: %v", err)
 	}
@@ -90,7 +87,7 @@ func TestAnalysisService_GetWorkoutAnalysis(t *testing.T) {
 
 func TestAnalysisService_GetWorkoutAnalysis_WithTimeSeries(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +102,8 @@ func TestAnalysisService_GetWorkoutAnalysis_WithTimeSeries(t *testing.T) {
 		context.Background(),
 		456,
 		1001,
-		WithWorkoutAnalysisTimeSeries(),
+		true,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("Analysis.GetWorkoutAnalysis returned error: %v", err)
@@ -124,7 +122,7 @@ func TestAnalysisService_GetWorkoutAnalysis_WithTimeSeries(t *testing.T) {
 
 func TestAnalysisService_GetWorkoutAnalysis_WithFilteredTimeSeries(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +140,8 @@ func TestAnalysisService_GetWorkoutAnalysis_WithFilteredTimeSeries(t *testing.T)
 		context.Background(),
 		456,
 		1001,
-		WithWorkoutAnalysisTimeSeries("Power"),
+		false,
+		[]string{"Power"},
 	)
 	if err != nil {
 		t.Fatalf("Analysis.GetWorkoutAnalysis returned error: %v", err)
@@ -170,14 +169,14 @@ func TestAnalysisService_GetWorkoutAnalysis_WithFilteredTimeSeries(t *testing.T)
 
 func TestAnalysisService_GetWorkoutAnalysis_Error(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"analysis failed"}`, http.StatusBadGateway)
 	})
 
-	_, err := client.Analysis.GetWorkoutAnalysis(context.Background(), 456, 1001)
+	_, err := client.Analysis.GetWorkoutAnalysis(context.Background(), 456, 1001, false, nil)
 	if err == nil {
 		t.Fatal("Analysis.GetWorkoutAnalysis error = nil, want error")
 	}
@@ -185,14 +184,14 @@ func TestAnalysisService_GetWorkoutAnalysis_Error(t *testing.T) {
 
 func TestAnalysisService_GetWorkoutAnalysis_NotFound(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/workout-analysis/v1/analyze", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 	})
 
-	_, err := client.Analysis.GetWorkoutAnalysis(context.Background(), 456, 1001)
+	_, err := client.Analysis.GetWorkoutAnalysis(context.Background(), 456, 1001, false, nil)
 	if err == nil {
 		t.Fatal("expected error for 404 analysis, got nil")
 	}
@@ -201,23 +200,4 @@ func TestAnalysisService_GetWorkoutAnalysis_NotFound(t *testing.T) {
 	if got := err.Error(); !strings.Contains(got, "no analysis available for workout 1001") {
 		t.Errorf("error = %q, want a friendly 'no analysis available' message", got)
 	}
-}
-
-func setupAnalysis(t *testing.T) (*Client, *http.ServeMux, func()) {
-	t.Helper()
-
-	mux := http.NewServeMux()
-	server := httptest.NewServer(mux)
-
-	client, err := NewClient(
-		WithToken(&oauth2.Token{AccessToken: "test-token"}),
-		WithBaseURL(server.URL),
-		WithAnalysisBaseURL(server.URL),
-	)
-	if err != nil {
-		server.Close()
-		t.Fatalf("Failed to create client: %v", err)
-	}
-
-	return client, mux, server.Close
 }
