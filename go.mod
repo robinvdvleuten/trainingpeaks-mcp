@@ -11,7 +11,7 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/luikyv/go-oidc v0.15.0
-	github.com/modelcontextprotocol/go-sdk v1.6.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/rs/cors v1.11.1
 	golang.org/x/oauth2 v0.35.0
 	golang.org/x/sync v0.21.0
@@ -26,4 +26,5 @@ require (
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/time v0.15.0 // indirect
 )
