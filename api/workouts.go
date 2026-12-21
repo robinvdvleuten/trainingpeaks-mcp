@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // WorkoutsService handles workout operations.
@@ -94,6 +95,72 @@ func (s *WorkoutsService) GetPrivateWorkoutNote(ctx context.Context, workoutID i
 	}
 
 	return note, nil
+}
+
+// SetPrivateWorkoutNote replaces a workout's private note; an empty note clears it.
+// PUT /fitness/v6/workouts/{workoutId}/privateWorkoutNote
+func (s *WorkoutsService) SetPrivateWorkoutNote(ctx context.Context, workoutID int, note string) (map[string]any, error) {
+	var resp map[string]any
+	endpoint := fmt.Sprintf("/fitness/v6/workouts/%d/privateWorkoutNote", workoutID)
+	err := s.client.do(ctx, "PUT", endpoint, map[string]string{"note": note}, &resp)
+	return resp, err
+}
+
+// AddComment appends a comment to a workout's thread, visible to athlete and coach.
+// POST /fitness/v2/athletes/{athleteId}/workouts/{workoutId}/comments
+func (s *WorkoutsService) AddComment(ctx context.Context, athleteID, workoutID int, comment string) (map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	comment = strings.TrimSpace(comment)
+	if comment == "" {
+		return nil, fmt.Errorf("api: comment must not be empty")
+	}
+	var resp map[string]any
+	endpoint := fmt.Sprintf("/fitness/v2/athletes/%d/workouts/%d/comments", athleteID, workoutID)
+	err := s.client.do(ctx, "POST", endpoint, map[string]string{"value": comment}, &resp)
+	return resp, err
+}
+
+// Pair merges a completed workout into a planned one.
+// POST /fitness/v6/athletes/{athleteId}/commands/workouts/combine
+func (s *WorkoutsService) Pair(ctx context.Context, athleteID, completedWorkoutID, plannedWorkoutID int) (map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	body := map[string]int{
+		"athleteId":          athleteID,
+		"completedWorkoutId": completedWorkoutID,
+		"plannedWorkoutId":   plannedWorkoutID,
+	}
+	var resp map[string]any
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/commands/workouts/combine", athleteID)
+	err := s.client.do(ctx, "POST", endpoint, body, &resp)
+	return resp, err
+}
+
+// Unpair splits a paired workout back into a planned and a completed workout.
+// POST /fitness/v6/athletes/{athleteId}/commands/workouts/{workoutId}/split
+func (s *WorkoutsService) Unpair(ctx context.Context, athleteID, workoutID int) (map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	var resp map[string]any
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/commands/workouts/%d/split", athleteID, workoutID)
+	err := s.client.do(ctx, "POST", endpoint, nil, &resp)
+	return resp, err
+}
+
+// Create creates a workout from a raw TrainingPeaks workout payload.
+// POST /fitness/v6/athletes/{athleteId}/workouts
+func (s *WorkoutsService) Create(ctx context.Context, athleteID int, payload map[string]any) (map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	var resp map[string]any
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts", athleteID)
+	err := s.client.do(ctx, "POST", endpoint, payload, &resp)
+	return resp, err
 }
 
 // WorkoutSummary represents the /fitness/v6 workout summary payload.

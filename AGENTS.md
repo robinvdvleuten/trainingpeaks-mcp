@@ -4,7 +4,7 @@ This document provides context for AI agents working on this codebase.
 
 ## Project Overview
 
-**TrainingPeaks MCP** is a Model Context Protocol (MCP) server that exposes TrainingPeaks fitness data to AI assistants (Claude, Cursor, etc.). It provides read-only tools for accessing workouts, performance metrics, peaks/PRs, equipment, events, and settings (registered in `mcp/tools.go`).
+**TrainingPeaks MCP** is a Model Context Protocol (MCP) server that exposes TrainingPeaks fitness data to AI assistants (Claude, Cursor, etc.). It provides tools for reading workouts, performance metrics, peaks/PRs, equipment, events, and settings, plus a small set of write tools (notes, comments, metrics, availability, copying workouts). `--read-only` removes every write tool.
 
 ### Tech Stack
 
@@ -29,7 +29,8 @@ main.go                    # Entry point: CLI, env, and the one credentials → 
 │   └── store.go           # File-backed OAuth session store
 ├── mcp/
 │   ├── server.go          # MCP server setup
-│   ├── tools.go           # Tool registration (thin wrappers, all read-only)
+│   ├── tools.go           # Read tool registration (thin wrappers), addTool/addWriteTool
+│   ├── write_tools.go     # Write tool registration, left out in --read-only mode
 │   ├── weekly_summary.go  # Composed get_weekly_summary tool
 │   └── zone_methods.go    # Composed get_zone_methods tool (probes the zone calculator)
 ├── api/                   # One file per service, holding its endpoints and the types they return
@@ -124,6 +125,7 @@ Global flags (available on all commands):
 | `--session-dir` | | `SESSION_DIR` | `.sessions` | Directory where `/mcp` caches per-credential tokens |
 | `--oauth-file` | | `OAUTH_FILE` | `.oauth.json` | Path to the OAuth grant session cache |
 | `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
+| `--read-only` | | `READ_ONLY` | `false` | Remove all tools that can change TrainingPeaks data |
 
 **Stdio subcommand:** `trainingpeaks-mcp stdio [flags]` (default if no subcommand specified)
 - No additional flags
@@ -199,7 +201,11 @@ Configure the MCP connector with:
 
 ## MCP Tools
 
-Tools are registered in `mcp/tools.go`; all are read-only (`addTool` sets the annotations).
+Read tools are registered in `mcp/tools.go` with `addTool` (read-only annotations). Write tools live in
+`mcp/write_tools.go` and use `addWriteTool`, which takes `destructive` (overwrites or removes data) and
+`idempotent` (repeating has no further effect; creates and comments are not). `registerTools` skips
+`registerWriteTools` when the server is built with `mcp.WithReadOnly(true)` (`--read-only` / `READ_ONLY`),
+so read-only servers never list write tools.
 Most require `athleteId` (from `get_profile`); `get_profile`, `get_workout_types`, the library
 tools, `get_groups`/`get_athletes_in_group` (coach-scoped), `get_zone_methods` (uses the
 caller's own user ID) and `search_exercises` (offline) do not.
@@ -416,6 +422,12 @@ Before adding a new tool, check whether the data already belongs to an existing 
 3. If return is slice/primitive, create output wrapper struct
 4. Add an `addTool(...)` call in the appropriate `register*Tools()` function
 5. Update tool descriptions to mention required parameters
+
+For a write tool, use `addWriteTool` in `mcp/write_tools.go` with honest hints, and say in the description when
+repeating the call creates a duplicate. A write that replaces a whole TrainingPeaks document (read-modify-write,
+e.g. `CalendarService.UpdateNote`) must GET the document as a raw `map[string]any` and change only the given
+keys: our typed read structs drop unknown fields, and writing one back would erase them. Writes often answer
+204 with no body; the HTTP client treats that as success.
 
 For composed/convenience tools that combine multiple existing API calls (for example, a weekly summary combining workouts and performance data), keep the composition in the MCP layer. The `api/` package should reflect real TrainingPeaks endpoints rather than synthetic aggregates.
 

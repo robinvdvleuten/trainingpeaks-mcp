@@ -12,13 +12,22 @@ import (
 type Option func(*config)
 
 type config struct {
-	logger *slog.Logger
+	logger   *slog.Logger
+	readOnly bool
 }
 
 // WithLogger sets the logger for the MCP server.
 func WithLogger(logger *slog.Logger) Option {
 	return func(c *config) {
 		c.logger = logger
+	}
+}
+
+// WithReadOnly leaves out every tool that can change TrainingPeaks data, so
+// clients cannot list or call them.
+func WithReadOnly(readOnly bool) Option {
+	return func(c *config) {
+		c.readOnly = readOnly
 	}
 }
 
@@ -44,7 +53,7 @@ func NewServer(client *api.Client, opts ...Option) *mcp.Server {
 		Version: "1.0.0",
 	}, serverOpts)
 
-	registerTools(server, client, cfg.logger)
+	registerTools(server, client, cfg.logger, cfg.readOnly)
 
 	return server
 }

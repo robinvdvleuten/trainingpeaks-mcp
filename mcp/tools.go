@@ -12,8 +12,9 @@ import (
 )
 
 // registerTools registers all MCP tools. Each maps 1:1 to an API service
-// method, except composed tools such as get_weekly_summary.
-func registerTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
+// method, except composed tools such as get_weekly_summary. Tools that change
+// TrainingPeaks data are left out entirely when readOnly is set.
+func registerTools(server *mcp.Server, client *api.Client, logger *slog.Logger, readOnly bool) {
 	registerUserTools(server, client, logger)
 	registerCalendarTools(server, client, logger)
 	registerWorkoutTools(server, client, logger)
@@ -27,10 +28,12 @@ func registerTools(server *mcp.Server, client *api.Client, logger *slog.Logger) 
 	registerZoneMethodsTool(server, client, logger)
 	registerLibraryTools(server, client, logger)
 	registerGroupsTools(server, client, logger)
+	if !readOnly {
+		registerWriteTools(server, client, logger)
+	}
 }
 
-// addTool registers a read-only tool (this server never changes TrainingPeaks
-// data), logging each call.
+// addTool registers a read-only tool, logging each call.
 func addTool[In, Out any](server *mcp.Server, logger *slog.Logger, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, Out]) {
 	destructive, openWorld := false, true
 	tool.Annotations = &mcp.ToolAnnotations{
@@ -38,6 +41,23 @@ func addTool[In, Out any](server *mcp.Server, logger *slog.Logger, tool *mcp.Too
 		DestructiveHint: &destructive,
 		OpenWorldHint:   &openWorld,
 	}
+	registerTool(server, logger, tool, handler)
+}
+
+// addWriteTool registers a tool that changes TrainingPeaks data. destructive
+// marks tools that overwrite or remove data; idempotent marks tools whose
+// repeated calls have no further effect (creates and comments are not).
+func addWriteTool[In, Out any](server *mcp.Server, logger *slog.Logger, tool *mcp.Tool, destructive, idempotent bool, handler mcp.ToolHandlerFor[In, Out]) {
+	openWorld := true
+	tool.Annotations = &mcp.ToolAnnotations{
+		DestructiveHint: &destructive,
+		IdempotentHint:  idempotent,
+		OpenWorldHint:   &openWorld,
+	}
+	registerTool(server, logger, tool, handler)
+}
+
+func registerTool[In, Out any](server *mcp.Server, logger *slog.Logger, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, Out]) {
 	wrapped := func(ctx context.Context, req *mcp.CallToolRequest, input In) (
 		*mcp.CallToolResult, Out, error,
 	) {

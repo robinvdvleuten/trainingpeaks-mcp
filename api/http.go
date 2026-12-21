@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -92,7 +93,8 @@ func (c *httpClient) doURL(ctx context.Context, method, url string, body, v any,
 	c.logger.Debug("response", "method", method, "url", url, "status", resp.StatusCode, "duration", time.Since(start))
 
 	if v != nil {
-		if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		// Writes often answer 204 or an empty 200; that is success, not a decode error.
+		if err := json.NewDecoder(resp.Body).Decode(v); err != nil && !errors.Is(err, io.EOF) {
 			return fmt.Errorf("decode response: %w", err)
 		}
 	}

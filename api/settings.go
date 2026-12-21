@@ -91,6 +91,21 @@ type SpeedZone struct {
 	Zones             []Zone  `json:"zones"`
 }
 
+// UpdateNutritionSettings sets the athlete's planned daily calories.
+// POST /fitness/v1/athletes/{athleteId}/nutritionsettings
+func (s *SettingsService) UpdateNutritionSettings(ctx context.Context, athleteID, plannedCalories int) (map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	if plannedCalories < 0 || plannedCalories > 20000 {
+		return nil, fmt.Errorf("api: plannedCalories %d out of range 0-20000", plannedCalories)
+	}
+	var resp map[string]any
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/nutritionsettings", athleteID)
+	err := s.client.do(ctx, "POST", endpoint, map[string]int{"plannedCalories": plannedCalories}, &resp)
+	return resp, err
+}
+
 // CalculateZones runs the TrainingPeaks zone calculator for one metric
 // ("power", "heartrate" or "speed") and calculation method. It only computes
 // zones from the threshold values in body; nothing is saved.
