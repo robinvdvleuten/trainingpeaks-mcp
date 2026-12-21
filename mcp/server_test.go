@@ -69,7 +69,7 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 	}
 
 	want := []string{
-		"get_user",
+		"get_profile",
 		"get_workout_types",
 		"get_availability",
 		"get_calendar_notes",
@@ -78,12 +78,14 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		"get_calendar_note_comments",
 		"get_workouts",
 		"get_workout",
+		"get_workout_comments",
 		"get_workout_details",
 		"get_workout_detail_data",
 		"get_workout_analysis",
 		"get_private_workout_note",
 		"get_strength_workouts",
 		"get_strength_workout",
+		"get_strength_summary",
 		"search_exercises",
 		"get_performance_data",
 		"get_weekly_summary",
@@ -98,6 +100,7 @@ func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
 		"get_next_planned_event",
 		"get_settings",
 		"get_pool_length_settings",
+		"get_zone_methods",
 		"get_libraries",
 		"get_library_items",
 		"get_library_item",

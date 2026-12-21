@@ -64,7 +64,7 @@ func TestWorkoutsService_ListRejectsInvalidAthleteID(t *testing.T) {
 	if err == nil {
 		t.Fatal("Workouts.List returned nil error, want invalid athleteId error")
 	}
-	if got, want := err.Error(), "call get_user first"; !strings.Contains(got, want) {
+	if got, want := err.Error(), "call get_profile first"; !strings.Contains(got, want) {
 		t.Fatalf("Workouts.List error = %q, want to contain %q", got, want)
 	}
 }

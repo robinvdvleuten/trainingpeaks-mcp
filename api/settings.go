@@ -90,3 +90,40 @@ type SpeedZone struct {
 	Distance          float64 `json:"distance"`
 	Zones             []Zone  `json:"zones"`
 }
+
+// CalculateZones runs the TrainingPeaks zone calculator for one metric
+// ("power", "heartrate" or "speed") and calculation method. It only computes
+// zones from the threshold values in body; nothing is saved.
+// POST /trainingzones/v1/users/{userId}/{metric}/calculate/{method}
+func (s *SettingsService) CalculateZones(ctx context.Context, userID int, metric string, method int, body map[string]any) (*ZoneCalculation, error) {
+	var calc ZoneCalculation
+	endpoint := fmt.Sprintf("/trainingzones/v1/users/%d/%s/calculate/%d", userID, metric, method)
+	if err := s.client.do(ctx, "POST", endpoint, body, &calc); err != nil {
+		return nil, err
+	}
+
+	return &calc, nil
+}
+
+// ZoneCalculation is the zone calculator's result. Which threshold fields are
+// set depends on the metric: lactateThreshold for power and heart rate,
+// thresholdSpeed and distance for speed.
+type ZoneCalculation struct {
+	Zones             []CalculatedZone `json:"zones"`
+	CalculationMethod int              `json:"calculationMethod"`
+	LactateThreshold  *float64         `json:"lactateThreshold,omitempty"`
+	ThresholdSpeed    *float64         `json:"thresholdSpeed,omitempty"`
+	MaximumHeartRate  *float64         `json:"maximumHeartRate,omitempty"`
+	RestingHeartRate  *float64         `json:"restingHeartRate,omitempty"`
+	Distance          *float64         `json:"distance,omitempty"`
+}
+
+// CalculatedZone is one zone band. minimum/maximum are rounded for display;
+// the *AsDouble values keep decimals (speed zones are in m/s).
+type CalculatedZone struct {
+	Label           string   `json:"label"`
+	Minimum         *float64 `json:"minimum,omitempty"`
+	Maximum         *float64 `json:"maximum,omitempty"`
+	MinimumAsDouble *float64 `json:"minimumAsDouble,omitempty"`
+	MaximumAsDouble *float64 `json:"maximumAsDouble,omitempty"`
+}
