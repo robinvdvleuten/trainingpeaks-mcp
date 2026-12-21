@@ -5,10 +5,9 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fit
 ## Features
 
 - **MCP tools** to read TrainingPeaks data and make common changes (notes, comments, metrics, availability, copying workouts); `--read-only` removes every tool that can change data
-- **Stdio transport** for local clients like Cursor and Claude Desktop
-- **HTTP/SSE transport with OAuth 2.0 + PKCE** for hosted clients like ChatGPT
-- **Hosted `/mcp` endpoint** where each client brings its own TrainingPeaks credentials via HTTP Basic auth
-- **Token caching** - browser auth only runs when token expires (~23h)
+- **Runs locally over stdio** for Claude Desktop, Claude Code, Cursor and other local clients
+- **Optional self-hosting over HTTP** with OAuth 2.0 + PKCE, for claude.ai, the Claude mobile apps and ChatGPT
+- **Token caching** - tokens are cached on disk and refreshed with the TrainingPeaks session cookie; the browser login only runs when that fails
 - **Docker ready** with chromedp/headless-shell
 
 ## Quick Start
@@ -26,11 +25,9 @@ export TP_PASSWORD="your-password"
 # Run over stdio (default)
 ./trainingpeaks-mcp
 
-# Or run HTTP/SSE mode for ChatGPT-style OAuth clients
-export OAUTH_CLIENT_ID="chatgpt-mcp-client"
-export OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)"
-./trainingpeaks-mcp sse
 ```
+
+To use it from claude.ai, the Claude mobile apps or ChatGPT, see [Self-hosting](#self-hosting).
 
 ## Configuration
 
@@ -40,13 +37,13 @@ export OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)"
 |----------|----------|-------------|
 | `TP_USERNAME` | Yes | TrainingPeaks username (not email) |
 | `TP_PASSWORD` | Yes | TrainingPeaks password |
-| `OAUTH_CLIENT_ID` | SSE only | Pre-registered OAuth client ID |
+| `OAUTH_CLIENT_ID` | SSE only | OAuth client ID your MCP client is configured with; it is not a secret |
 | `OAUTH_PRIVATE_KEY` | SSE only | PEM-encoded RSA key that signs OAuth tokens; keep it stable so issued tokens survive restarts |
 | `HOST` | No | SSE host, default `localhost` |
 | `PORT` | No | SSE port, default `8080` |
 | `APP_URL` | No | Public URL used as OAuth issuer/resource base |
+| `OAUTH_REDIRECT_URIS` | No | Comma-separated OAuth callback URLs of the clients allowed to connect, default `https://claude.ai/api/mcp/auth_callback` |
 | `SESSION_FILE` | No | Token cache path, default `.session.json` |
-| `SESSION_DIR` | No | Per-credential token cache dir for `/mcp`, default `.sessions` |
 | `OAUTH_FILE` | No | OAuth grant session cache path, default `.oauth.json` |
 | `CHROME_PATH` | No | Chrome executable path for browser automation |
 | `LOG_LEVEL` | No | `debug`, `info`, `warn`, or `error` |
@@ -59,19 +56,20 @@ Usage: trainingpeaks-mcp [flags] <command>
 
 Commands:
   stdio   Serve via stdin/stdout (default)
-  sse     Serve via HTTP/SSE
+  sse     Serve over HTTP with OAuth (self-hosting)
 
 Global flags:
   -l, --log-level="info"               Log level ($LOG_LEVEL)
   -s, --session-file=".session.json"   TrainingPeaks API token cache path ($SESSION_FILE)
-      --session-dir=".sessions"          Per-credential token cache dir for /mcp ($SESSION_DIR)
-      --oauth-file=".oauth.json"         OAuth grant session cache path ($OAUTH_FILE)
+      --oauth-file=".oauth.json"       OAuth grant session cache path ($OAUTH_FILE)
       --chrome-path=STRING             Chrome executable path ($CHROME_PATH)
+      --read-only                      Remove tools that change TrainingPeaks data ($READ_ONLY)
 
 SSE flags:
   -H, --host="localhost"               Host to bind ($HOST)
   -p, --port=8080                      Port to bind ($PORT)
   -a, --app-url=STRING                 Public application URL ($APP_URL)
+      --oauth-redirect-uri=URL,...     Allowed OAuth callback URLs ($OAUTH_REDIRECT_URIS)
 ```
 
 CLI flags take precedence over environment variables.
@@ -116,37 +114,64 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 }
 ```
 
-### ChatGPT (HTTP/SSE)
+## Self-hosting
 
-Run the server in SSE mode and configure the MCP connector with:
+Local MCP servers only work in the desktop app that starts them. claude.ai, the Claude mobile apps and
+ChatGPT connect from their own cloud, so they need the server reachable over public HTTPS. The `sse`
+command serves that: you run it yourself, for your own TrainingPeaks account. There is no shared hosted
+instance.
 
-- Server URL: `http://localhost:8080` or your public `APP_URL`
-- OAuth Client ID: your `OAUTH_CLIENT_ID` value
+```bash
+export TP_USERNAME="your-trainingpeaks-username"
+export TP_PASSWORD="your-password"
+export OAUTH_CLIENT_ID="my-mcp-client"                   # any value; enter the same one in your client
+export OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)"  # create once: openssl genrsa -out oauth-private-key.pem 2048
+export APP_URL="https://tp.example.com"                  # the public HTTPS URL clients use
 
-The MCP endpoint itself is `/sse`; clients discover OAuth metadata from the server root.
-
-### Hosted `/mcp` (bring your own credentials)
-
-The `/mcp` endpoint needs no server-side OAuth. Each client sends its own TrainingPeaks
-username and password as HTTP Basic auth, and the server signs in on their behalf (the
-login runs once per credential and is cached). Configure it as a remote MCP server:
-
-```json
-{
-  "mcpServers": {
-    "trainingpeaks": {
-      "url": "https://trainingpeaks.fly.dev/mcp",
-      "headers": {
-        "Authorization": "Basic <base64(username:password)>"
-      }
-    }
-  }
-}
+./trainingpeaks-mcp sse --host 0.0.0.0
 ```
 
-Because Basic auth travels on every request, use it over HTTPS only (the hosted deployment
-forces HTTPS). The first request for a new credential triggers a browser login and may take
-several seconds; subsequent requests reuse the cached session.
+Put it behind a reverse proxy or tunnel that terminates HTTPS. The MCP endpoint is `/sse`; clients
+discover the OAuth metadata from the server root.
+
+When a client connects, the server shows an approval page that asks for your TrainingPeaks password
+(`TP_PASSWORD`). The client ID is not a secret, so this page is what stops other people from connecting
+to your account. Wrong passwords are slowed down, but use a strong TrainingPeaks password.
+
+Only the callback URLs in `OAUTH_REDIRECT_URIS` can receive tokens. The default allows claude.ai, which
+also covers Claude Desktop and the mobile apps once you add the connector on claude.ai. For ChatGPT, add
+the callback URL that ChatGPT shows when you create the connector:
+
+```bash
+export OAUTH_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback,https://chatgpt.com/connector/oauth/<your-id>"
+```
+
+### Deploy to Fly.io
+
+The repo ships a [`fly.toml`](fly.toml) template: one always-on Machine with 1 GB of memory (headless Chrome
+needs it) and a volume for the token and OAuth caches. This costs money on Fly; check their pricing first.
+
+```bash
+git clone https://github.com/robinvdvleuten/trainingpeaks-mcp.git
+cd trainingpeaks-mcp
+
+# Create the app from the template without deploying yet; pick a unique name
+fly launch --copy-config --no-deploy --name your-app-name
+
+openssl genrsa -out oauth-private-key.pem 2048
+fly secrets set \
+  TP_USERNAME="your-trainingpeaks-username" \
+  TP_PASSWORD="your-password" \
+  OAUTH_CLIENT_ID="my-mcp-client" \
+  OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)" \
+  APP_URL="https://your-app-name.fly.dev"
+
+fly deploy
+```
+
+Then add a custom connector in claude.ai or ChatGPT with the URL `https://your-app-name.fly.dev/sse` and your
+`OAUTH_CLIENT_ID`. For ChatGPT, also set `OAUTH_REDIRECT_URIS` as described above. Keep
+`oauth-private-key.pem` (it is git-ignored): a new key invalidates the tokens clients already hold.
 
 ## Docker
 
@@ -159,8 +184,9 @@ docker run -d \
   -p 8080:8080 \
   -e TP_USERNAME="user" \
   -e TP_PASSWORD="pass" \
-  -e OAUTH_CLIENT_ID="chatgpt-mcp-client" \
-  -e OAUTH_PRIVATE_KEY="$(cat oauth-key.pem)" \
+  -e OAUTH_CLIENT_ID="my-mcp-client" \
+  -e OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)" \
+  -e APP_URL="https://tp.example.com" \
   --shm-size=2g \
   trainingpeaks-mcp ./trainingpeaks-mcp sse --host 0.0.0.0
 ```
@@ -174,8 +200,8 @@ Tools marked **write** change TrainingPeaks data; tools that overwrite or remove
 `READ_ONLY=true`) to remove them, so clients cannot list or call them.
 
 Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first.
-`get_groups` / `get_group_athletes` are coach-scoped and take no `athleteId`; `search_exercises` needs no
-account context.
+`get_groups` / `get_group_athletes` are coach-scoped and take no `athleteId`; neither does
+`search_strength_exercises`.
 
 ### Profile & Settings
 
@@ -265,7 +291,7 @@ account context.
 | `get_strength_workout_summary` | read | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
 | `get_strength_library_items` | read | List the strength workout templates in a workout library |
 | `schedule_strength_library_item` | **write** | Put a strength template on the calendar as a planned strength workout |
-| `search_exercises` | read | Search the built-in strength exercise library by name or muscle group (offline, no API call) |
+| `search_strength_exercises` | read | Search the strength workout builder's exercise library by name or muscle group |
 
 ### Athlete Groups (coach accounts)
 
@@ -320,20 +346,23 @@ TrainingPeaks uses complex SPA authentication. The server captures TrainingPeaks
 1. Headless Chrome navigates to `home.trainingpeaks.com/login`
 2. Submits credentials, follows redirects to `app.trainingpeaks.com`
 3. Captures the `/users/v3/token` API response via Chrome DevTools Protocol
-4. Caches token to `.session.json` (valid ~23h)
+4. Caches the token and session cookie to `.session.json`
 
-Subsequent startups load cached token - browser only runs when expired.
+Later requests refresh the token with the cached session cookie; the browser only runs when that fails.
 
 ## Endpoints
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `/sse` | OAuth bearer token | MCP streamable HTTP transport |
-| `/mcp` | HTTP Basic (TrainingPeaks username/password) | MCP streamable HTTP transport |
 | `/.well-known/oauth-protected-resource` | None | RFC 9728 metadata |
 | `/.well-known/oauth-authorization-server` | None | RFC 8414 metadata |
 | `/.well-known/openid-configuration` | None | OIDC discovery |
 | `/.well-known/jwks.json` | None | JSON Web Key Set |
-| `/authorize` | None | OAuth authorization endpoint |
+| `/authorize` | Owner password (`TP_PASSWORD`) | OAuth authorization endpoint; approval page |
 | `/token` | None | OAuth token endpoint |
 | `/health` | None | Health check |
+
+## License
+
+MIT © [Robin van der Vleuten](https://robinvdvleuten.nl). See [LICENSE](LICENSE) for more information.

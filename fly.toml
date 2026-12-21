@@ -1,22 +1,25 @@
-app = 'trainingpeaks'
-primary_region = 'ams'
+# Template for self-hosting on Fly.io; see "Deploy to Fly.io" in README.md.
+# `fly launch --copy-config` adds your app name and region. Credentials and
+# APP_URL go in `fly secrets`, never in this file.
 
 [build]
 
 [env]
-  APP_URL = 'https://trainingpeaks.fly.dev'
   OAUTH_FILE = '/data/oauth.json'
   SESSION_FILE = '/data/session.json'
-  SESSION_DIR = '/data/sessions'
 
+# Keeps the TrainingPeaks token and OAuth grants across restarts, so a restart
+# needs no browser login and connected clients stay signed in.
 [[mounts]]
   source = 'trainingpeaks_data'
   destination = '/data'
 
+# One Machine that stays on: MCP sessions live in memory and the volume
+# belongs to a single Machine.
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = 'stop'
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
   processes = ['app']
@@ -27,6 +30,7 @@ primary_region = 'ams'
   timeout = "5s"
   path = "/health"
 
+# Headless Chrome needs the memory during a login.
 [[vm]]
   memory = "1024mb"
   cpu_kind = "shared"

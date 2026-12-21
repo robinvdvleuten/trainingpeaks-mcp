@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 func TestStrengthService_List(t *testing.T) {
@@ -363,5 +365,54 @@ func TestStrengthService_ScheduleLibraryItem(t *testing.T) {
 
 	if _, err := client.Strength.ScheduleLibraryItem(context.Background(), 1234567, 344861, "28-12-2026", 0); err == nil {
 		t.Error("bad date: error = nil")
+	}
+}
+
+func TestStrengthService_ListExercises(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	// Keys and values copied from a live libraryContent response.
+	mux.HandleFunc("/rx/activity/v1/libraryContent", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		testHeader(t, r, "Origin", "https://app.trainingpeaks.com")
+
+		fmt.Fprint(w, `{"data": {
+			"blocks": [{"blockType": "SingleExercise", "isDisabled": false, "title": "Single Exercise"}],
+			"exercises": [{
+				"exerciseId": "1",
+				"canEdit": false,
+				"isGarminSupported": true,
+				"searchText": "Air Squat as sqaut Hamstrings Quads",
+				"searchAttributes": {
+					"alternateTitles": ["as", "sqaut"],
+					"primaryMuscleGroups": ["Hamstrings"],
+					"secondaryMuscleGroups": ["Quads"]
+				},
+				"ownerId": null,
+				"title": "Air Squat"
+			}],
+			"muscleGroups": [{"name": "Abs", "enumName": "Abs"}]
+		}, "errors": {}}`)
+	})
+
+	exercises, err := client.Strength.ListExercises(context.Background())
+	if err != nil {
+		t.Fatalf("ListExercises returned error: %v", err)
+	}
+	want := []StrengthLibraryExercise{{
+		ID:         "1",
+		Title:      "Air Squat",
+		SearchText: "Air Squat as sqaut Hamstrings Quads",
+		SearchAttributes: StrengthExerciseAttributes{
+			AlternateTitles:       []string{"as", "sqaut"},
+			PrimaryMuscleGroups:   []string{"Hamstrings"},
+			SecondaryMuscleGroups: []string{"Quads"},
+		},
+		IsGarminSupported: true,
+	}}
+	if diff := cmp.Diff(want, exercises); diff != "" {
+		t.Errorf("ListExercises mismatch (-want +got):\n%s", diff)
 	}
 }
