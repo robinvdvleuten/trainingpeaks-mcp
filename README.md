@@ -8,26 +8,51 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fit
 - **Runs locally over stdio** for Claude Desktop, Claude Code, Cursor and other local clients
 - **Optional self-hosting over HTTP** with OAuth 2.0 + PKCE, for claude.ai, the Claude mobile apps and ChatGPT
 - **Token caching** - tokens are cached on disk and refreshed with the TrainingPeaks session cookie; the browser login only runs when that fails
-- **Docker ready** with chromedp/headless-shell
+- **Docker image** with headless Chrome built in, for amd64 and arm64
 
-## Quick Start
+## Getting started
+
+You need an MCP client such as Claude Code or Claude Desktop, and your TrainingPeaks username (not your
+email address) and password. The server logs in to TrainingPeaks with a headless Chrome, so the binary
+needs Chrome or Chromium installed; the Docker image has it built in.
+
+**1. Install it** with [Homebrew](https://brew.sh):
 
 ```bash
-# Clone and build
-git clone https://github.com/robinvdvleuten/trainingpeaks-mcp.git
-cd trainingpeaks-mcp
-go build -o trainingpeaks-mcp .
-
-# Set TrainingPeaks credentials
-export TP_USERNAME="your-trainingpeaks-username"  # NOT email
-export TP_PASSWORD="your-password"
-
-# Run over stdio (default)
-./trainingpeaks-mcp
-
+brew install --cask robinvdvleuten/tap/trainingpeaks-mcp
 ```
 
-To use it from claude.ai, the Claude mobile apps or ChatGPT, see [Self-hosting](#self-hosting).
+Each [release](https://github.com/robinvdvleuten/trainingpeaks-mcp/releases/latest) also has archives for
+macOS, Linux and Windows, and `.deb`, `.rpm` and `.apk` packages. To run it in Docker instead, see
+[Docker](#docker).
+
+**2. Connect your MCP client,** read-only to begin with. For Claude Code:
+
+```bash
+claude mcp add trainingpeaks -e TP_USERNAME=your-username -e TP_PASSWORD=your-password -- "$(command -v trainingpeaks-mcp)" --read-only
+```
+
+**3. Ask your agent** something like "How did my training load develop over the last six weeks?"
+
+When you're happy with what it does, add the server again without `--read-only` to allow changes. To use it
+from claude.ai, the Claude mobile apps or ChatGPT, see [Self-hosting](#self-hosting).
+
+### Docker
+
+The image is `ghcr.io/robinvdvleuten/trainingpeaks-mcp`. The `trainingpeaks-mcp` volume keeps the
+TrainingPeaks token between runs, so not every start needs a browser login. For Claude Code:
+
+```bash
+claude mcp add trainingpeaks -e TP_USERNAME=your-username -e TP_PASSWORD=your-password -- docker run -i --rm -e TP_USERNAME -e TP_PASSWORD -v trainingpeaks-mcp:/data ghcr.io/robinvdvleuten/trainingpeaks-mcp --read-only
+```
+
+### From source
+
+With [Go](https://go.dev/dl/), which downloads the exact version this project needs by itself:
+
+```bash
+go install github.com/robinvdvleuten/trainingpeaks-mcp@latest
+```
 
 ## Configuration
 
@@ -78,15 +103,16 @@ Token cache files are written with restricted `0600` permissions.
 
 ## Client Setup
 
-### Cursor (Local Stdio)
-
-Add to `.cursor/mcp.json`:
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`), Cursor
+(`.cursor/mcp.json`) and most other clients take the same JSON. `command` is the full path to the binary,
+which `command -v trainingpeaks-mcp` prints:
 
 ```json
 {
   "mcpServers": {
     "trainingpeaks": {
-      "command": "/path/to/trainingpeaks-mcp",
+      "command": "/opt/homebrew/bin/trainingpeaks-mcp",
+      "args": ["--read-only"],
       "env": {
         "TP_USERNAME": "your-trainingpeaks-username",
         "TP_PASSWORD": "your-password"
@@ -96,23 +122,8 @@ Add to `.cursor/mcp.json`:
 }
 ```
 
-### Claude Desktop (Local Stdio)
-
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "trainingpeaks": {
-      "command": "/path/to/trainingpeaks-mcp",
-      "env": {
-        "TP_USERNAME": "your-trainingpeaks-username",
-        "TP_PASSWORD": "your-password"
-      }
-    }
-  }
-}
-```
+With Docker, use `"command": "docker"` and put the rest of the `docker run` command from [Docker](#docker)
+in `args`.
 
 ## Self-hosting
 
@@ -128,7 +139,7 @@ export OAUTH_CLIENT_ID="my-mcp-client"                   # any value; enter the 
 export OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)"  # create once: openssl genrsa -out oauth-private-key.pem 2048
 export APP_URL="https://tp.example.com"                  # the public HTTPS URL clients use
 
-./trainingpeaks-mcp sse --host 0.0.0.0
+trainingpeaks-mcp sse --host 0.0.0.0
 ```
 
 Put it behind a reverse proxy or tunnel that terminates HTTPS. The MCP endpoint is `/sse`; clients
@@ -146,14 +157,26 @@ the callback URL that ChatGPT shows when you create the connector:
 export OAUTH_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback,https://chatgpt.com/connector/oauth/<your-id>"
 ```
 
-### Deploy to Fly.io
+### Self-hosting with Docker
 
-The repo ships a [`fly.toml`](fly.toml) template: one always-on Machine with 1 GB of memory (headless Chrome
-needs it) and a volume for the token and OAuth caches. This costs money on Fly; check their pricing first.
+Run the image with `sse`. The volume keeps the token and the OAuth grants, so clients stay signed in across
+restarts:
 
 ```bash
-git clone https://github.com/robinvdvleuten/trainingpeaks-mcp.git
-cd trainingpeaks-mcp
+docker run -d -p 8080:8080 -v trainingpeaks-mcp:/data \
+  -e TP_USERNAME -e TP_PASSWORD -e OAUTH_CLIENT_ID -e OAUTH_PRIVATE_KEY -e APP_URL \
+  ghcr.io/robinvdvleuten/trainingpeaks-mcp sse
+```
+
+### Deploy to Fly.io
+
+The repo ships a [`fly.toml`](fly.toml) template that runs the released image: one always-on Machine with
+1 GB of memory (headless Chrome needs it) and a volume for the token and OAuth caches. This costs money on
+Fly; check their pricing first.
+
+```bash
+mkdir trainingpeaks-mcp && cd trainingpeaks-mcp
+curl -fsSLO https://raw.githubusercontent.com/robinvdvleuten/trainingpeaks-mcp/main/fly.toml
 
 # Create the app from the template without deploying yet; pick a unique name
 fly launch --copy-config --no-deploy --name your-app-name
@@ -171,27 +194,8 @@ fly deploy
 
 Then add a custom connector in claude.ai or ChatGPT with the URL `https://your-app-name.fly.dev/sse` and your
 `OAUTH_CLIENT_ID`. For ChatGPT, also set `OAUTH_REDIRECT_URIS` as described above. Keep
-`oauth-private-key.pem` (it is git-ignored): a new key invalidates the tokens clients already hold.
-
-## Docker
-
-```bash
-# Build
-docker build -t trainingpeaks-mcp .
-
-# Run (--shm-size is required for Chromium)
-docker run -d \
-  -p 8080:8080 \
-  -e TP_USERNAME="user" \
-  -e TP_PASSWORD="pass" \
-  -e OAUTH_CLIENT_ID="my-mcp-client" \
-  -e OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)" \
-  -e APP_URL="https://tp.example.com" \
-  --shm-size=2g \
-  trainingpeaks-mcp ./trainingpeaks-mcp sse --host 0.0.0.0
-```
-
-The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal handling via tini.
+`oauth-private-key.pem` somewhere safe: a new key invalidates the tokens clients already hold. Run
+`fly deploy` again to update to the latest release.
 
 ## MCP Tools
 

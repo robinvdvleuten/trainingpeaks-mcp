@@ -14,6 +14,13 @@ names the area: a package (`api`, `mcp`, `oauth`, `server`, `session`), `cli` fo
 Dockerfile and `fly.toml`, or `deps`. The release process reads these messages, so `feat` and `fix` are for changes a
 user of the server notices.
 
+### Releases
+
+release-please keeps a release PR open from the commits on `main`. Merging it tags the version, and the
+`publish` job runs GoReleaser: archives, `.deb`/`.rpm`/`.apk`, the Homebrew cask, the multi-arch image on
+`ghcr.io`, signatures and SBOMs; then `server.json` goes to the MCP registry. The `Dockerfile` is GoReleaser's
+and copies a prebuilt binary, so try it with `goreleaser release --snapshot --clean --skip=sign,sbom,publish`.
+
 ### Tech Stack
 
 | Component | Technology |

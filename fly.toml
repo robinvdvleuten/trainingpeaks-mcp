@@ -2,11 +2,12 @@
 # `fly launch --copy-config` adds your app name and region. Credentials and
 # APP_URL go in `fly secrets`, never in this file.
 
+# The released image; the token and OAuth caches go to /data by default.
 [build]
+  image = 'ghcr.io/robinvdvleuten/trainingpeaks-mcp:latest'
 
-[env]
-  OAUTH_FILE = '/data/oauth.json'
-  SESSION_FILE = '/data/session.json'
+[processes]
+  app = 'sse'
 
 # Keeps the TrainingPeaks token and OAuth grants across restarts, so a restart
 # needs no browser login and connected clients stay signed in.

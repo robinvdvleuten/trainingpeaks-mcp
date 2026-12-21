@@ -1,0 +1,48 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.robinvdvleuten/trainingpeaks-mcp",
+  "title": "TrainingPeaks MCP",
+  "description": "Read your workouts, fitness and race calendar from TrainingPeaks, and make common changes.",
+  "repository": {
+    "url": "https://github.com/robinvdvleuten/trainingpeaks-mcp",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/robinvdvleuten/trainingpeaks-mcp",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "A volume that keeps the TrainingPeaks token between runs, so not every start needs a browser login.",
+          "value": "type=volume,src=trainingpeaks-mcp,dst=/data"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "TP_USERNAME",
+          "description": "Your TrainingPeaks username, not your email address.",
+          "isRequired": true
+        },
+        {
+          "name": "TP_PASSWORD",
+          "description": "Your TrainingPeaks password.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "READ_ONLY",
+          "description": "Set to true to remove every tool that can change TrainingPeaks data.",
+          "choices": [
+            "true"
+          ]
+        }
+      ]
+    }
+  ]
+}

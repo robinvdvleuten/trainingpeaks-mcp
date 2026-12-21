@@ -12,3 +12,6 @@
 # Vale packages are installed by `vale sync`; only our own style is tracked.
 /.vale/styles/*
 !/.vale/styles/TrainingPeaksMcp/
+
+# GoReleaser output
+/dist/

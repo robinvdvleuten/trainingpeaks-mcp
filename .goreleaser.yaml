@@ -1,0 +1,119 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: trainingpeaks-mcp
+
+builds:
+  - id: trainingpeaks-mcp
+    main: .
+    binary: trainingpeaks-mcp
+    env:
+      - CGO_ENABLED=0
+    # The version comes from the tag the go command stamps into the build
+    # info, so no -X flags are needed.
+    flags:
+      - -trimpath
+    ldflags: -s -w
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - id: trainingpeaks-mcp
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+dockers_v2:
+  - images:
+      - "ghcr.io/robinvdvleuten/trainingpeaks-mcp"
+    tags:
+      - "v{{ .Version }}"
+      - latest
+    labels:
+      "org.opencontainers.image.description": "MCP server for TrainingPeaks"
+      "org.opencontainers.image.created": "{{ .Date }}"
+      "org.opencontainers.image.name": "{{ .ProjectName }}"
+      "org.opencontainers.image.revision": "{{ .FullCommit }}"
+      "org.opencontainers.image.version": "{{ .Version }}"
+      "org.opencontainers.image.source": "{{ .GitURL }}"
+      "org.opencontainers.image.licenses": "MIT"
+      # The MCP registry checks that the image belongs to the server in
+      # server.json by this label.
+      "io.modelcontextprotocol.server.name": "io.github.robinvdvleuten/trainingpeaks-mcp"
+
+nfpms:
+  - vendor: robinvdvleuten
+    homepage: https://github.com/robinvdvleuten/trainingpeaks-mcp
+    maintainer: Robin van der Vleuten <robin@webstronauts.com>
+    description: MCP server for TrainingPeaks
+    license: MIT
+    formats:
+      - deb
+      - rpm
+      - apk
+    bindir: /usr/bin
+
+homebrew_casks:
+  - repository:
+      owner: robinvdvleuten
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TOKEN }}"
+    binary: trainingpeaks-mcp
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr",
+              args: ["-dr", "com.apple.quarantine", "#{staged_path}/trainingpeaks-mcp"]
+          end
+    commit_author:
+      name: "Robin van der Vleuten"
+      email: "robin@webstronauts.com"
+    homepage: "https://github.com/robinvdvleuten/trainingpeaks-mcp"
+    description: "MCP server for TrainingPeaks"
+    skip_upload: auto
+
+sboms:
+  - artifacts: archive
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+signs:
+  - artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    output: true
+    cmd: cosign
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - --yes
+
+docker_signs:
+  - artifacts: manifests
+    output: true
+    cmd: cosign
+    args:
+      - sign
+      - "${artifact}@${digest}"
+      - --yes
+
+# release-please creates the release and writes CHANGELOG.md; GoReleaser only
+# attaches the artifacts.
+release:
+  mode: keep-existing
+  # A re-run of a failed publish uploads over what the first run left.
+  replace_existing_artifacts: true
+
+changelog:
+  disable: true
