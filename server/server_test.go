@@ -5,10 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,15 +17,22 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 )
 
-// mockTokenValidator is a test implementation of TokenValidator.
-type mockTokenValidator struct {
+// mockAuthServer accepts one token and answers every request with a 404
+// naming the path, so tests can tell it handled the request.
+type mockAuthServer struct {
 	validToken string
 	subject    string
 }
 
-func (m *mockTokenValidator) ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error) {
+func (m *mockAuthServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+	fmt.Fprint(w, "auth:"+r.URL.Path)
+}
+
+func (m *mockAuthServer) ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error) {
 	if token == m.validToken {
 		return &auth.TokenInfo{
 			UserID:     m.subject,
@@ -33,14 +41,6 @@ func (m *mockTokenValidator) ValidateToken(ctx context.Context, token string) (*
 		}, nil
 	}
 	return nil, errors.New("invalid token")
-}
-
-// mockOIDCHandler is a placeholder handler for OIDC endpoints in tests.
-func mockOIDCHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Return 404 for unknown paths (OIDC endpoints not tested here)
-		http.NotFound(w, r)
-	})
 }
 
 // createTestMCPServer creates a minimal MCP server for testing.
@@ -83,106 +83,27 @@ func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // newTestServer creates a server with mock token validator for testing.
-func newTestServer(mcpServer *mcp.Server, validToken string, opts ...Option) *Server {
-	validator := &mockTokenValidator{
+func newTestServer(mcpServer *mcp.Server, validToken string, opts ...Option) *http.Server {
+	return newTestServerAt("http://localhost:8080", mcpServer, validToken, opts...)
+}
+
+func newTestServerAt(appURL string, mcpServer *mcp.Server, validToken string, opts ...Option) *http.Server {
+	authServer := &mockAuthServer{
 		validToken: validToken,
 		subject:    "test-user",
 	}
-	// Default appURL for tests
-	defaultOpts := []Option{WithAppURL("http://localhost:8080")}
-	return NewServer(mcpServer, validator, mockOIDCHandler(), append(defaultOpts, opts...)...)
+	noCredentials := func(session.Credentials) (*mcp.Server, error) {
+		return nil, session.ErrInvalidCredentials
+	}
+	return NewServer(appURL, mcpServer, noCredentials, authServer, opts...)
 }
 
-func TestNewServer_Defaults(t *testing.T) {
-	t.Parallel()
-
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret")
-
-	if srv == nil {
-		t.Fatal("New() returned nil")
-	}
-	if srv.httpServer == nil {
-		t.Fatal("httpServer is nil")
-	}
-	if srv.httpServer.Addr != ":8080" {
-		t.Errorf("default addr = %q, want %q", srv.httpServer.Addr, ":8080")
-	}
-	if srv.logger == nil {
-		t.Error("logger is nil")
-	}
-}
-
-func TestNewServer_WithOptions(t *testing.T) {
-	t.Parallel()
-
-	mcpServer := createTestMCPServer()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	srv := newTestServer(mcpServer, "test-secret",
-		WithAddr("localhost:9090"),
-		WithLogger(logger),
-	)
-
-	if srv.httpServer.Addr != "localhost:9090" {
-		t.Errorf("addr = %q, want %q", srv.httpServer.Addr, "localhost:9090")
-	}
-	if srv.logger != logger {
-		t.Error("logger not set correctly")
-	}
-}
-
-func TestSlogPrintfLogger(t *testing.T) {
-	t.Parallel()
-
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-
-	slogPrintfLogger{logger: logger}.Printf("cors %s", "message")
-
-	logs := buf.String()
-	if !strings.Contains(logs, "cors message") {
-		t.Errorf("logs = %q, want CORS message", logs)
-	}
-}
-
-func TestOIDCLoggingMiddleware(t *testing.T) {
+func TestRequestLoggingMiddleware_LogsJSONErrorBody(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	handler := OIDCLoggingMiddleware(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "teapot", http.StatusTeapot)
-	}))
-
-	req := httptest.NewRequest(http.MethodPost, "/token", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusTeapot {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusTeapot)
-	}
-
-	logs := buf.String()
-	for _, want := range []string{
-		"oidc request completed",
-		"component=oidc",
-		"method=POST",
-		"path=/token",
-		"status=418",
-	} {
-		if !strings.Contains(logs, want) {
-			t.Errorf("logs = %q, want to contain %q", logs, want)
-		}
-	}
-}
-
-func TestOIDCLoggingMiddleware_LogsErrorBody(t *testing.T) {
-	t.Parallel()
-
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	handler := OIDCLoggingMiddleware(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := requestLoggingMiddleware("oidc", logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 	}))
 
@@ -229,7 +150,7 @@ func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	verifier := tokenVerifier(&mockTokenValidator{validToken: "valid"}, logger)
+	verifier := tokenVerifier(&mockAuthServer{validToken: "valid"}, logger)
 
 	req := httptest.NewRequest(http.MethodPost, "/sse", nil)
 	_, err := verifier(req.Context(), "secret-token-value", req)
@@ -253,40 +174,32 @@ func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 	}
 }
 
-func TestResponseWriterCapturesStatusAndBytes(t *testing.T) {
+// The logged status and size come from what the handler wrote; a handler that
+// never calls WriteHeader is logged as 200.
+func TestRequestLoggingMiddleware_LogsStatusAndBytes(t *testing.T) {
 	t.Parallel()
 
-	rec := httptest.NewRecorder()
-	wrapped := &responseWriter{ResponseWriter: rec, status: http.StatusOK}
-
-	wrapped.WriteHeader(http.StatusCreated)
-	n, err := wrapped.Write([]byte("created"))
-	if err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	if n != len("created") {
-		t.Errorf("Write() bytes = %d, want %d", n, len("created"))
-	}
-	if wrapped.status != http.StatusCreated {
-		t.Errorf("status = %d, want %d", wrapped.status, http.StatusCreated)
-	}
-	if wrapped.bytes != len("created") {
-		t.Errorf("bytes = %d, want %d", wrapped.bytes, len("created"))
-	}
-}
-
-func TestResponseWriterDefaultsToOKOnWrite(t *testing.T) {
-	t.Parallel()
-
-	rec := httptest.NewRecorder()
-	wrapped := &responseWriter{ResponseWriter: rec, status: http.StatusOK}
-
-	if _, err := wrapped.Write([]byte("ok")); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-	if wrapped.status != http.StatusOK {
-		t.Errorf("status = %d, want %d", wrapped.status, http.StatusOK)
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		want    []string
+	}{
+		{"explicit status", func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte("created"))
+		}, []string{"status=201", "bytes=7"}},
+		{"implicit status", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("ok"))
+		}, []string{"status=200", "bytes=2"}},
+	} {
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&buf, nil))
+		requestLoggingMiddleware("mcp", logger)(tc.handler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mcp", nil))
+		for _, want := range tc.want {
+			if !strings.Contains(buf.String(), want) {
+				t.Errorf("%s: logs = %q, want to contain %q", tc.name, buf.String(), want)
+			}
+		}
 	}
 }
 
@@ -317,7 +230,7 @@ func TestServer_MCPEndpoint(t *testing.T) {
 
 	mcpServer := createTestMCPServer()
 	srv := newTestServer(mcpServer, "test-secret")
-	httpServer := httptest.NewServer(srv.httpServer.Handler)
+	httpServer := httptest.NewServer(srv.Handler)
 	defer httpServer.Close()
 
 	client := mcp.NewClient(&mcp.Implementation{
@@ -353,76 +266,11 @@ func TestServer_UnknownEndpoint(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/unknown", nil)
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
 	// OIDC handler returns 404 for unknown paths
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusNotFound)
-	}
-}
-
-func TestServer_Shutdown(t *testing.T) {
-	t.Parallel()
-
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret", WithAddr("localhost:0"))
-
-	// Start server
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- srv.ListenAndServe()
-	}()
-
-	// Give server time to start
-	time.Sleep(50 * time.Millisecond)
-
-	// Shutdown
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-
-	if err := srv.Shutdown(ctx); err != nil {
-		t.Errorf("Shutdown() error = %v", err)
-	}
-
-	// Server should have stopped with ErrServerClosed
-	select {
-	case err := <-errCh:
-		if err != http.ErrServerClosed {
-			t.Errorf("ListenAndServe() error = %v, want %v", err, http.ErrServerClosed)
-		}
-	case <-time.After(time.Second):
-		t.Error("server did not stop in time")
-	}
-}
-
-func TestServer_Close(t *testing.T) {
-	t.Parallel()
-
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret", WithAddr("localhost:0"))
-
-	// Start server
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- srv.ListenAndServe()
-	}()
-
-	// Give server time to start
-	time.Sleep(50 * time.Millisecond)
-
-	// Force close
-	if err := srv.Close(); err != nil {
-		t.Errorf("Close() error = %v", err)
-	}
-
-	// Server should have stopped
-	select {
-	case err := <-errCh:
-		if err != http.ErrServerClosed {
-			t.Errorf("ListenAndServe() error = %v, want %v", err, http.ErrServerClosed)
-		}
-	case <-time.After(time.Second):
-		t.Error("server did not stop in time")
 	}
 }
 
@@ -436,7 +284,7 @@ func TestServer_Auth_NoToken(t *testing.T) {
 	// No Authorization header
 
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -458,7 +306,7 @@ func TestServer_Auth_InvalidToken(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer wrong-token")
 
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -475,7 +323,7 @@ func TestServer_Auth_ValidToken(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer test-secret")
 
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
 	// Auth succeeds and the stateless streamable handler answers the initialize
 	// POST directly — no prior session handshake required.
@@ -489,12 +337,12 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 
 	mcpServer := createTestMCPServer()
 	appURL := "https://api.example.com"
-	srv := newTestServer(mcpServer, "test-secret", WithAppURL(appURL))
+	srv := newTestServerAt(appURL, mcpServer, "test-secret")
 
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
 
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
 	// Should return 200 OK
 	if rec.Code != http.StatusOK {
@@ -539,7 +387,7 @@ func TestServer_ProtectedResourceMetadata(t *testing.T) {
 	}
 
 	for _, scope := range []string{"openid", "offline_access"} {
-		if !contains(metadata.ScopesSupported, scope) {
+		if !slices.Contains(metadata.ScopesSupported, scope) {
 			t.Errorf("scopes_supported = %v, want to contain %q", metadata.ScopesSupported, scope)
 		}
 	}
@@ -555,7 +403,7 @@ func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
 	req := httptest.NewRequest(http.MethodOptions, "/.well-known/oauth-protected-resource", nil)
 
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
 	// SDK handler should respond to OPTIONS with CORS headers
 	cors := rec.Header().Get("Access-Control-Allow-Origin")
@@ -564,76 +412,20 @@ func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
 	}
 }
 
-func TestServer_AuthorizationServerMetadata(t *testing.T) {
+func TestServer_OtherPathsGoToAuthServerWithCORS(t *testing.T) {
 	t.Parallel()
 
-	mcpServer := createTestMCPServer()
-	appURL := "https://api.example.com"
-	srv := newTestServer(mcpServer, "test-secret", WithAppURL(appURL))
+	srv := newTestServer(createTestMCPServer(), "test-secret")
 
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil)
-
+	req.Header.Set("Origin", "https://claude.ai")
 	rec := httptest.NewRecorder()
-	srv.httpServer.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+	if got := rec.Body.String(); got != "auth:/.well-known/oauth-authorization-server" {
+		t.Errorf("body = %q, want the auth server's response", got)
 	}
-
-	contentType := rec.Header().Get("Content-Type")
-	if contentType != "application/json" {
-		t.Errorf("Content-Type = %q, want %q", contentType, "application/json")
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, "*")
 	}
-
-	cors := rec.Header().Get("Access-Control-Allow-Origin")
-	if cors != "*" {
-		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
-	}
-
-	var metadata oauthex.AuthServerMeta
-	if err := json.NewDecoder(rec.Body).Decode(&metadata); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if metadata.Issuer != appURL {
-		t.Errorf("issuer = %q, want %q", metadata.Issuer, appURL)
-	}
-	if metadata.AuthorizationEndpoint != appURL+"/authorize" {
-		t.Errorf("authorization_endpoint = %q, want %q", metadata.AuthorizationEndpoint, appURL+"/authorize")
-	}
-	if metadata.TokenEndpoint != appURL+"/token" {
-		t.Errorf("token_endpoint = %q, want %q", metadata.TokenEndpoint, appURL+"/token")
-	}
-	if metadata.JWKSURI != appURL+"/.well-known/jwks.json" {
-		t.Errorf("jwks_uri = %q, want %q", metadata.JWKSURI, appURL+"/.well-known/jwks.json")
-	}
-
-	if len(metadata.ResponseTypesSupported) != 1 || metadata.ResponseTypesSupported[0] != "code" {
-		t.Errorf("response_types_supported = %v, want [code]", metadata.ResponseTypesSupported)
-	}
-	for _, grantType := range []string{"authorization_code", "refresh_token"} {
-		if !contains(metadata.GrantTypesSupported, grantType) {
-			t.Errorf("grant_types_supported = %v, want to contain %q", metadata.GrantTypesSupported, grantType)
-		}
-	}
-	if len(metadata.TokenEndpointAuthMethodsSupported) != 1 || metadata.TokenEndpointAuthMethodsSupported[0] != "none" {
-		t.Errorf("token_endpoint_auth_methods_supported = %v, want [none]", metadata.TokenEndpointAuthMethodsSupported)
-	}
-	if len(metadata.CodeChallengeMethodsSupported) != 1 || metadata.CodeChallengeMethodsSupported[0] != "S256" {
-		t.Errorf("code_challenge_methods_supported = %v, want [S256]", metadata.CodeChallengeMethodsSupported)
-	}
-	for _, scope := range []string{"openid", "offline_access"} {
-		if !contains(metadata.ScopesSupported, scope) {
-			t.Errorf("scopes_supported = %v, want to contain %q", metadata.ScopesSupported, scope)
-		}
-	}
-}
-
-func contains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }

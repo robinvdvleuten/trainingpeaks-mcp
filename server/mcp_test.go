@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
@@ -23,12 +22,7 @@ import (
 // failure for the password "transient".
 func newTestProvider() (*mcpProvider, *int32) {
 	var logins int32
-	p := &mcpProvider{
-		logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-		servers:  make(map[string]*gomcp.Server),
-		rejected: make(map[string]time.Time),
-	}
-	p.build = func(creds session.Credentials) (*gomcp.Server, error) {
+	p := newMCPProvider(slog.New(slog.NewTextHandler(io.Discard, nil)), func(creds session.Credentials) (*gomcp.Server, error) {
 		atomic.AddInt32(&logins, 1)
 		switch creds.Password {
 		case "correct":
@@ -38,7 +32,7 @@ func newTestProvider() (*mcpProvider, *int32) {
 		default:
 			return nil, fmt.Errorf("%w: rejected", session.ErrInvalidCredentials)
 		}
-	}
+	})
 	return p, &logins
 }
 

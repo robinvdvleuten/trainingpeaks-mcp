@@ -9,7 +9,7 @@ import (
 
 func TestStrengthService_List(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/rx/activity/v1/workouts/calendar/456/2026-03-16/2026-12-27", func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +106,7 @@ func TestStrengthService_List(t *testing.T) {
 
 func TestStrengthService_List_InvalidAthleteID(t *testing.T) {
 	t.Parallel()
-	client, _, teardown := setupAnalysis(t)
+	client, _, teardown := setup(t)
 	defer teardown()
 
 	if _, err := client.Strength.List(context.Background(), 0, "2026-03-16", "2026-12-27"); err == nil {
@@ -116,7 +116,7 @@ func TestStrengthService_List_InvalidAthleteID(t *testing.T) {
 
 func TestStrengthService_List_InvalidDateRange(t *testing.T) {
 	t.Parallel()
-	client, _, teardown := setupAnalysis(t)
+	client, _, teardown := setup(t)
 	defer teardown()
 
 	if _, err := client.Strength.List(context.Background(), 456, "16-03-2026", "2026-12-27"); err == nil {
@@ -126,7 +126,7 @@ func TestStrengthService_List_InvalidDateRange(t *testing.T) {
 
 func TestStrengthService_Get(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/rx/activity/v1/workouts/20226205", func(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +257,7 @@ func TestStrengthService_Get(t *testing.T) {
 
 func TestStrengthService_Get_Error(t *testing.T) {
 	t.Parallel()
-	client, mux, teardown := setupAnalysis(t)
+	client, mux, teardown := setup(t)
 	defer teardown()
 
 	mux.HandleFunc("/rx/activity/v1/workouts/999", func(w http.ResponseWriter, r *http.Request) {

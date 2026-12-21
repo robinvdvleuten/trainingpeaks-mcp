@@ -2,10 +2,14 @@
 package session
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -51,36 +55,29 @@ type Credentials struct {
 	Password string
 }
 
-// capturedTokens holds tokens captured during authentication.
-type capturedTokens struct {
-	mu          sync.Mutex
-	accessToken string
-	expiresIn   int // seconds until expiry
-	done        chan struct{}
-	closeOnce   sync.Once
+// Key fingerprints the full credential, so anything cached under it can only
+// be reached by a caller who presented the correct password. Keying by
+// username alone would let anyone who knows a cached username reuse that
+// user's session with any password.
+func (c Credentials) Key() string {
+	sum := sha256.Sum256([]byte(c.Username + "\x00" + c.Password))
+	return hex.EncodeToString(sum[:])
+}
+
+type capturedToken struct {
+	mu        sync.Mutex
+	token     *oauth2.Token
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 // Option is a functional option for configuring the token source.
 type Option func(*sessionAuthenticator)
 
-// WithHeadless sets whether to run the browser in headless mode.
-func WithHeadless(headless bool) Option {
-	return func(s *sessionAuthenticator) {
-		s.headless = headless
-	}
-}
-
 // WithLogger sets a custom logger for the session.
 func WithLogger(logger *slog.Logger) Option {
 	return func(s *sessionAuthenticator) {
 		s.logger = logger
-	}
-}
-
-// WithTokenStore sets a persistent token store for caching tokens across restarts.
-func WithTokenStore(store TokenStore) Option {
-	return func(s *sessionAuthenticator) {
-		s.store = store
 	}
 }
 
@@ -99,21 +96,20 @@ func WithChromePath(path string) Option {
 // oauth2.ReuseTokenSource.
 type sessionAuthenticator struct {
 	credentials Credentials
-	headless    bool
-	chromePath  string // Path to Chrome executable (e.g., "/headless-shell/headless-shell")
+	chromePath  string
 	logger      *slog.Logger
-	store       TokenStore
+	store       tokenFile
 	cookie      string // Production_tpAuth session cookie captured during browser login
 }
 
 // NewTokenSource creates a new oauth2.TokenSource that authenticates via browser session.
 // The returned TokenSource caches tokens and only re-authenticates when they expire.
-// If a TokenStore is configured, it will load cached tokens on startup and save new tokens after authentication.
-func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource {
+// Tokens are cached in tokenPath across restarts.
+func NewTokenSource(credentials Credentials, tokenPath string, opts ...Option) oauth2.TokenSource {
 	auth := &sessionAuthenticator{
 		credentials: credentials,
-		headless:    true,
 		logger:      slog.Default(),
+		store:       tokenFile(tokenPath),
 	}
 	for _, opt := range opts {
 		opt(auth)
@@ -122,14 +118,12 @@ func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource 
 	// Load cached token from disk if available. The RefreshToken slot holds
 	// the Production_tpAuth session cookie saved after the last browser login.
 	var initialToken *oauth2.Token
-	if auth.store != nil {
-		if t, err := auth.store.Load(); err == nil && t.AccessToken != "" {
-			initialToken = t
-			auth.cookie = t.RefreshToken
-			auth.logger.Info("loaded cached token",
-				"expires_in", time.Until(t.Expiry).Round(time.Minute),
-				"has_session_cookie", auth.cookie != "")
-		}
+	if t, err := auth.store.Load(); err == nil && t.AccessToken != "" {
+		initialToken = t
+		auth.cookie = t.RefreshToken
+		auth.logger.Info("loaded cached token",
+			"expires_in", time.Until(t.Expiry).Round(time.Minute),
+			"has_session_cookie", auth.cookie != "")
 	}
 
 	// Refresh 5 minutes before expiry so an API call never races the exact
@@ -137,10 +131,6 @@ func NewTokenSource(credentials Credentials, opts ...Option) oauth2.TokenSource 
 	return oauth2.ReuseTokenSourceWithExpiry(initialToken, auth, 5*time.Minute)
 }
 
-// Token authenticates and returns a new token.
-// It first tries a fast HTTP refresh using the session cookie and falls back
-// to a full browser login. If a TokenStore is configured, it saves the token
-// after successful authentication.
 func (s *sessionAuthenticator) Token() (*oauth2.Token, error) {
 	if s.cookie != "" {
 		token, err := s.refreshToken()
@@ -161,14 +151,11 @@ func (s *sessionAuthenticator) Token() (*oauth2.Token, error) {
 	return s.saveToken(token), nil
 }
 
-// saveToken persists the token to the configured store and returns it.
 func (s *sessionAuthenticator) saveToken(token *oauth2.Token) *oauth2.Token {
-	if s.store != nil {
-		if err := s.store.Save(token); err != nil {
-			s.logger.Warn("failed to save token to disk", "error", err)
-		} else {
-			s.logger.Debug("saved token to disk")
-		}
+	if err := s.store.Save(token); err != nil {
+		s.logger.Warn("failed to save token to disk", "error", err)
+	} else {
+		s.logger.Debug("saved token to disk")
 	}
 	return token
 }
@@ -196,13 +183,24 @@ func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
 		return nil, fmt.Errorf("token endpoint returned status %d", resp.StatusCode)
 	}
 
+	token, err := decodeToken(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	token.RefreshToken = s.cookie
+	return token, nil
+}
+
+// decodeToken reads the /users/v3/token response body, whether fetched
+// directly or captured from the browser.
+func decodeToken(r io.Reader) (*oauth2.Token, error) {
 	var payload struct {
 		Token struct {
 			AccessToken string `json:"access_token"`
 			ExpiresIn   int    `json:"expires_in"`
 		} `json:"token"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(r).Decode(&payload); err != nil {
 		return nil, fmt.Errorf("decode token response: %w", err)
 	}
 	if payload.Token.AccessToken == "" {
@@ -213,23 +211,18 @@ func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
 	if payload.Token.ExpiresIn > 0 {
 		expiry = time.Now().Add(time.Duration(payload.Token.ExpiresIn) * time.Second)
 	}
-
-	return &oauth2.Token{
-		AccessToken:  payload.Token.AccessToken,
-		RefreshToken: s.cookie,
-		Expiry:       expiry,
-	}, nil
+	return &oauth2.Token{AccessToken: payload.Token.AccessToken, Expiry: expiry}, nil
 }
 
 func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	browserSlot <- struct{}{}
 	defer func() { <-browserSlot }()
 
-	s.logger.Debug("starting browser", "headless", s.headless)
+	s.logger.Debug("starting browser")
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()
 
-	captured := &capturedTokens{done: make(chan struct{})}
+	captured := &capturedToken{done: make(chan struct{})}
 	s.setupTokenCapture(ctx, captured)
 
 	if err := chromedp.Run(ctx, network.Enable()); err != nil {
@@ -237,6 +230,9 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	}
 
 	if err := s.performLogin(ctx); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("authentication timed out after %v", authTimeout)
+		}
 		return nil, err
 	}
 
@@ -245,7 +241,6 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 		return nil, fmt.Errorf("failed to navigate to calendar: %w", err)
 	}
 
-	// Wait for token capture; ctx carries the overall authTimeout deadline.
 	select {
 	case <-captured.done:
 		s.logger.Debug("token captured")
@@ -254,36 +249,21 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	}
 
 	captured.mu.Lock()
-	accessToken := captured.accessToken
-	expiresIn := captured.expiresIn
+	token := captured.token
 	captured.mu.Unlock()
-
-	if accessToken == "" {
-		return nil, errors.New("failed to capture authentication token")
-	}
 
 	// Capture the session cookie so future expirations can be handled with a
 	// fast HTTP refresh instead of another browser login.
 	s.cookie = s.sessionCookie(ctx)
-
-	// Use actual expiry from API response, fall back to default if not provided
-	expiry := time.Now().Add(tokenExpiry)
-	if expiresIn > 0 {
-		expiry = time.Now().Add(time.Duration(expiresIn) * time.Second)
-	}
+	token.RefreshToken = s.cookie
 
 	s.logger.Info("authentication successful",
 		"has_session_cookie", s.cookie != "",
-		"expires_in", time.Until(expiry).Round(time.Second))
+		"expires_in", time.Until(token.Expiry).Round(time.Second))
 
-	return &oauth2.Token{
-		AccessToken:  accessToken,
-		RefreshToken: s.cookie,
-		Expiry:       expiry,
-	}, nil
+	return token, nil
 }
 
-// sessionCookie reads the Production_tpAuth cookie from the browser session.
 func (s *sessionAuthenticator) sessionCookie(ctx context.Context) string {
 	var value string
 	err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
@@ -306,10 +286,9 @@ func (s *sessionAuthenticator) sessionCookie(ctx context.Context) string {
 
 func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.CancelFunc) {
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("headless", s.headless),
+		chromedp.Flag("headless", true),
 		chromedp.Flag("disable-gpu", true),
 		chromedp.Flag("disable-dev-shm-usage", true),
-		// Memory optimization flags
 		chromedp.Flag("disable-software-rasterizer", true),
 		chromedp.Flag("disable-extensions", true),
 		chromedp.Flag("disable-background-networking", true),
@@ -341,7 +320,7 @@ func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.
 	}
 }
 
-func (s *sessionAuthenticator) setupTokenCapture(ctx context.Context, captured *capturedTokens) {
+func (s *sessionAuthenticator) setupTokenCapture(ctx context.Context, captured *capturedToken) {
 	chromedp.ListenTarget(ctx, func(ev any) {
 		e, ok := ev.(*network.EventResponseReceived)
 		if !ok || !strings.Contains(e.Response.URL, tokenEndpoint) {
@@ -351,7 +330,7 @@ func (s *sessionAuthenticator) setupTokenCapture(ctx context.Context, captured *
 	})
 }
 
-func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, requestID network.RequestID, captured *capturedTokens) {
+func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, requestID network.RequestID, captured *capturedToken) {
 	var body []byte
 	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
 		var err error
@@ -362,27 +341,19 @@ func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, re
 		return
 	}
 
-	var resp struct {
-		Token struct {
-			AccessToken string `json:"access_token"`
-			ExpiresIn   int    `json:"expires_in"`
-		} `json:"token"`
-	}
-	if err := json.Unmarshal(body, &resp); err != nil {
+	token, err := decodeToken(bytes.NewReader(body))
+	if err != nil {
 		s.logger.Debug("failed to parse token response", "error", err)
 		return
 	}
 
 	captured.mu.Lock()
-	captured.accessToken = resp.Token.AccessToken
-	captured.expiresIn = resp.Token.ExpiresIn
+	captured.token = token
 	captured.mu.Unlock()
 
 	captured.closeOnce.Do(func() { close(captured.done) })
 
-	s.logger.Debug("captured tokens from response",
-		"has_access_token", resp.Token.AccessToken != "",
-		"expires_in_seconds", resp.Token.ExpiresIn)
+	s.logger.Debug("captured token from response", "expires_in", time.Until(token.Expiry).Round(time.Second))
 }
 
 func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
@@ -391,9 +362,6 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 		chromedp.Navigate(loginURL),
 		chromedp.WaitVisible(`input[name="Username"]`, chromedp.ByQuery),
 	); err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("authentication timed out after %v", authTimeout)
-		}
 		return fmt.Errorf("failed to navigate to login page: %w", err)
 	}
 
@@ -415,9 +383,6 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 		chromedp.WaitEnabled(`button[type="submit"]`, chromedp.ByQuery),
 		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
 	); err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("authentication timed out after %v", authTimeout)
-		}
 		return fmt.Errorf("failed to click login button: %w", err)
 	}
 
@@ -443,9 +408,6 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 			// Otherwise this is TrainingPeaks rejecting the credentials, not
 			// an infrastructure failure (those fail in the earlier stages above).
 			return fmt.Errorf("%w: still on login page after %v", ErrInvalidCredentials, loginWaitTimeout)
-		}
-		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("authentication timed out after %v", authTimeout)
 		}
 		return fmt.Errorf("login failed: %w", err)
 	}

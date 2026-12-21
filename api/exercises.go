@@ -10,8 +10,8 @@ import (
 )
 
 // exercisesJSON is a static snapshot of the TrainingPeaks strength-exercise
-// library, keyed by string id. It backs the offline search_exercises tool so
-// exercises can be looked up by name without an API call.
+// library, keyed by string id, so SearchExercises can look exercises up by
+// name without an API call.
 //
 //go:embed data/exercises.json
 var exercisesJSON []byte

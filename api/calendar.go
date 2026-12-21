@@ -104,3 +104,41 @@ func (s *CalendarService) GetWorkoutTypes(ctx context.Context) ([]WorkoutType, e
 
 	return types, nil
 }
+
+// Availability represents an availability period.
+type Availability struct {
+	ID                  int     `json:"id"`
+	PersonID            int     `json:"personId"`
+	StartDate           string  `json:"startDate"`
+	EndDate             string  `json:"endDate"`
+	Type                int     `json:"type"`
+	Description         *string `json:"description,omitempty"`
+	Reason              *string `json:"reason,omitempty"`
+	LimitedAvailability bool    `json:"limitedAvailability"`
+	AvailableSportTypes []int   `json:"availableSportTypes,omitempty"`
+}
+
+// CalendarNote represents a calendar note.
+type CalendarNote struct {
+	ID           int     `json:"id"`
+	AthleteID    int     `json:"athleteId"`
+	NoteDate     string  `json:"noteDate"`
+	Title        string  `json:"title"`
+	Description  *string `json:"description,omitempty"`
+	IsHidden     bool    `json:"isHidden"`
+	CreatedDate  string  `json:"createdDate"`
+	ModifiedDate string  `json:"modifiedDate"`
+}
+
+// WorkoutType represents a workout type.
+type WorkoutType struct {
+	ID       int              `json:"id"`
+	Name     string           `json:"name"`
+	SubTypes []WorkoutSubType `json:"subTypes"`
+}
+
+// WorkoutSubType represents a workout subtype.
+type WorkoutSubType struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}

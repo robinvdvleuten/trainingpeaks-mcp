@@ -1,9 +1,13 @@
-// Package oauth provides OAuth 2.0 / OpenID Connect server functionality.
+// Package oauth is the OAuth 2.0 / OpenID Connect authorization server that
+// guards the /sse MCP endpoint: one pre-registered public client (PKCE, no
+// secret), auto-approved for the single TrainingPeaks account this server runs
+// as.
 package oauth
 
 import (
 	"context"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -13,72 +17,50 @@ import (
 	"github.com/luikyv/go-oidc/pkg/goidc"
 	"github.com/luikyv/go-oidc/pkg/provider"
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
 
-const refreshTokenLifetimeSecs = 180 * 24 * 60 * 60
+const (
+	refreshTokenLifetimeSecs = 180 * 24 * 60 * 60
 
-// Provider wraps luikyv/go-oidc provider with token validation support.
+	authorizeEndpoint = "/authorize"
+	tokenEndpoint     = "/token"
+	jwksEndpoint      = "/.well-known/jwks.json"
+	// metadataEndpoint serves RFC 8414 metadata, which go-oidc does not; MCP
+	// clients look here before /.well-known/openid-configuration.
+	metadataEndpoint = "/.well-known/oauth-authorization-server"
+)
+
+// Scopes are the scopes the client may request; offline_access yields a
+// refresh token.
+var Scopes = []string{"openid", "offline_access"}
+
+// redirectURIs are the OAuth callbacks of the MCP clients allowed to connect.
+var redirectURIs = []string{
+	"https://chatgpt.com/connector/oauth/krtOw8i2YDmG",
+	"https://claude.ai/api/mcp/auth_callback",
+}
+
+// Provider is the authorization server. It serves the OIDC endpoints and
+// validates the access tokens it issued.
 type Provider struct {
-	*provider.Provider
+	oidc    *provider.Provider
+	handler http.Handler
 }
 
-// config holds provider configuration.
-type config struct {
-	clientID          string
-	redirectURIs      []string
-	scopes            []string
-	authnSessionStore goidc.AuthnSessionManager
-	grantSessionStore goidc.GrantSessionManager
-}
-
-// Option configures the Provider.
-type Option func(*config)
-
-// WithStaticClient configures a pre-registered OAuth client.
-// The client uses PKCE (no secret required) and is limited to the specified redirect URIs and scopes.
-func WithStaticClient(clientID string, redirectURIs []string, scopes []string) Option {
-	return func(c *config) {
-		c.clientID = clientID
-		c.redirectURIs = redirectURIs
-		c.scopes = scopes
+// NewProvider creates the authorization server for issuer, signing with
+// privateKey and persisting sessions to storePath. Dynamic client registration
+// is disabled: only clientID can authenticate.
+func NewProvider(issuer string, privateKey *rsa.PrivateKey, clientID, storePath string) (*Provider, error) {
+	if clientID == "" {
+		return nil, errors.New("client ID is required")
 	}
-}
-
-// WithGrantSessionStore configures persistent storage for issued OAuth grant sessions.
-func WithGrantSessionStore(store goidc.GrantSessionManager) Option {
-	return func(c *config) {
-		c.grantSessionStore = store
-	}
-}
-
-// WithAuthnSessionStore configures persistent storage for OAuth authorization sessions.
-func WithAuthnSessionStore(store goidc.AuthnSessionManager) Option {
-	return func(c *config) {
-		c.authnSessionStore = store
-	}
-}
-
-// NewProvider creates an OIDC provider with a pre-registered static client.
-// DCR is DISABLED - only the pre-registered client can authenticate.
-// PKCE provides security - no client secret needed.
-func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Provider, error) {
-	cfg := &config{}
-	for _, opt := range opts {
-		opt(cfg)
+	store, err := openFileStore(storePath)
+	if err != nil {
+		return nil, err
 	}
 
-	if cfg.clientID == "" {
-		return nil, errors.New("client ID is required: use WithStaticClient option")
-	}
-	if len(cfg.redirectURIs) == 0 {
-		return nil, errors.New("redirect URIs are required: use WithStaticClient option")
-	}
-	if len(cfg.scopes) == 0 {
-		return nil, errors.New("scopes are required: use WithStaticClient option")
-	}
-
-	// JWK for signing tokens
-	jwkFunc := func(ctx context.Context) (goidc.JSONWebKeySet, error) {
+	jwks := func(ctx context.Context) (goidc.JSONWebKeySet, error) {
 		return goidc.JSONWebKeySet{
 			Keys: []goidc.JSONWebKey{{
 				Key:       privateKey,
@@ -88,78 +70,95 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, opts ...Option) (*Pr
 		}, nil
 	}
 
-	// Single-user auto-approve policy
-	policy := goidc.NewPolicy(
+	autoApprove := goidc.NewPolicy(
 		"single_user_policy",
-		// Setup: always use this policy
 		func(r *http.Request, client *goidc.Client, as *goidc.AuthnSession) bool {
 			return true
 		},
-		// Authenticate: auto-approve for single-user mode
 		func(w http.ResponseWriter, r *http.Request, as *goidc.AuthnSession) (goidc.Status, error) {
-			as.Subject = "owner" // Single user
+			as.Subject = "owner"
 			as.GrantScopes(as.Scopes)
 			return goidc.StatusSuccess, nil
 		},
 	)
 
-	// Convert scopes to space-separated string for client
-	scopeIDs := strings.Join(cfg.scopes, " ")
-
-	// Convert scopes to goidc.Scope for provider
-	var providerScopes []goidc.Scope
-	for _, s := range cfg.scopes {
-		providerScopes = append(providerScopes, goidc.NewScope(s))
+	var scopes []goidc.Scope
+	for _, s := range Scopes {
+		scopes = append(scopes, goidc.NewScope(s))
 	}
 
-	// Pre-registered client (PKCE-only, no secret)
-	staticClient := &goidc.Client{
-		ID: cfg.clientID,
+	client := &goidc.Client{
+		ID: clientID,
 		ClientMeta: goidc.ClientMeta{
-			RedirectURIs:     cfg.redirectURIs,
+			RedirectURIs:     redirectURIs,
 			GrantTypes:       []goidc.GrantType{goidc.GrantAuthorizationCode, goidc.GrantRefreshToken},
 			ResponseTypes:    []goidc.ResponseType{goidc.ResponseTypeCode},
-			ScopeIDs:         scopeIDs,
-			TokenAuthnMethod: goidc.ClientAuthnNone, // PKCE-only public client
+			ScopeIDs:         strings.Join(Scopes, " "),
+			TokenAuthnMethod: goidc.ClientAuthnNone,
 		},
 	}
 
-	providerOpts := []provider.Option{
+	p, err := provider.New(goidc.ProfileOpenID, issuer, jwks,
+		provider.WithAuthorizeEndpoint(authorizeEndpoint),
+		provider.WithTokenEndpoint(tokenEndpoint),
+		provider.WithJWKSEndpoint(jwksEndpoint),
 		provider.WithAuthorizationCodeGrant(),
 		provider.WithRefreshTokenGrant(shouldIssueRefreshToken, refreshTokenLifetimeSecs),
 		provider.WithPKCERequired(goidc.CodeChallengeMethodSHA256),
-		provider.WithStaticClient(staticClient),
-		provider.WithPolicies(policy),
-		provider.WithScopes(providerScopes...),
-	}
-	if cfg.grantSessionStore != nil {
-		providerOpts = append(providerOpts, provider.WithGrantSessionStorage(cfg.grantSessionStore))
-	}
-	if cfg.authnSessionStore != nil {
-		providerOpts = append(providerOpts, provider.WithAuthnSessionStorage(cfg.authnSessionStore))
-	}
-
-	p, err := provider.New(
-		goidc.ProfileOpenID,
-		issuer,
-		jwkFunc,
-		providerOpts...,
+		provider.WithStaticClient(client),
+		provider.WithPolicies(autoApprove),
+		provider.WithScopes(scopes...),
+		provider.WithAuthnSessionStorage(authnStore{store}),
+		provider.WithGrantSessionStorage(grantStore{store}),
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Provider{Provider: p}, nil
+	mux := http.NewServeMux()
+	mux.Handle(metadataEndpoint, metadataHandler(issuer))
+	mux.Handle("/", p.Handler())
+	return &Provider{oidc: p, handler: mux}, nil
+}
+
+// ServeHTTP serves the OIDC endpoints and the RFC 8414 metadata.
+func (p *Provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.handler.ServeHTTP(w, r)
+}
+
+// metadataHandler describes this server in RFC 8414 form, matching the
+// provider configuration above.
+func metadataHandler(issuer string) http.Handler {
+	metadata := &oauthex.AuthServerMeta{
+		Issuer:                            issuer,
+		AuthorizationEndpoint:             issuer + authorizeEndpoint,
+		TokenEndpoint:                     issuer + tokenEndpoint,
+		JWKSURI:                           issuer + jwksEndpoint,
+		ResponseTypesSupported:            []string{"code"},
+		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
+		TokenEndpointAuthMethodsSupported: []string{"none"},
+		CodeChallengeMethodsSupported:     []string{"S256"},
+		ScopesSupported:                   Scopes,
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(metadata); err != nil {
+			http.Error(w, "failed to encode metadata", http.StatusInternalServerError)
+		}
+	})
 }
 
 func shouldIssueRefreshToken(_ context.Context, _ *goidc.Client, grantInfo goidc.GrantInfo) bool {
 	return slices.Contains(strings.Fields(grantInfo.GrantedScopes), string(goidc.ScopeOfflineAccess.ID))
 }
 
-// ValidateToken validates an access token and returns token info.
-// This implements the server.TokenValidator interface.
+// ValidateToken validates an access token issued by this provider.
 func (p *Provider) ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error) {
-	info, err := p.TokenInfo(ctx, token)
+	info, err := p.oidc.TokenInfo(ctx, token)
 	if err != nil {
 		return nil, err
 	}

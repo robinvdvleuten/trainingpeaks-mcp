@@ -12,26 +12,17 @@ const tagsFixture = `[
 	{"id": 11, "coachId": 1135463, "name": "Default", "athleteIds": [], "isDefault": true}
 ]`
 
-// userNested is the response shape the reference relies on: personId and
-// athletes nested under "user".
+// userNested mirrors the captured /users/v3/user shape: personId and athletes
+// nested under "user".
 const userNested = `{
 	"user": {
+		"userId": 1135463,
 		"personId": 1135463,
 		"athletes": [
 			{"athleteId": 201, "firstName": "Bob", "lastName": "Brown"},
 			{"athleteId": 202, "firstName": "Alice", "lastName": "Adams"}
 		]
 	}
-}`
-
-// userTopLevel is the alternate shape our existing user.go assumes: athletes at
-// the top level. personId is still resolved.
-const userTopLevel = `{
-	"user": {"personId": 1135463},
-	"athletes": [
-		{"athleteId": 201, "firstName": "Bob", "lastName": "Brown"},
-		{"athleteId": 202, "firstName": "Alice", "lastName": "Adams"}
-	]
 }`
 
 func TestGroupsService_ListGroups(t *testing.T) {
@@ -59,27 +50,6 @@ func TestGroupsService_ListGroups(t *testing.T) {
 	}
 	if groups[1].Name != "Default" || groups[1].AthleteCount != 0 || !groups[1].IsDefault {
 		t.Errorf("group[1] = %+v, want Default / count 0 / default", groups[1])
-	}
-}
-
-func TestGroupsService_ListGroups_TopLevelShape(t *testing.T) {
-	t.Parallel()
-	client, mux, teardown := setup(t)
-	defer teardown()
-
-	mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, userTopLevel)
-	})
-	mux.HandleFunc("/coaches/v2/coaches/1135463/tags", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, tagsFixture)
-	})
-
-	groups, err := client.Groups.ListGroups(context.Background())
-	if err != nil {
-		t.Fatalf("ListGroups returned error: %v", err)
-	}
-	if len(groups) != 2 || groups[0].AthleteCount != 2 {
-		t.Fatalf("top-level shape not resolved: %+v", groups)
 	}
 }
 

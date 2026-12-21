@@ -96,11 +96,11 @@ func TestPeaksService_GetAll(t *testing.T) {
 		t.Fatalf("Peaks.GetAll returned error: %v", err)
 	}
 
-	if len(peaks) != len(BikePRTypes) {
-		t.Fatalf("Peaks count = %d, want %d (one per bike PR type)", len(peaks), len(BikePRTypes))
+	if len(peaks) != len(prTypesBySport["bike"]) {
+		t.Fatalf("Peaks count = %d, want %d (one per bike PR type)", len(peaks), len(prTypesBySport["bike"]))
 	}
-	if peaks[0]["prType"] != BikePRTypes[0] {
-		t.Errorf("first record prType = %v, want %s", peaks[0]["prType"], BikePRTypes[0])
+	if peaks[0]["prType"] != prTypesBySport["bike"][0] {
+		t.Errorf("first record prType = %v, want %s", peaks[0]["prType"], prTypesBySport["bike"][0])
 	}
 }
 

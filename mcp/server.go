@@ -2,7 +2,6 @@
 package mcp
 
 import (
-	"context"
 	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -35,7 +34,6 @@ func NewServer(client *api.Client, opts ...Option) *mcp.Server {
 
 	serverOpts := &mcp.ServerOptions{
 		Logger: cfg.logger,
-		// Explicitly set capabilities - disable logging, enable tools
 		Capabilities: &mcp.ServerCapabilities{
 			Tools: &mcp.ToolCapabilities{ListChanged: true},
 		},
@@ -46,23 +44,7 @@ func NewServer(client *api.Client, opts ...Option) *mcp.Server {
 		Version: "1.0.0",
 	}, serverOpts)
 
-	// Register all tools
 	registerTools(server, client, cfg.logger)
 
 	return server
-}
-
-// NewStdioHandler creates a handler for serving MCP via stdio transport.
-func NewStdioHandler(server *mcp.Server) *StdioHandler {
-	return &StdioHandler{server: server}
-}
-
-// StdioHandler serves MCP protocol via stdin/stdout.
-type StdioHandler struct {
-	server *mcp.Server
-}
-
-// Run starts the MCP server on the stdio transport.
-func (h *StdioHandler) Run(ctx context.Context) error {
-	return h.server.Run(ctx, &mcp.StdioTransport{})
 }

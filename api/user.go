@@ -10,51 +10,83 @@ type UserService struct {
 	client *httpClient
 }
 
-// Get retrieves the current user's profile.
-// GET /users/v3/user
-func (s *UserService) Get(ctx context.Context) (*User, error) {
-	var resp struct {
-		User struct {
-			UserID      int     `json:"userId"`
-			FirstName   string  `json:"firstName"`
-			LastName    string  `json:"lastName"`
-			Email       string  `json:"email"`
-			DateOfBirth *string `json:"dateOfBirth,omitempty"`
-			Gender      *string `json:"gender,omitempty"`
-			CountryCode *string `json:"countryCode,omitempty"`
-			Timezone    *string `json:"timezone,omitempty"`
-		} `json:"user"`
+// userResponse is the GET /users/v3/user payload, shared by every service that
+// needs the token owner's identity (keys verified against a captured response).
+type userResponse struct {
+	User struct {
+		UserID    int     `json:"userId"`
+		PersonID  int     `json:"personId"`
+		FirstName string  `json:"firstName"`
+		LastName  string  `json:"lastName"`
+		Email     string  `json:"email"`
+		Birthday  *string `json:"birthday"`
+		Gender    *string `json:"gender"`
+		Country   *string `json:"country"`
+		TimeZone  *string `json:"timeZone"`
+		Settings  struct {
+			Account struct {
+				IsPremium *bool `json:"isPremium"`
+			} `json:"account"`
+		} `json:"settings"`
+		// Athletes are the athletes this user can see: themselves for an
+		// athlete account, the roster for a coach.
 		Athletes []struct {
-			AthleteID int   `json:"athleteId"`
-			IsPremium *bool `json:"isPremium,omitempty"`
+			AthleteID int    `json:"athleteId"`
+			FirstName string `json:"firstName"`
+			LastName  string `json:"lastName"`
 		} `json:"athletes"`
-	}
+	} `json:"user"`
+}
 
-	if err := s.client.do(ctx, "GET", "/users/v3/user", nil, &resp); err != nil {
+func fetchUser(ctx context.Context, c *httpClient) (*userResponse, error) {
+	var resp userResponse
+	if err := c.do(ctx, "GET", "/users/v3/user", nil, &resp); err != nil {
 		return nil, err
 	}
-
 	if resp.User.UserID == 0 {
 		return nil, errors.New("api: invalid user response")
 	}
+	return &resp, nil
+}
 
-	athleteID := resp.User.UserID
-	var isPremium *bool
-	if len(resp.Athletes) > 0 {
-		athleteID = resp.Athletes[0].AthleteID
-		isPremium = resp.Athletes[0].IsPremium
+// Get retrieves the current user's profile.
+// GET /users/v3/user
+func (s *UserService) Get(ctx context.Context) (*User, error) {
+	resp, err := fetchUser(ctx, s.client)
+	if err != nil {
+		return nil, err
+	}
+	u := resp.User
+
+	athleteID := u.UserID
+	if len(u.Athletes) > 0 {
+		athleteID = u.Athletes[0].AthleteID
 	}
 
 	return &User{
-		ID:          resp.User.UserID,
+		ID:          u.UserID,
 		AthleteID:   athleteID,
-		Email:       resp.User.Email,
-		FirstName:   resp.User.FirstName,
-		LastName:    resp.User.LastName,
-		DateOfBirth: resp.User.DateOfBirth,
-		Gender:      resp.User.Gender,
-		CountryCode: resp.User.CountryCode,
-		Timezone:    resp.User.Timezone,
-		IsPremium:   isPremium,
+		Email:       u.Email,
+		FirstName:   u.FirstName,
+		LastName:    u.LastName,
+		DateOfBirth: u.Birthday,
+		Gender:      u.Gender,
+		CountryCode: u.Country,
+		Timezone:    u.TimeZone,
+		IsPremium:   u.Settings.Account.IsPremium,
 	}, nil
+}
+
+// User represents a TrainingPeaks user.
+type User struct {
+	ID          int     `json:"id"`
+	AthleteID   int     `json:"athleteId"`
+	Email       string  `json:"email"`
+	FirstName   string  `json:"firstName"`
+	LastName    string  `json:"lastName"`
+	DateOfBirth *string `json:"dateOfBirth,omitempty"`
+	Gender      *string `json:"gender,omitempty"`
+	CountryCode *string `json:"countryCode,omitempty"`
+	Timezone    *string `json:"timezone,omitempty"`
+	IsPremium   *bool   `json:"isPremium,omitempty"`
 }

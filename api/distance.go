@@ -32,7 +32,6 @@ func distanceKm(distance *float64, units *string) *float64 {
 		km = value
 	case "":
 		if value >= 1000 {
-			// Blank units with a large value: assume metres (best-effort guess).
 			km = value / 1000.0
 		} else {
 			km = value
@@ -41,19 +40,4 @@ func distanceKm(distance *float64, units *string) *float64 {
 		km = value
 	}
 	return &km
-}
-
-// attachDistanceKm derives the DistanceKm field for a single event.
-func attachDistanceKm(event *RaceEvent) {
-	if event == nil {
-		return
-	}
-	event.DistanceKm = distanceKm(event.Distance, event.DistanceUnits)
-}
-
-// attachDistancesKm derives the DistanceKm field for each event in the slice.
-func attachDistancesKm(events []RaceEvent) {
-	for i := range events {
-		attachDistanceKm(&events[i])
-	}
 }

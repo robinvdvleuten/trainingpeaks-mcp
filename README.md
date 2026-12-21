@@ -4,7 +4,7 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fit
 
 ## Features
 
-- **15 MCP tools** for comprehensive TrainingPeaks data access
+- **Read-only MCP tools** for comprehensive TrainingPeaks data access
 - **Stdio transport** for local clients like Cursor and Claude Desktop
 - **HTTP/SSE transport with OAuth 2.0 + PKCE** for hosted clients like ChatGPT
 - **Hosted `/mcp` endpoint** where each client brings its own TrainingPeaks credentials via HTTP Basic auth
@@ -28,6 +28,7 @@ export TP_PASSWORD="your-password"
 
 # Or run HTTP/SSE mode for ChatGPT-style OAuth clients
 export OAUTH_CLIENT_ID="chatgpt-mcp-client"
+export OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)"
 ./trainingpeaks-mcp sse
 ```
 
@@ -40,6 +41,7 @@ export OAUTH_CLIENT_ID="chatgpt-mcp-client"
 | `TP_USERNAME` | Yes | TrainingPeaks username (not email) |
 | `TP_PASSWORD` | Yes | TrainingPeaks password |
 | `OAUTH_CLIENT_ID` | SSE only | Pre-registered OAuth client ID |
+| `OAUTH_PRIVATE_KEY` | SSE only | PEM-encoded RSA key that signs OAuth tokens; keep it stable so issued tokens survive restarts |
 | `HOST` | No | SSE host, default `localhost` |
 | `PORT` | No | SSE port, default `8080` |
 | `APP_URL` | No | Public URL used as OAuth issuer/resource base |
@@ -157,6 +159,7 @@ docker run -d \
   -e TP_USERNAME="user" \
   -e TP_PASSWORD="pass" \
   -e OAUTH_CLIENT_ID="chatgpt-mcp-client" \
+  -e OAUTH_PRIVATE_KEY="$(cat oauth-key.pem)" \
   --shm-size=2g \
   trainingpeaks-mcp ./trainingpeaks-mcp sse --host 0.0.0.0
 ```
@@ -222,8 +225,8 @@ Most tools require `athleteId`; call `get_user` and read `athleteId` from that r
 ```
 main.go           # Entry point, CLI parsing, wiring
 ├── server/       # HTTP/SSE server with OAuth middleware
-├── mcp/          # MCP server + 15 tool handlers
-├── api/          # TrainingPeaks API client (10 services)
+├── mcp/          # MCP server + tool handlers
+├── api/          # TrainingPeaks API client
 └── session/      # Browser-based TrainingPeaks token capture
 ```
 
@@ -243,7 +246,7 @@ go test ./...
 TP_USERNAME=user TP_PASSWORD=pass go run .
 
 # Run SSE mode
-TP_USERNAME=user TP_PASSWORD=pass OAUTH_CLIENT_ID=test-client go run . sse
+TP_USERNAME=user TP_PASSWORD=pass OAUTH_CLIENT_ID=test-client OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)" go run . sse
 
 # Check HTTP health in SSE mode
 curl http://localhost:8080/health
@@ -271,9 +274,10 @@ Subsequent startups load cached token - browser only runs when expired.
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `/sse` | OAuth bearer token | MCP streamable HTTP transport (stateless) |
+| `/sse` | OAuth bearer token | MCP streamable HTTP transport |
 | `/mcp` | HTTP Basic (TrainingPeaks username/password) | MCP streamable HTTP transport |
 | `/.well-known/oauth-protected-resource` | None | RFC 9728 metadata |
+| `/.well-known/oauth-authorization-server` | None | RFC 8414 metadata |
 | `/.well-known/openid-configuration` | None | OIDC discovery |
 | `/.well-known/jwks.json` | None | JSON Web Key Set |
 | `/authorize` | None | OAuth authorization endpoint |
