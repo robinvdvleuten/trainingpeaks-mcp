@@ -211,7 +211,7 @@ Most tools require `athleteId`; call `get_profile` and read `athleteId` from tha
 
 | Tool | Access | Description |
 |------|--------|-------------|
-| `get_profile` | read | Get the signed-in user's profile, including `athleteId` |
+| `get_profile` | read | Get the signed-in user's profile, including `athleteId` and, for a coach, the athletes they coach |
 | `get_settings` | read | Get training zones, thresholds, profile |
 | `get_pool_length_settings` | read | Get pool length options |
 | `get_workout_types` | read | Get master list of workout types and subtypes |

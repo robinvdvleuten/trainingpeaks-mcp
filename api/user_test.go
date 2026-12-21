@@ -32,7 +32,8 @@ func TestUserService_Get(t *testing.T) {
 				"timeZone": "America/New_York",
 				"settings": {"account": {"isPremium": true}},
 				"athletes": [
-					{"athleteId": 456, "firstName": "John", "lastName": "Doe"}
+					{"athleteId": 456, "firstName": "John", "lastName": "Doe", "email": "john@example.com", "userName": "jdoe", "coachedBy": null},
+					{"athleteId": 789, "firstName": "Jane", "lastName": "Roe", "email": "jane@example.com", "userName": "jroe", "coachedBy": 123}
 				]
 			},
 			"accountStatus": {}
@@ -56,6 +57,10 @@ func TestUserService_Get(t *testing.T) {
 		CountryCode: Ptr("US"),
 		Timezone:    Ptr("America/New_York"),
 		IsPremium:   Ptr(true),
+		Athletes: []ProfileAthlete{
+			{AthleteID: 456, FirstName: "John", LastName: "Doe", Email: "john@example.com"},
+			{AthleteID: 789, FirstName: "Jane", LastName: "Roe", Email: "jane@example.com"},
+		},
 	}
 	if !cmp.Equal(user, want) {
 		t.Errorf("User.Get returned %+v, want %+v", user, want)

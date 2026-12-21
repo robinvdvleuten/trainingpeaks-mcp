@@ -228,7 +228,7 @@ type DateRangeInput struct {
 func registerUserTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_profile",
-		Description: "Get the signed-in user's profile, including the athleteId most other tools require",
+		Description: "Get the signed-in user's profile, including the athleteId most other tools require. athletes lists every athlete the user can see: their own for an athlete account, the roster for a coach, whose athleteIds the other tools accept",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (
 		*mcp.CallToolResult, *api.User, error,
 	) {

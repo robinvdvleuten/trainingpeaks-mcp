@@ -30,11 +30,7 @@ type userResponse struct {
 		} `json:"settings"`
 		// Athletes are the athletes this user can see: themselves for an
 		// athlete account, the roster for a coach.
-		Athletes []struct {
-			AthleteID int    `json:"athleteId"`
-			FirstName string `json:"firstName"`
-			LastName  string `json:"lastName"`
-		} `json:"athletes"`
+		Athletes []ProfileAthlete `json:"athletes"`
 	} `json:"user"`
 }
 
@@ -74,6 +70,7 @@ func (s *UserService) Get(ctx context.Context) (*User, error) {
 		CountryCode: u.Country,
 		Timezone:    u.TimeZone,
 		IsPremium:   u.Settings.Account.IsPremium,
+		Athletes:    u.Athletes,
 	}, nil
 }
 
@@ -89,4 +86,15 @@ type User struct {
 	CountryCode *string `json:"countryCode,omitempty"`
 	Timezone    *string `json:"timezone,omitempty"`
 	IsPremium   *bool   `json:"isPremium,omitempty"`
+	// Athletes holds the user's own athlete for an athlete account, and the
+	// roster for a coach.
+	Athletes []ProfileAthlete `json:"athletes"`
+}
+
+// ProfileAthlete is an athlete the user can see.
+type ProfileAthlete struct {
+	AthleteID int    `json:"athleteId"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	Email     string `json:"email"`
 }
