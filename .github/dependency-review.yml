@@ -1,0 +1,9 @@
+fail_on_severity: critical
+# go-jose and go-oidc are Apache-2.0 and the golang.org/x modules are
+# BSD-3-Clause, so these need to be allowed next to MIT.
+allow_licenses:
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - ISC
+  - MIT
