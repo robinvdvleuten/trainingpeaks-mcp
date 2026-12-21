@@ -9,7 +9,7 @@ require (
 	github.com/chromedp/cdproto v0.0.0-20250319231242-a755498943c8
 	github.com/chromedp/chromedp v0.13.2
 	github.com/google/go-cmp v0.7.0
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/luikyv/go-oidc v0.15.0
 	github.com/modelcontextprotocol/go-sdk v1.6.0
 	github.com/rs/cors v1.11.1
