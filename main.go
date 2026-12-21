@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -27,8 +26,7 @@ import (
 var cli struct {
 	LogLevel    string `default:"info" enum:"debug,info,warn,error" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
 	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the TrainingPeaks API token cache file." short:"s"`
-	SessionDir  string `default:".sessions" env:"SESSION_DIR" help:"Directory where the /mcp endpoint caches per-credential TrainingPeaks tokens."`
-	OAuthFile   string `default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth grant session cache file."`
+	OAuthFile   string `name:"oauth-file" default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth grant session cache file."`
 	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
 	ReadOnly    bool   `env:"READ_ONLY" help:"Remove all tools that can change TrainingPeaks data."`
 
@@ -38,7 +36,9 @@ var cli struct {
 		Host   string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
 		Port   int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
 		AppURL string `env:"APP_URL" help:"Public URL of the application (for OAuth issuer). Defaults to http://HOST:PORT" short:"a"`
-	} `cmd:"" help:"Serve via SSE endpoint (for ChatGPT integration)."`
+
+		RedirectURIs []string `default:"https://claude.ai/api/mcp/auth_callback" env:"OAUTH_REDIRECT_URIS" help:"OAuth callback URLs of the MCP clients allowed to connect (comma-separated)." name:"oauth-redirect-uri"`
+	} `cmd:"" help:"Serve over HTTP with OAuth, for self-hosting (claude.ai, Claude mobile, ChatGPT)."`
 }
 
 func main() {
@@ -67,10 +67,14 @@ func main() {
 	}
 }
 
-// newTrainingPeaksServer builds the MCP server for one TrainingPeaks account.
+// accountFromEnv returns the MCP server for the TP_USERNAME/TP_PASSWORD account.
 // It does not log in; the first use of the returned token source does.
-func newTrainingPeaksServer(creds session.Credentials, tokenPath string, logger *slog.Logger) (*mcp.Server, oauth2.TokenSource) {
-	ts := session.NewTokenSource(creds, tokenPath,
+func accountFromEnv(logger *slog.Logger) (*mcp.Server, oauth2.TokenSource, error) {
+	creds := session.Credentials{Username: os.Getenv("TP_USERNAME"), Password: os.Getenv("TP_PASSWORD")}
+	if creds.Username == "" || creds.Password == "" {
+		return nil, nil, errors.New("missing required environment variables: TP_USERNAME, TP_PASSWORD")
+	}
+	ts := session.NewTokenSource(creds, cli.SessionFile,
 		session.WithLogger(logger),
 		session.WithChromePath(cli.ChromePath),
 	)
@@ -78,17 +82,7 @@ func newTrainingPeaksServer(creds session.Credentials, tokenPath string, logger 
 	return mcpserver.NewServer(client,
 		mcpserver.WithLogger(logger.With("component", "mcp")),
 		mcpserver.WithReadOnly(cli.ReadOnly),
-	), ts
-}
-
-// accountFromEnv returns the MCP server for the TP_USERNAME/TP_PASSWORD account.
-func accountFromEnv(logger *slog.Logger) (*mcp.Server, oauth2.TokenSource, error) {
-	creds := session.Credentials{Username: os.Getenv("TP_USERNAME"), Password: os.Getenv("TP_PASSWORD")}
-	if creds.Username == "" || creds.Password == "" {
-		return nil, nil, errors.New("missing required environment variables: TP_USERNAME, TP_PASSWORD")
-	}
-	s, ts := newTrainingPeaksServer(creds, cli.SessionFile, logger)
-	return s, ts, nil
+	), ts, nil
 }
 
 // runStdio serves the MCP protocol via stdin/stdout. There is no listener to
@@ -132,22 +126,13 @@ func runSSE(logger *slog.Logger) error {
 		appURL = "http://" + addr
 	}
 
-	authServer, err := oauth.NewProvider(appURL, privateKey, clientID, cli.OAuthFile)
+	// accountFromEnv checked TP_PASSWORD; the owner enters it to approve a client.
+	authServer, err := oauth.NewProvider(appURL, privateKey, clientID, cli.SSE.RedirectURIs, os.Getenv("TP_PASSWORD"), cli.OAuthFile)
 	if err != nil {
 		return fmt.Errorf("create OAuth provider: %w", err)
 	}
 
-	credentialServers := func(creds session.Credentials) (*mcp.Server, error) {
-		s, ts := newTrainingPeaksServer(creds, filepath.Join(cli.SessionDir, creds.Key()+".json"), logger)
-		// Log in now so invalid credentials fail the request instead of the
-		// first tool call.
-		if _, err := ts.Token(); err != nil {
-			return nil, err
-		}
-		return s, nil
-	}
-
-	srv := server.NewServer(appURL, mcpServer, credentialServers, authServer, server.WithLogger(logger))
+	srv := server.NewServer(appURL, mcpServer, authServer, server.WithLogger(logger))
 	srv.Addr = addr
 
 	// Bind the listener immediately and warm the token in the background: a

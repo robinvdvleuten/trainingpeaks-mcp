@@ -13,7 +13,6 @@ import (
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/oauth"
-	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 	"github.com/rs/cors"
 )
 
@@ -25,11 +24,6 @@ type AuthServer interface {
 	http.Handler
 	ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error)
 }
-
-// CredentialServers resolves TrainingPeaks credentials to an authenticated MCP
-// server, failing with session.ErrInvalidCredentials when TrainingPeaks
-// rejects them.
-type CredentialServers func(session.Credentials) (*gomcp.Server, error)
 
 // SSEPath is the OAuth-protected MCP endpoint; the protected-resource metadata
 // names it as the resource.
@@ -184,11 +178,10 @@ func newMCPCORS(logger *slog.Logger, endpoint string) *cors.Cors {
 }
 
 // NewServer creates the HTTP server: /sse serves sseServer to clients holding
-// an access token from authServer, /mcp serves each HTTP Basic credential its
-// own server from credentialServers, and every other path goes to authServer.
+// an access token from authServer, and every other path goes to authServer.
 // appURL is the public URL clients reach the server at; OAuth metadata is
 // built from it. The caller sets Addr on the returned server.
-func NewServer(appURL string, sseServer *gomcp.Server, credentialServers CredentialServers, authServer AuthServer, opts ...Option) *http.Server {
+func NewServer(appURL string, sseServer *gomcp.Server, authServer AuthServer, opts ...Option) *http.Server {
 	cfg := &config{logger: slog.Default()}
 
 	for _, opt := range opts {
@@ -228,9 +221,6 @@ func NewServer(appURL string, sseServer *gomcp.Server, credentialServers Credent
 
 	mux := http.NewServeMux()
 	mux.Handle(SSEPath, requestLoggingMiddleware("sse", cfg.logger)(newMCPCORS(cfg.logger, "sse").Handler(requireToken(sseHandler))))
-
-	mcpProvider := newMCPProvider(cfg.logger.With("component", "mcp"), credentialServers)
-	mux.Handle("/mcp", requestLoggingMiddleware("mcp", cfg.logger)(newMCPCORS(cfg.logger, "mcp").Handler(mcpProvider.handler())))
 
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(appURL))
 

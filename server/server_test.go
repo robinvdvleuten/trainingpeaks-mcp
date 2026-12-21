@@ -17,7 +17,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	"github.com/robinvdvleuten/trainingpeaks-mcp/session"
 )
 
 // mockAuthServer accepts one token and answers every request with a 404
@@ -92,10 +91,7 @@ func newTestServerAt(appURL string, mcpServer *mcp.Server, validToken string, op
 		validToken: validToken,
 		subject:    "test-user",
 	}
-	noCredentials := func(session.Credentials) (*mcp.Server, error) {
-		return nil, session.ErrInvalidCredentials
-	}
-	return NewServer(appURL, mcpServer, noCredentials, authServer, opts...)
+	return NewServer(appURL, mcpServer, authServer, opts...)
 }
 
 func TestRequestLoggingMiddleware_LogsJSONErrorBody(t *testing.T) {

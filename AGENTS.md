@@ -22,10 +22,10 @@ This document provides context for AI agents working on this codebase.
 ```
 main.go                    # Entry point: CLI, env, and the one credentials → MCP server wiring
 ├── server/
-│   ├── server.go          # HTTP routes: /sse (OAuth), /mcp, metadata, /health; auth server mounted at /
-│   └── mcp.go             # /mcp: per-credential server cache (401 vs 503, rejection TTL)
+│   └── server.go          # HTTP routes: /sse (OAuth), metadata, /health; auth server mounted at /
 ├── oauth/
 │   ├── oauth.go           # Authorization server: fixed client, scopes, endpoints, RFC 8414 metadata
+│   ├── login.go           # Owner approval page at /authorize (checks TP_PASSWORD)
 │   └── store.go           # File-backed OAuth session store
 ├── mcp/
 │   ├── server.go          # MCP server setup
@@ -38,7 +38,7 @@ main.go                    # Entry point: CLI, env, and the one credentials → 
 │   ├── http.go            # Requests to tpapi.trainingpeaks.com and api.peakswaresb.com
 │   └── raw.go             # Helpers for reading irregular JSON decoded into `any`
 ├── session/
-│   ├── session.go         # Browser-based token capture, Credentials.Key()
+│   ├── session.go         # Browser-based token capture
 │   └── store.go           # Token file store
 └── internal/atomicfile/   # Atomic owner-only writes for token/session files
 ```
@@ -53,6 +53,12 @@ main.go                    # Entry point: CLI, env, and the one credentials → 
 
 ## Running the Server
 
+The server is local-first: stdio is the default and the main use. `sse` exists so a user can
+self-host the server for their own account (claude.ai, Claude mobile and ChatGPT only reach remote
+servers). There is no shared hosted instance and no multi-tenant endpoint; do not add one back.
+`fly.toml` is a template for self-hosters (`fly launch --copy-config`), not a deployment of ours: keep it free of an
+app name, region, URL and credentials.
+
 The server supports two transport modes:
 
 ### Default Mode: Stdio (Claude Desktop, Cursor, etc.)
@@ -62,8 +68,8 @@ The server supports two transport modes:
 export TP_USERNAME="your-trainingpeaks-username"
 export TP_PASSWORD="your-trainingpeaks-password"
 
-# For SSE mode (ChatGPT), also required:
-export OAUTH_CLIENT_ID="chatgpt-mcp-client"  # Pre-registered client ID
+# For SSE mode (self-hosting), also required:
+export OAUTH_CLIENT_ID="my-mcp-client"  # Client ID the MCP client is configured with; not a secret
 export OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)"  # PEM RSA key that signs OAuth tokens
 
 # Default: serve via stdin/stdout
@@ -105,12 +111,11 @@ The SSE server listens on `http://localhost:8080` by default, with MCP endpoint 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `/sse` | Bearer token | OAuth-protected MCP endpoint for claude.ai/ChatGPT (uses go-sdk NewStreamableHTTPHandler, stateful — Claude Desktop needs the GET stream; the path name is historical — the legacy SSE transport was removed) |
-| `/mcp` | HTTP Basic (TrainingPeaks username/password) | Streamable HTTP endpoint; each request brings its own credentials (uses go-sdk NewStreamableHTTPHandler, stateless) |
 | `/.well-known/oauth-protected-resource` | None | OAuth 2.0 Protected Resource Metadata (RFC 9728) |
 | `/.well-known/oauth-authorization-server` | None | OAuth 2.0 Authorization Server Metadata (RFC 8414) |
 | `/.well-known/openid-configuration` | None | OIDC Discovery |
 | `/.well-known/jwks.json` | None | JSON Web Key Set for token verification |
-| `/authorize` | None | OAuth 2.0 Authorization endpoint |
+| `/authorize` | Owner password (`TP_PASSWORD`) | OAuth 2.0 Authorization endpoint; renders the approval page |
 | `/token` | None | OAuth 2.0 Token endpoint |
 | `/health` | None | Health check endpoint |
 
@@ -122,7 +127,6 @@ Global flags (available on all commands):
 |------|-------|---------|---------|-------------|
 | `--log-level` | `-l` | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
 | `--session-file` | `-s` | `SESSION_FILE` | `.session.json` | Path to the TrainingPeaks API token cache |
-| `--session-dir` | | `SESSION_DIR` | `.sessions` | Directory where `/mcp` caches per-credential tokens |
 | `--oauth-file` | | `OAUTH_FILE` | `.oauth.json` | Path to the OAuth grant session cache |
 | `--chrome-path` | | `CHROME_PATH` | | Path to Chrome executable for browser automation |
 | `--read-only` | | `READ_ONLY` | `false` | Remove all tools that can change TrainingPeaks data |
@@ -137,23 +141,9 @@ Global flags (available on all commands):
 | `--host` | `-H` | `HOST` | `localhost` | Host to bind the server to |
 | `--port` | `-p` | `PORT` | `8080` | Port to bind the server to |
 | `--app-url` | `-a` | `APP_URL` | `http://HOST:PORT` | Public URL of the application (for OAuth issuer) |
+| `--oauth-redirect-uri` | | `OAUTH_REDIRECT_URIS` | `https://claude.ai/api/mcp/auth_callback` | Comma-separated OAuth callbacks allowed to receive codes |
 
 **Precedence:** CLI flags > environment variables > defaults
-
-### Multi-tenant `/mcp` endpoint
-
-Unlike `/sse` (single global account, OAuth-gated), `/mcp` is multi-tenant: every request
-carries a TrainingPeaks username/password via HTTP Basic auth. `server/mcp.go` holds an
-`mcpProvider` that resolves a credential to a cached `*mcp.Server` — one browser login per
-distinct credential, deduped across concurrent first-requests via `singleflight`. The cache
-is keyed by `session.Credentials.Key()` (`sha256(user \x00 pass)`), so a cache hit is only
-possible for the correct password (keying by username alone would be an auth bypass).
-Credentials are validated in the handler (which can return `401`) and the resolved server is
-passed to the streamable transport through the request context. `server` does not build
-servers itself: `main.go` passes a `server.CredentialServers` builder that uses the same
-`newTrainingPeaksServer` wiring as the global account; no OAuth/OIDC involvement. Each
-credential's tokens are persisted under `SESSION_DIR/<Credentials.Key()>.json`, so restarts
-reuse cached sessions instead of forcing a browser login.
 
 ### Startup and authentication timing
 
@@ -165,14 +155,8 @@ credentials up front, since there is no listener to unblock.
 
 Robustness invariants (do not regress):
 
-- **401 vs 503 on `/mcp`**: only `session.ErrInvalidCredentials` maps to `401`. Any other
-  login failure (browser crash, timeout, network) returns `503` + `Retry-After` — a `401`
-  on a transient failure makes clients stop retrying valid credentials.
-- **Rejected-credential cache**: the provider remembers refused credentials for 5 minutes
-  (`invalidCredsTTL`), so a client retry-storm with a wrong password costs one browser
-  login, not one per attempt. Transient failures are never cached.
-- **One Chrome at a time**: `session.browserSlot` serializes headless-Chrome logins
-  process-wide; concurrent Chromes OOM the 512MB production VM.
+- **One Chrome at a time**: there is one account and one `ReuseTokenSource`, whose lock
+  serializes logins; do not create a second token source for the same account.
 - **HTTP hygiene**: the server sets `ReadHeaderTimeout`/`IdleTimeout` and caps request
   bodies via `MaxBytesHandler`, but deliberately leaves `WriteTimeout` at 0 (it would kill
   streaming responses). The API client has a 90s overall timeout so a hung TrainingPeaks
@@ -183,19 +167,22 @@ Robustness invariants (do not regress):
 
 ### OAuth 2.0 Authentication
 
-The server uses OAuth 2.0 with PKCE for authentication. A single pre-registered client is configured via `OAUTH_CLIENT_ID`.
+The server uses OAuth 2.0 with PKCE for authentication. A single pre-registered public client is configured via
+`OAUTH_CLIENT_ID`; it may only redirect to `OAUTH_REDIRECT_URIS`.
 
 **Flow:**
-1. Client discovers authorization server via `/.well-known/openid-configuration`
+1. Client discovers authorization server via `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`
 2. Client initiates Authorization Code flow with PKCE to `/authorize`
-3. Server auto-approves (single-user mode) and returns auth code
-4. Client exchanges code for tokens at `/token`
+3. Server renders the approval page (`oauth/login.go`); the user enters `TP_PASSWORD`, which posts to
+   `/authorize/{callback_id}`. Wrong passwords are serialized with a 2s delay.
+4. Server redirects with an auth code; client exchanges it at `/token`
 5. Client accesses `/sse` with Bearer token
 
-**ChatGPT Integration:**
-Configure the MCP connector with:
-- OAuth Client ID: Your `OAUTH_CLIENT_ID` value
-- Server URL: `http://localhost:8080` (or your public URL)
+**Never auto-approve.** The client ID is public (it's typed into client UIs and the claude.ai callback is shared by
+every claude.ai user), so the password check is the only thing between a stranger and the account.
+
+**Client setup:** in claude.ai or ChatGPT, add a custom connector with the server URL `APP_URL/sse` and the
+`OAUTH_CLIENT_ID` value. ChatGPT's callback URL is per connector and must be added to `OAUTH_REDIRECT_URIS`.
 
 **Note:** Set `APP_URL` to your public HTTPS URL in production. This URL must exactly match how clients access the server externally.
 
@@ -208,7 +195,7 @@ Read tools are registered in `mcp/tools.go` with `addTool` (read-only annotation
 so read-only servers never list write tools.
 Most require `athleteId` (from `get_profile`); `get_profile`, `get_workout_types`, the library
 tools, `get_groups`/`get_group_athletes` (coach-scoped), `get_zone_methods` (uses the
-caller's own user ID) and `search_exercises` (offline) do not.
+caller's own user ID) and `search_strength_exercises` (the user's builder library) do not.
 
 ---
 

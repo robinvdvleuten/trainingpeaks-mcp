@@ -21,7 +21,7 @@ func TestNewProvider_DiscoveryAdvertisesOfflineAccessAndRefreshToken(t *testing.
 		t.Fatalf("rsa.GenerateKey returned error: %v", err)
 	}
 
-	provider, err := NewProvider("https://api.example.com", privateKey, "test-client", t.TempDir()+"/oauth.json")
+	provider, err := NewProvider("https://api.example.com", privateKey, "test-client", []string{"https://client.example.com/callback"}, "owner-secret", t.TempDir()+"/oauth.json")
 	if err != nil {
 		t.Fatalf("NewProvider returned error: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestProvider_AuthorizationServerMetadataMatchesProvider(t *testing.T) {
 		t.Fatalf("rsa.GenerateKey returned error: %v", err)
 	}
 	issuer := "https://api.example.com"
-	provider, err := NewProvider(issuer, privateKey, "test-client", t.TempDir()+"/oauth.json")
+	provider, err := NewProvider(issuer, privateKey, "test-client", []string{"https://client.example.com/callback"}, "owner-secret", t.TempDir()+"/oauth.json")
 	if err != nil {
 		t.Fatalf("NewProvider returned error: %v", err)
 	}

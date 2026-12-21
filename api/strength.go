@@ -75,6 +75,22 @@ func (s *StrengthService) ListLibraryItems(ctx context.Context, libraryID int) (
 	return items, nil
 }
 
+// ListExercises retrieves the exercise library of the strength workout
+// builder: TrainingPeaks' own exercises plus any the user created. The
+// response also carries builder blocks and muscle groups, which are dropped.
+// GET /rx/activity/v1/libraryContent
+func (s *StrengthService) ListExercises(ctx context.Context) ([]StrengthLibraryExercise, error) {
+	var envelope struct {
+		Data struct {
+			Exercises []StrengthLibraryExercise `json:"exercises"`
+		} `json:"data"`
+	}
+	if err := s.client.doPeaksware(ctx, "GET", "/rx/activity/v1/libraryContent", nil, &envelope); err != nil {
+		return nil, err
+	}
+	return envelope.Data.Exercises, nil
+}
+
 // ScheduleLibraryItem puts a strength workout template on the athlete's
 // calendar and returns the created workout. Each call creates a new workout.
 // POST /rx/activity/v1/libraryContent/workoutLibrary/applyToCalendar
@@ -104,6 +120,26 @@ func (s *StrengthService) ScheduleLibraryItem(ctx context.Context, athleteID, it
 		return nil, err
 	}
 	return &envelope.Data, nil
+}
+
+// StrengthLibraryExercise is one entry in the strength builder's exercise library.
+// It has no video or parameters; those come with the exercise inside a
+// strength workout.
+type StrengthLibraryExercise struct {
+	ID                string                     `json:"exerciseId"`
+	Title             string                     `json:"title"`
+	SearchText        string                     `json:"searchText"`
+	SearchAttributes  StrengthExerciseAttributes `json:"searchAttributes"`
+	IsGarminSupported bool                       `json:"isGarminSupported"`
+	CanEdit           bool                       `json:"canEdit"`
+}
+
+// StrengthExerciseAttributes holds an exercise's alternate titles and the
+// muscle groups it works.
+type StrengthExerciseAttributes struct {
+	AlternateTitles       []string `json:"alternateTitles"`
+	PrimaryMuscleGroups   []string `json:"primaryMuscleGroups"`
+	SecondaryMuscleGroups []string `json:"secondaryMuscleGroups"`
 }
 
 // StrengthLibraryItem is a strength workout template in a workout library.

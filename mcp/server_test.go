@@ -34,7 +34,7 @@ var readTools = []string{
 	"get_strength_workout",
 	"get_strength_workout_summary",
 	"get_strength_library_items",
-	"search_exercises",
+	"search_strength_exercises",
 	"get_performance_data",
 	"get_weekly_summary",
 	"get_metrics",

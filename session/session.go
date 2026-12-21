@@ -4,8 +4,6 @@ package session
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,25 +41,10 @@ const (
 // to avoid reporting infrastructure problems as authentication errors.
 var ErrInvalidCredentials = errors.New("invalid TrainingPeaks credentials")
 
-// browserSlot serializes headless-Chrome logins process-wide. Concurrent Chrome
-// instances can exhaust memory on small containers (the production VM has
-// 512MB); logins for distinct credentials queue here instead of OOM-killing
-// the process.
-var browserSlot = make(chan struct{}, 1)
-
 // Credentials contains the username and password for authentication.
 type Credentials struct {
 	Username string
 	Password string
-}
-
-// Key fingerprints the full credential, so anything cached under it can only
-// be reached by a caller who presented the correct password. Keying by
-// username alone would let anyone who knows a cached username reuse that
-// user's session with any password.
-func (c Credentials) Key() string {
-	sum := sha256.Sum256([]byte(c.Username + "\x00" + c.Password))
-	return hex.EncodeToString(sum[:])
 }
 
 type capturedToken struct {
@@ -215,9 +198,6 @@ func decodeToken(r io.Reader) (*oauth2.Token, error) {
 }
 
 func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
-	browserSlot <- struct{}{}
-	defer func() { <-browserSlot }()
-
 	s.logger.Debug("starting browser")
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()

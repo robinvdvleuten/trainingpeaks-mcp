@@ -494,12 +494,16 @@ func registerStrengthTools(server *mcp.Server, client *api.Client, logger *slog.
 	})
 
 	addTool(server, logger, &mcp.Tool{
-		Name:        "search_exercises",
-		Description: "Search the built-in strength exercise library by name (offline, no API call). Provide query (case-insensitive title substring) and/or muscleGroup (matches primary or secondary muscle groups). Optional limit (1-100, default 20). Returns each exercise's id, title, videoUrl, muscleGroups and the parameter names it prescribes (e.g. Reps, Weight).",
+		Name:        "search_strength_exercises",
+		Description: "Search the strength exercise library of the TrainingPeaks workout builder: TrainingPeaks' exercises plus any the user created. Provide query (case-insensitive; matches title, alternate titles and muscle groups) and/or muscleGroup (matches a primary or secondary muscle group, e.g. Quads, Hamstrings, Abs). Optional limit (1-100, default 20). Returns each exercise's exerciseId, title, alternate titles, primary and secondary muscle groups, whether it is Garmin-supported and whether the user can edit it (their own exercise).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input SearchExercisesInput) (
 		*mcp.CallToolResult, *ExercisesOutput, error,
 	) {
-		exercises, err := api.SearchExercises(input.Query, input.MuscleGroup, input.Limit)
+		library, err := client.Strength.ListExercises(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		exercises, err := searchExercises(library, input.Query, input.MuscleGroup, input.Limit)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -514,8 +518,8 @@ type SearchExercisesInput struct {
 }
 
 type ExercisesOutput struct {
-	Exercises []api.Exercise `json:"exercises"`
-	Count     int            `json:"count"`
+	Exercises []api.StrengthLibraryExercise `json:"exercises"`
+	Count     int                           `json:"count"`
 }
 
 type PerformanceDataInput struct {

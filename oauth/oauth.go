@@ -1,7 +1,7 @@
 // Package oauth is the OAuth 2.0 / OpenID Connect authorization server that
 // guards the /sse MCP endpoint: one pre-registered public client (PKCE, no
-// secret), auto-approved for the single TrainingPeaks account this server runs
-// as.
+// secret), approved by the owner of the single TrainingPeaks account this
+// server runs as.
 package oauth
 
 import (
@@ -35,12 +35,6 @@ const (
 // refresh token.
 var Scopes = []string{"openid", "offline_access"}
 
-// redirectURIs are the OAuth callbacks of the MCP clients allowed to connect.
-var redirectURIs = []string{
-	"https://chatgpt.com/connector/oauth/krtOw8i2YDmG",
-	"https://claude.ai/api/mcp/auth_callback",
-}
-
 // Provider is the authorization server. It serves the OIDC endpoints and
 // validates the access tokens it issued.
 type Provider struct {
@@ -50,10 +44,17 @@ type Provider struct {
 
 // NewProvider creates the authorization server for issuer, signing with
 // privateKey and persisting sessions to storePath. Dynamic client registration
-// is disabled: only clientID can authenticate.
-func NewProvider(issuer string, privateKey *rsa.PrivateKey, clientID, storePath string) (*Provider, error) {
+// is disabled: only clientID can authenticate, only to redirectURIs, and only
+// after someone enters ownerPassword on the authorization page.
+func NewProvider(issuer string, privateKey *rsa.PrivateKey, clientID string, redirectURIs []string, ownerPassword, storePath string) (*Provider, error) {
 	if clientID == "" {
 		return nil, errors.New("client ID is required")
+	}
+	if len(redirectURIs) == 0 {
+		return nil, errors.New("at least one redirect URI is required")
+	}
+	if ownerPassword == "" {
+		return nil, errors.New("owner password is required")
 	}
 	store, err := openFileStore(storePath)
 	if err != nil {
@@ -70,16 +71,12 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, clientID, storePath 
 		}, nil
 	}
 
-	autoApprove := goidc.NewPolicy(
-		"single_user_policy",
+	ownerPolicy := goidc.NewPolicy(
+		"owner_login",
 		func(r *http.Request, client *goidc.Client, as *goidc.AuthnSession) bool {
 			return true
 		},
-		func(w http.ResponseWriter, r *http.Request, as *goidc.AuthnSession) (goidc.Status, error) {
-			as.Subject = "owner"
-			as.GrantScopes(as.Scopes)
-			return goidc.StatusSuccess, nil
-		},
+		ownerLogin(issuer, ownerPassword),
 	)
 
 	var scopes []goidc.Scope
@@ -106,7 +103,7 @@ func NewProvider(issuer string, privateKey *rsa.PrivateKey, clientID, storePath 
 		provider.WithRefreshTokenGrant(shouldIssueRefreshToken, refreshTokenLifetimeSecs),
 		provider.WithPKCERequired(goidc.CodeChallengeMethodSHA256),
 		provider.WithStaticClient(client),
-		provider.WithPolicies(autoApprove),
+		provider.WithPolicies(ownerPolicy),
 		provider.WithScopes(scopes...),
 		provider.WithAuthnSessionStorage(authnStore{store}),
 		provider.WithGrantSessionStorage(grantStore{store}),
