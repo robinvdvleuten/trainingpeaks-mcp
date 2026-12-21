@@ -1,9 +1,12 @@
 fail_on_severity: critical
 # go-jose and go-oidc are Apache-2.0 and the golang.org/x modules are
-# BSD-3-Clause, so these need to be allowed next to MIT.
+# BSD-3-Clause, so these need to be allowed next to MIT. The go-sdk docs are
+# CC-BY-4.0, and golang.org/x/time adds Go's patent grant to its BSD license.
 allow_licenses:
   - Apache-2.0
   - BSD-2-Clause
   - BSD-3-Clause
+  - CC-BY-4.0
   - ISC
+  - LicenseRef-scancode-google-patent-license-golang
   - MIT
