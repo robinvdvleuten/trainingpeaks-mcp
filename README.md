@@ -169,77 +169,108 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 
 ## MCP Tools
 
-### User & Settings
+Tools marked **write** change TrainingPeaks data; tools that overwrite or remove data also carry the MCP
+`destructiveHint`. Write tools are registered by default. Start the server with `--read-only` (or
+`READ_ONLY=true`) to remove them, so clients cannot list or call them.
 
-| Tool | Description |
-|------|-------------|
-| `get_profile` | Get the signed-in user's profile, including `athleteId` |
-| `get_settings` | Get training zones, thresholds, profile |
-| `get_workout_types` | Get master list of workout types |
-| `get_zone_methods` | List zone calculation methods per metric (power, heart rate, speed) with their zone labels |
+Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first.
+`get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no
+account context.
 
-### Workouts & Calendar
+### Profile & Settings
 
-| Tool | Description |
-|------|-------------|
-| `get_workouts` | List workouts in a date range, including planned targets and normalized interval structure when TrainingPeaks returns them |
-| `get_workout` | Get a single workout, including completed summary fields, planned targets, normalized interval structure, and raw structure when available |
-| `get_workout_details` | Get workout zones, mean-maxes, and file info from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/details` |
-| `get_workout_comments` | Get the athlete and coach comment thread on a workout |
-| `get_workout_detail_data` | Get detailed workout stats from `/fitness/v6/athletes/{athleteId}/workouts/{workoutId}/detaildata` |
-| `get_availability` | Get availability periods |
-| `get_calendar_notes` | Get calendar notes |
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_profile` | read | Get the signed-in user's profile, including `athleteId` |
+| `get_settings` | read | Get training zones, thresholds, profile |
+| `get_pool_length_settings` | read | Get pool length options |
+| `get_workout_types` | read | Get master list of workout types and subtypes |
+| `get_zone_methods` | read | List zone calculation methods per metric (power, heart rate, speed) with their zone labels |
+
+### Workouts
+
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_workouts` | read | List workouts in a date range, including planned targets and normalized interval structure when TrainingPeaks returns them |
+| `get_workout` | read | Get a single workout, including completed summary fields, planned targets, normalized interval structure, and raw structure when available |
+| `get_workout_details` | read | Get workout zones, mean-maxes, and file info |
+| `get_workout_detail_data` | read | Get detailed workout stats: totals, laps, peak curves, optional samples |
+| `get_workout_analysis` | read | Get workout analysis: totals, data channels with zones, laps, optional time series |
+| `copy_workout` | **write** | Copy a workout's planned fields and structure to another date |
+| `pair_workouts` | **write** | Pair a completed workout with a planned one |
+| `unpair_workout` | **write** | Split a paired workout back into planned and completed |
+| `get_workout_comments` | read | Get the athlete and coach comment thread on a workout |
+| `add_workout_comment` | **write** | Add a comment to a workout's thread |
+| `get_private_workout_note` | read | Get the private note on a workout |
+| `set_private_workout_note` | **write** | Set or clear the private note on a workout |
+
+### Calendar
+
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_calendar_notes` | read | List calendar notes in a date range |
+| `get_calendar_note` | read | Get one calendar note |
+| `create_calendar_note` | **write** | Create a calendar note |
+| `update_calendar_note` | **write** | Change a calendar note's title, description, date or visibility |
+| `get_calendar_note_comments` | read | Get the comments on a calendar note |
+| `add_calendar_note_comment` | **write** | Add a comment to a calendar note |
+| `get_availability` | read | List availability periods |
+| `create_availability` | **write** | Mark dates unavailable, or limited to some sports |
+| `delete_availability` | **write** | Remove an availability entry |
+| `get_atp` | read | Get Annual Training Plan weeks: TSS targets, periods, races |
+
+### Workout Library
+
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_libraries` | read | List workout library folders |
+| `get_library_items` | read | List the templates in a library |
+| `get_library_item` | read | Get one template, including its structure |
+| `schedule_library_item` | **write** | Put a template on the calendar as a planned workout |
 
 ### Performance & Peaks
 
-| Tool | Description |
-|------|-------------|
-| `get_performance_data` | Get CTL/ATL/TSB fitness metrics |
-| `get_peaks` | Get peaks for sport+type (power, HR, etc.) |
-| `get_all_peaks` | Get all peaks for a sport |
-| `get_personalrecord_workout` | Get personal records from `/personalrecord/v2/athletes/{athleteId}/workouts/{workoutId}` |
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_performance_data` | read | Get CTL/ATL/TSB fitness metrics |
+| `get_weekly_summary` | read | Get a week's actual and planned totals with end-of-week fitness |
+| `get_peaks` | read | Get peaks for sport+type (power, HR, etc.) |
+| `get_all_peaks` | read | Get all peaks for a sport |
+| `get_personalrecord_workout` | read | Get the personal records set in one workout |
+
+### Health & Nutrition
+
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_consolidated_timed_metrics` | read | Get health metrics (weight, HRV, sleep, …) for a date range |
+| `log_metrics` | **write** | Log weight, pulse, HRV, sleep, SpO2, steps, RMR or injury for a date |
+| `get_nutrition` | read | Get nutrition data for a date range |
+| `update_nutrition_settings` | **write** | Set planned daily calories |
 
 ### Equipment & Events
 
-| Tool | Description |
-|------|-------------|
-| `get_equipment` | List bikes, shoes, etc. |
-| `get_events` | List races and events (each event includes a normalized `distanceKm` derived from TrainingPeaks' inconsistent raw distance/units) |
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_equipment` | read | List bikes, shoes, etc. |
+| `get_events` | read | List races and events (each event includes a normalized `distanceKm` derived from TrainingPeaks' inconsistent raw distance/units) |
+| `get_focus_event` | read | Get the A-priority focus event |
+| `get_next_planned_event` | read | Get the next planned event |
 
 ### Strength
 
-| Tool | Description |
-|------|-------------|
-| `get_strength_workouts` | List structured strength workouts in a date range |
-| `get_strength_workout` | Get a single structured strength workout |
-| `get_strength_summary` | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
-| `search_exercises` | Search the built-in strength exercise library by name or muscle group (offline, no API call) |
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_strength_workouts` | read | List structured strength workouts in a date range |
+| `get_strength_workout` | read | Get a single structured strength workout |
+| `get_strength_summary` | read | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
+| `search_exercises` | read | Search the built-in strength exercise library by name or muscle group (offline, no API call) |
 
 ### Athlete Groups (coach accounts)
 
-| Tool | Description |
-|------|-------------|
-| `get_groups` | List the coach's athlete groups (TrainingPeaks tags) |
-| `get_athletes_in_group` | List the athletes in one group, with names resolved from the roster |
-
-### Write tools
-
-These change TrainingPeaks data. They are registered by default; start the server with `--read-only` (or `READ_ONLY=true`) to remove them so clients cannot list or call them. Tools that overwrite or remove data are marked `destructiveHint`.
-
-| Tool | Description |
-|------|-------------|
-| `set_private_workout_note` | Set or clear the private note on a workout |
-| `add_workout_comment` | Add a comment to a workout's thread |
-| `pair_workouts` / `unpair_workout` | Pair a completed workout with a planned one, or split them again |
-| `copy_workout` | Copy a workout's planned fields and structure to another date |
-| `schedule_library_item` | Put a workout library template on the calendar |
-| `create_calendar_note` / `update_calendar_note` | Create or change a calendar note |
-| `add_calendar_note_comment` | Add a comment to a calendar note |
-| `create_availability` / `delete_availability` | Mark dates unavailable or limited, or remove such an entry |
-| `log_metrics` | Log weight, pulse, HRV, sleep, SpO2, steps, RMR or injury for a date |
-| `update_nutrition_settings` | Set planned daily calories |
-
-Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first. `get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no account context.
+| Tool | Access | Description |
+|------|--------|-------------|
+| `get_groups` | read | List the coach's athlete groups (TrainingPeaks tags) |
+| `get_athletes_in_group` | read | List the athletes in one group, with names resolved from the roster |
 
 ## Architecture
 
