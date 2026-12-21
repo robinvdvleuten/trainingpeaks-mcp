@@ -56,6 +56,13 @@ type ScheduleLibraryItemInput struct {
 	Date      string `json:"date"`
 }
 
+type ScheduleStrengthLibraryItemInput struct {
+	AthleteID  int    `json:"athleteId"`
+	ItemID     int    `json:"itemId"`
+	Date       string `json:"date"`
+	OrderOnDay int    `json:"orderOnDay,omitempty"`
+}
+
 type CreateCalendarNoteInput struct {
 	AthleteID   int    `json:"athleteId"`
 	Date        string `json:"date"`
@@ -113,7 +120,7 @@ type UpdateNutritionSettingsInput struct {
 // registerWriteTools registers the tools that change TrainingPeaks data.
 func registerWriteTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "set_private_workout_note",
+		Name:        "set_workout_private_note",
 		Description: "Set the private note on a workout, replacing any existing note. An empty note clears it. Only the athlete sees it; for a comment the coach sees, use add_workout_comment. Requires workoutId and note",
 	}, true, true, func(ctx context.Context, req *mcp.CallToolRequest, input SetPrivateWorkoutNoteInput) (
 		*mcp.CallToolResult, *WriteOutput, error,
@@ -180,6 +187,16 @@ func registerWriteTools(server *mcp.Server, client *api.Client, logger *slog.Log
 			return nil, nil, err
 		}
 		return written(client.Workouts.Create(ctx, input.AthleteID, payload))
+	})
+
+	addWriteTool(server, logger, &mcp.Tool{
+		Name:        "schedule_strength_library_item",
+		Description: "Put a strength workout template on the calendar as a planned strength workout on a date, and return the created workout. Each call creates a new workout. Requires athleteId, itemId (an id from get_strength_library_items) and date (YYYY-MM-DD). Optional orderOnDay (position among the day's workouts, default 1)",
+	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input ScheduleStrengthLibraryItemInput) (
+		*mcp.CallToolResult, *api.StrengthWorkoutDetail, error,
+	) {
+		workout, err := client.Strength.ScheduleLibraryItem(ctx, input.AthleteID, input.ItemID, input.Date, input.OrderOnDay)
+		return nil, workout, err
 	})
 
 	addWriteTool(server, logger, &mcp.Tool{

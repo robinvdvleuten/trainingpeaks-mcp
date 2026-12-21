@@ -174,7 +174,7 @@ Tools marked **write** change TrainingPeaks data; tools that overwrite or remove
 `READ_ONLY=true`) to remove them, so clients cannot list or call them.
 
 Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first.
-`get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no
+`get_groups` / `get_group_athletes` are coach-scoped and take no `athleteId`; `search_exercises` needs no
 account context.
 
 ### Profile & Settings
@@ -201,8 +201,8 @@ account context.
 | `unpair_workout` | **write** | Split a paired workout back into planned and completed |
 | `get_workout_comments` | read | Get the athlete and coach comment thread on a workout |
 | `add_workout_comment` | **write** | Add a comment to a workout's thread |
-| `get_private_workout_note` | read | Get the private note on a workout |
-| `set_private_workout_note` | **write** | Set or clear the private note on a workout |
+| `get_workout_private_note` | read | Get the private note on a workout |
+| `set_workout_private_note` | **write** | Set or clear the private note on a workout |
 
 ### Calendar
 
@@ -236,13 +236,13 @@ account context.
 | `get_weekly_summary` | read | Get a week's actual and planned totals with end-of-week fitness |
 | `get_peaks` | read | Get peaks for sport+type (power, HR, etc.) |
 | `get_all_peaks` | read | Get all peaks for a sport |
-| `get_personalrecord_workout` | read | Get the personal records set in one workout |
+| `get_workout_personal_records` | read | Get the personal records set in one workout |
 
 ### Health & Nutrition
 
 | Tool | Access | Description |
 |------|--------|-------------|
-| `get_consolidated_timed_metrics` | read | Get health metrics (weight, HRV, sleep, …) for a date range |
+| `get_metrics` | read | Get health metrics (weight, HRV, sleep, …) for a date range |
 | `log_metrics` | **write** | Log weight, pulse, HRV, sleep, SpO2, steps, RMR or injury for a date |
 | `get_nutrition` | read | Get nutrition data for a date range |
 | `update_nutrition_settings` | **write** | Set planned daily calories |
@@ -262,7 +262,9 @@ account context.
 |------|--------|-------------|
 | `get_strength_workouts` | read | List structured strength workouts in a date range |
 | `get_strength_workout` | read | Get a single structured strength workout |
-| `get_strength_summary` | read | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
+| `get_strength_workout_summary` | read | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
+| `get_strength_library_items` | read | List the strength workout templates in a workout library |
+| `schedule_strength_library_item` | **write** | Put a strength template on the calendar as a planned strength workout |
 | `search_exercises` | read | Search the built-in strength exercise library by name or muscle group (offline, no API call) |
 
 ### Athlete Groups (coach accounts)
@@ -270,7 +272,7 @@ account context.
 | Tool | Access | Description |
 |------|--------|-------------|
 | `get_groups` | read | List the coach's athlete groups (TrainingPeaks tags) |
-| `get_athletes_in_group` | read | List the athletes in one group, with names resolved from the roster |
+| `get_group_athletes` | read | List the athletes in one group, with names resolved from the roster |
 
 ## Architecture
 

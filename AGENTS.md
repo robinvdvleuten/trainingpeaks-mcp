@@ -207,7 +207,7 @@ Read tools are registered in `mcp/tools.go` with `addTool` (read-only annotation
 `registerWriteTools` when the server is built with `mcp.WithReadOnly(true)` (`--read-only` / `READ_ONLY`),
 so read-only servers never list write tools.
 Most require `athleteId` (from `get_profile`); `get_profile`, `get_workout_types`, the library
-tools, `get_groups`/`get_athletes_in_group` (coach-scoped), `get_zone_methods` (uses the
+tools, `get_groups`/`get_group_athletes` (coach-scoped), `get_zone_methods` (uses the
 caller's own user ID) and `search_exercises` (offline) do not.
 
 ---
@@ -422,6 +422,11 @@ Before adding a new tool, check whether the data already belongs to an existing 
 3. If return is slice/primitive, create output wrapper struct
 4. Add an `addTool(...)` call in the appropriate `register*Tools()` function
 5. Update tool descriptions to mention required parameters
+6. Name it `verb_[parent_]resource`: `get_`/`search_` for reads, a plain verb for writes (`create_`, `update_`,
+   `delete_`, `add_`, `set_`, `schedule_`, `copy_`, `log_`), the parent first (`get_workout_comments`,
+   `add_calendar_note_comment`), a plural resource for lists, and a `strength_` prefix for the rx/activity
+   strength API (`get_strength_workout`, `get_strength_library_items`). A write mirrors its read's name
+   (`get_metrics`/`log_metrics`, `get_workout_private_note`/`set_workout_private_note`)
 
 For a write tool, use `addWriteTool` in `mcp/write_tools.go` with honest hints, and say in the description when
 repeating the call creates a duplicate. A write that replaces a whole TrainingPeaks document (read-modify-write,

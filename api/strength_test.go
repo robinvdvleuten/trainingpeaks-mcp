@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"testing"
 )
@@ -308,5 +309,59 @@ func TestStrengthService_GetSummary(t *testing.T) {
 	}
 	if len(summary.SequenceSummary) != 1 || summary.SequenceSummary[0].Title != "High Plank Toe Tap" {
 		t.Errorf("SequenceSummary = %+v", summary.SequenceSummary)
+	}
+}
+
+func TestStrengthService_ListLibraryItems(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	// Shape and keys as captured live from the web app (library 2012918).
+	mux.HandleFunc("/rx/activity/v1/libraryContent/workoutLibrary/2012918", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "GET")
+		testHeader(t, r, "Origin", "https://app.trainingpeaks.com")
+		fmt.Fprint(w, `[{"libraryId":2012918,"title":"ST-H2 (Heavy Lower Body Strength)","workoutLibraryItemType":"ActivityWorkoutTemplate",
+			"workout":{"lastUpdatedAt":"2026-12-08T20:21:08","compliancePercent":0.0,"complianceState":"NoCompletion","blocks":[{"title":"Warm Up","blockType":"WarmUp","prescriptions":[],"id":"171182173"}],
+			"prescribedDate":null,"prescribedStartTime":null,"calendarId":null,"title":"ST-H2 (Heavy Lower Body Strength)","prescribedDurationInSeconds":3300,"orderOnDay":null,"workoutType":"StructuredStrength","id":"37550329"},
+			"id":"344861"}]`)
+	})
+
+	items, err := client.Strength.ListLibraryItems(context.Background(), 2012918)
+	if err != nil {
+		t.Fatalf("ListLibraryItems returned error: %v", err)
+	}
+	if len(items) != 1 || items[0].ID != "344861" || items[0].LibraryID != 2012918 || items[0].WorkoutLibraryItemType != "ActivityWorkoutTemplate" {
+		t.Fatalf("items = %+v, want template 344861", items)
+	}
+	w := items[0].Workout
+	if w.WorkoutType != "StructuredStrength" || len(w.Blocks) != 1 || w.PrescribedDurationInSeconds == nil || *w.PrescribedDurationInSeconds != 3300 {
+		t.Errorf("workout = %+v, want the template's structure", w)
+	}
+}
+
+func TestStrengthService_ScheduleLibraryItem(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/rx/activity/v1/libraryContent/workoutLibrary/applyToCalendar", func(w http.ResponseWriter, r *http.Request) {
+		testMethod(t, r, "POST")
+		body, _ := io.ReadAll(r.Body)
+		// Body as the web app sends it.
+		assertJSONEqual(t, body, `{"calendarId":1234567,"workoutLibraryItemId":344861,"prescribedDate":"2026-12-28","prescribedStartTime":null,"orderOnDay":2}`)
+		fmt.Fprint(w, `{"data":{"prescribedDate":"2026-12-28","calendarId":1234567,"title":"ST-H2 (Heavy Lower Body Strength)","orderOnDay":2,"workoutType":"StructuredStrength","id":"45663954"},"errors":{}}`)
+	})
+
+	got, err := client.Strength.ScheduleLibraryItem(context.Background(), 1234567, 344861, "2026-12-28", 2)
+	if err != nil {
+		t.Fatalf("ScheduleLibraryItem returned error: %v", err)
+	}
+	if got.ID != "45663954" || got.PrescribedDate != "2026-12-28" || got.CalendarID != 1234567 {
+		t.Errorf("workout = %+v, want the created workout", got)
+	}
+
+	if _, err := client.Strength.ScheduleLibraryItem(context.Background(), 1234567, 344861, "28-12-2026", 0); err == nil {
+		t.Error("bad date: error = nil")
 	}
 }
