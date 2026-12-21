@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/chromedp/cdproto/network"
@@ -45,13 +44,6 @@ var ErrInvalidCredentials = errors.New("invalid TrainingPeaks credentials")
 type Credentials struct {
 	Username string
 	Password string
-}
-
-type capturedToken struct {
-	mu        sync.Mutex
-	token     *oauth2.Token
-	done      chan struct{}
-	closeOnce sync.Once
 }
 
 // Option is a functional option for configuring the token source.
@@ -202,10 +194,9 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	ctx, cancel := s.createBrowserContext()
 	defer cancel()
 
-	captured := &capturedToken{done: make(chan struct{})}
-	s.setupTokenCapture(ctx, captured)
+	tokens := s.captureToken(ctx)
 
-	if err := chromedp.Run(ctx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(ctx, network.Enable, network.EnableParams{}); err != nil {
 		return nil, fmt.Errorf("failed to enable network events: %w", err)
 	}
 
@@ -217,20 +208,17 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 	}
 
 	s.logger.Debug("navigating to calendar to capture token")
-	if err := chromedp.Run(ctx, chromedp.Navigate(calendarURL)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(calendarURL)); err != nil {
 		return nil, fmt.Errorf("failed to navigate to calendar: %w", err)
 	}
 
+	var token *oauth2.Token
 	select {
-	case <-captured.done:
+	case token = <-tokens:
 		s.logger.Debug("token captured")
 	case <-ctx.Done():
 		return nil, fmt.Errorf("timed out waiting for token: %w", ctx.Err())
 	}
-
-	captured.mu.Lock()
-	token := captured.token
-	captured.mu.Unlock()
 
 	// Capture the session cookie so future expirations can be handled with a
 	// fast HTTP refresh instead of another browser login.
@@ -245,21 +233,16 @@ func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
 }
 
 func (s *sessionAuthenticator) sessionCookie(ctx context.Context) string {
-	var value string
-	err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		cookies, err := storage.GetCookies().Do(ctx)
-		if err != nil {
-			return err
-		}
-		for _, c := range cookies {
-			if c.Name == authCookieName {
-				value = c.Value
-			}
-		}
-		return nil
-	}))
+	res, err := chromedp.Call(ctx, storage.GetCookies, storage.GetCookiesParams{})
 	if err != nil {
 		s.logger.Debug("failed to read session cookie", "error", err)
+		return ""
+	}
+	var value string
+	for _, c := range res.Cookies {
+		if c.Name == authCookieName {
+			value = c.Value
+		}
 	}
 	return value
 }
@@ -300,47 +283,46 @@ func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.
 	}
 }
 
-func (s *sessionAuthenticator) setupTokenCapture(ctx context.Context, captured *capturedToken) {
-	chromedp.ListenTarget(ctx, func(ev any) {
-		e, ok := ev.(*network.EventResponseReceived)
-		if !ok || !strings.Contains(e.Response.URL, tokenEndpoint) {
+// captureToken subscribes to the browser's network responses and sends the
+// token from the first /users/v3/token response the web app makes.
+func (s *sessionAuthenticator) captureToken(ctx context.Context) <-chan *oauth2.Token {
+	responses := chromedp.Events(ctx, network.ResponseReceived)
+	tokens := make(chan *oauth2.Token, 1)
+
+	go func() {
+		// The iterator ends with an error once ctx ends, so this never outlives
+		// the login.
+		for ev, err := range responses {
+			if err != nil {
+				return
+			}
+			if !strings.Contains(ev.Response.URL, tokenEndpoint) {
+				continue
+			}
+			res, err := chromedp.Call(ctx, network.GetResponseBody, network.GetResponseBodyParams{RequestID: ev.RequestID})
+			if err != nil {
+				s.logger.Debug("failed to get response body", "error", err)
+				continue
+			}
+			token, err := decodeToken(bytes.NewReader(res.Body))
+			if err != nil {
+				s.logger.Debug("failed to parse token response", "error", err)
+				continue
+			}
+			s.logger.Debug("captured token from response", "expires_in", time.Until(token.Expiry).Round(time.Second))
+			tokens <- token
 			return
 		}
-		go s.extractTokensFromResponse(ctx, e.RequestID, captured)
-	})
-}
+	}()
 
-func (s *sessionAuthenticator) extractTokensFromResponse(ctx context.Context, requestID network.RequestID, captured *capturedToken) {
-	var body []byte
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		body, err = network.GetResponseBody(requestID).Do(ctx)
-		return err
-	})); err != nil {
-		s.logger.Debug("failed to get response body", "error", err)
-		return
-	}
-
-	token, err := decodeToken(bytes.NewReader(body))
-	if err != nil {
-		s.logger.Debug("failed to parse token response", "error", err)
-		return
-	}
-
-	captured.mu.Lock()
-	captured.token = token
-	captured.mu.Unlock()
-
-	captured.closeOnce.Do(func() { close(captured.done) })
-
-	s.logger.Debug("captured token from response", "expires_in", time.Until(token.Expiry).Round(time.Second))
+	return tokens
 }
 
 func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	s.logger.Debug("navigating to login page")
-	if err := chromedp.Run(ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.Navigate(loginURL),
-		chromedp.WaitVisible(`input[name="Username"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(chromedp.CSS(`input[name="Username"]`)),
 	); err != nil {
 		return fmt.Errorf("failed to navigate to login page: %w", err)
 	}
@@ -349,19 +331,19 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	s.dismissCookieBanner(ctx)
 
 	s.logger.Debug("filling login credentials")
-	if err := chromedp.Run(ctx,
-		chromedp.Clear(`input[name="Username"]`, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="Username"]`, s.credentials.Username, chromedp.ByQuery),
-		chromedp.Clear(`input[name="Password"]`, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="Password"]`, s.credentials.Password, chromedp.ByQuery),
+	if err := chromedp.Do(ctx,
+		chromedp.Clear(chromedp.CSS(`input[name="Username"]`)),
+		chromedp.SendKeys(chromedp.CSS(`input[name="Username"]`), s.credentials.Username),
+		chromedp.Clear(chromedp.CSS(`input[name="Password"]`)),
+		chromedp.SendKeys(chromedp.CSS(`input[name="Password"]`), s.credentials.Password),
 	); err != nil {
 		return fmt.Errorf("failed to fill login form: %w", err)
 	}
 
 	s.logger.Debug("submitting login form")
-	if err := chromedp.Run(ctx,
-		chromedp.WaitEnabled(`button[type="submit"]`, chromedp.ByQuery),
-		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
+	if err := chromedp.Do(ctx,
+		chromedp.WaitEnabled(chromedp.CSS(`button[type="submit"]`)),
+		chromedp.Click(chromedp.CSS(`button[type="submit"]`)),
 	); err != nil {
 		return fmt.Errorf("failed to click login button: %w", err)
 	}
@@ -371,8 +353,8 @@ func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
 	// usable for diagnosis when the wait expires. A successful submit leaves
 	// the login page within a couple of seconds; loginWaitTimeout is generous.
 	waitCtx, waitCancel := context.WithTimeout(ctx, loginWaitTimeout)
-	err := chromedp.Run(waitCtx,
-		chromedp.WaitNotPresent(`input[name="Username"]`, chromedp.ByQuery),
+	err := chromedp.Do(waitCtx,
+		chromedp.WaitNotPresent(chromedp.CSS(`input[name="Username"]`)),
 	)
 	waitCancel()
 	if err != nil {
@@ -406,10 +388,10 @@ func (s *sessionAuthenticator) dismissCookieBanner(ctx context.Context) {
 	cookieCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
 	defer cancel()
 
-	if err := chromedp.Run(cookieCtx,
-		chromedp.WaitVisible(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
-		chromedp.Evaluate(`document.querySelector("#onetrust-accept-btn-handler").click()`, nil),
-		chromedp.WaitNotVisible(`#onetrust-accept-btn-handler`, chromedp.ByQuery),
+	if err := chromedp.Do(cookieCtx,
+		chromedp.WaitVisible(chromedp.CSS(`#onetrust-accept-btn-handler`)),
+		chromedp.Evaluate[chromedp.Void](`document.querySelector("#onetrust-accept-btn-handler").click()`),
+		chromedp.WaitNotVisible(chromedp.CSS(`#onetrust-accept-btn-handler`)),
 	); err != nil {
 		s.logger.Warn("cookie banner not dismissed; login submit may be blocked by its overlay", "error", err)
 		return
@@ -424,13 +406,12 @@ func (s *sessionAuthenticator) consentBannerVisible(ctx context.Context) bool {
 	checkCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
 	defer cancel()
 
-	var visible bool
-	err := chromedp.Run(checkCtx, chromedp.Evaluate(`(() => {
+	visible, err := chromedp.Run(checkCtx, chromedp.Evaluate[bool](`(() => {
 		const el = document.querySelector("#onetrust-accept-btn-handler");
 		if (!el) return false;
 		const r = el.getBoundingClientRect();
 		return r.width > 0 && r.height > 0;
-	})()`, &visible))
+	})()`))
 	if err != nil {
 		s.logger.Debug("failed to check consent banner visibility", "error", err)
 		return false
