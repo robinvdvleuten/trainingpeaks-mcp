@@ -4,7 +4,7 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fit
 
 ## Features
 
-- **Read-only MCP tools** for comprehensive TrainingPeaks data access
+- **MCP tools** to read TrainingPeaks data and make common changes (notes, comments, metrics, availability, copying workouts); `--read-only` removes every tool that can change data
 - **Stdio transport** for local clients like Cursor and Claude Desktop
 - **HTTP/SSE transport with OAuth 2.0 + PKCE** for hosted clients like ChatGPT
 - **Hosted `/mcp` endpoint** where each client brings its own TrainingPeaks credentials via HTTP Basic auth
@@ -50,6 +50,7 @@ export OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)"
 | `OAUTH_FILE` | No | OAuth grant session cache path, default `.oauth.json` |
 | `CHROME_PATH` | No | Chrome executable path for browser automation |
 | `LOG_LEVEL` | No | `debug`, `info`, `warn`, or `error` |
+| `READ_ONLY` | No | `true` removes every tool that can change TrainingPeaks data (same as `--read-only`) |
 
 ### CLI Options
 
@@ -220,6 +221,23 @@ The image uses `chromedp/headless-shell:stable` (~200-250MB) with proper signal 
 |------|-------------|
 | `get_groups` | List the coach's athlete groups (TrainingPeaks tags) |
 | `get_athletes_in_group` | List the athletes in one group, with names resolved from the roster |
+
+### Write tools
+
+These change TrainingPeaks data. They are registered by default; start the server with `--read-only` (or `READ_ONLY=true`) to remove them so clients cannot list or call them. Tools that overwrite or remove data are marked `destructiveHint`.
+
+| Tool | Description |
+|------|-------------|
+| `set_private_workout_note` | Set or clear the private note on a workout |
+| `add_workout_comment` | Add a comment to a workout's thread |
+| `pair_workouts` / `unpair_workout` | Pair a completed workout with a planned one, or split them again |
+| `copy_workout` | Copy a workout's planned fields and structure to another date |
+| `schedule_library_item` | Put a workout library template on the calendar |
+| `create_calendar_note` / `update_calendar_note` | Create or change a calendar note |
+| `add_calendar_note_comment` | Add a comment to a calendar note |
+| `create_availability` / `delete_availability` | Mark dates unavailable or limited, or remove such an entry |
+| `log_metrics` | Log weight, pulse, HRV, sleep, SpO2, steps, RMR or injury for a date |
+| `update_nutrition_settings` | Set planned daily calories |
 
 Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first. `get_groups` / `get_athletes_in_group` are coach-scoped and take no `athleteId`; `search_exercises` needs no account context.
 

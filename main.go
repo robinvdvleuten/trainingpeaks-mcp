@@ -30,6 +30,7 @@ var cli struct {
 	SessionDir  string `default:".sessions" env:"SESSION_DIR" help:"Directory where the /mcp endpoint caches per-credential TrainingPeaks tokens."`
 	OAuthFile   string `default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth grant session cache file."`
 	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
+	ReadOnly    bool   `env:"READ_ONLY" help:"Remove all tools that can change TrainingPeaks data."`
 
 	Stdio struct{} `cmd:"" default:"1" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
 
@@ -74,7 +75,10 @@ func newTrainingPeaksServer(creds session.Credentials, tokenPath string, logger 
 		session.WithChromePath(cli.ChromePath),
 	)
 	client := api.NewClient(ts, api.WithLogger(logger))
-	return mcpserver.NewServer(client, mcpserver.WithLogger(logger.With("component", "mcp"))), ts
+	return mcpserver.NewServer(client,
+		mcpserver.WithLogger(logger.With("component", "mcp")),
+		mcpserver.WithReadOnly(cli.ReadOnly),
+	), ts
 }
 
 // accountFromEnv returns the MCP server for the TP_USERNAME/TP_PASSWORD account.
