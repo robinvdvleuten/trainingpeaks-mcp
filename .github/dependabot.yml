@@ -12,6 +12,11 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    groups:
+      # chromedp only builds against the cdproto it was released with.
+      chromedp:
+        patterns:
+          - "github.com/chromedp/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
