@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/robinvdvleuten/trainingpeaks-mcp/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* **mcp:** add get_training_plans and get_training_plan ([c73d99b](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/c73d99b46f13ab321fdeaa47d827720f3b100f33))
+
+
+### Bug Fixes
+
+* **mcp:** total weekly durations in hours ([e6163da](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/e6163dae0e1dac043fc0d2051031bc580e52381e))
+
 ## 0.1.0 (2026-12-21)
 
 
