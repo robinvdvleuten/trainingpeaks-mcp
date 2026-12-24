@@ -164,6 +164,7 @@ func (s *WorkoutsService) Create(ctx context.Context, athleteID int, payload map
 }
 
 // WorkoutSummary represents the /fitness/v6 workout summary payload.
+// TotalTime and TotalTimePlanned are decimal hours, not seconds.
 type WorkoutSummary struct {
 	WorkoutID                         int                  `json:"workoutId"`
 	AthleteID                         int                  `json:"athleteId"`

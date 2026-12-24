@@ -95,13 +95,13 @@ func TestBuildWeeklySummary(t *testing.T) {
 			WorkoutID:        1001,
 			TSSActual:        testPtr(50.04),
 			TSSPlanned:       testPtr(99.0),
-			TotalTime:        testPtr(3600.0),
-			TotalTimePlanned: testPtr(7200.0),
+			TotalTime:        testPtr(3.045910596847534),
+			TotalTimePlanned: testPtr(3.0),
 		},
 		{
 			WorkoutID:        1002,
 			TSSPlanned:       testPtr(25.04),
-			TotalTimePlanned: testPtr(1800.0),
+			TotalTimePlanned: testPtr(0.6666666666666666),
 		},
 		{
 			WorkoutID: 1003,
@@ -132,11 +132,11 @@ func TestBuildWeeklySummary(t *testing.T) {
 	if summary.TotalTSSPlanned != 124.0 {
 		t.Errorf("TotalTSSPlanned = %v, want 124", summary.TotalTSSPlanned)
 	}
-	if summary.TotalDurationHoursActual != 1.0 {
-		t.Errorf("TotalDurationHoursActual = %v, want 1", summary.TotalDurationHoursActual)
+	if summary.TotalDurationHoursActual != 3.05 {
+		t.Errorf("TotalDurationHoursActual = %v, want 3.05", summary.TotalDurationHoursActual)
 	}
-	if summary.TotalDurationHoursPlanned != 2.5 {
-		t.Errorf("TotalDurationHoursPlanned = %v, want 2.5", summary.TotalDurationHoursPlanned)
+	if summary.TotalDurationHoursPlanned != 3.67 {
+		t.Errorf("TotalDurationHoursPlanned = %v, want 3.67", summary.TotalDurationHoursPlanned)
 	}
 	if summary.Fitness == nil || summary.Fitness.WorkoutDay != "2026-05-31" {
 		t.Fatalf("Fitness = %+v, want last performance point", summary.Fitness)

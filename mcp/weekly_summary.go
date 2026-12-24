@@ -85,12 +85,12 @@ func weekBounds(d time.Time) (time.Time, time.Time) {
 }
 
 func buildWeeklySummary(startDate, endDate string, workouts []api.WorkoutSummary, performance *api.PerformanceDataResponse) *WeeklySummaryOutput {
-	var tssActual, tssPlanned, secondsActual, secondsPlanned float64
+	var tssActual, tssPlanned, hoursActual, hoursPlanned float64
 	for _, workout := range workouts {
 		tssActual += valueOrZero(workout.TSSActual)
 		tssPlanned += valueOrZero(workout.TSSPlanned)
-		secondsActual += valueOrZero(workout.TotalTime)
-		secondsPlanned += valueOrZero(workout.TotalTimePlanned)
+		hoursActual += valueOrZero(workout.TotalTime)
+		hoursPlanned += valueOrZero(workout.TotalTimePlanned)
 	}
 
 	var fitness *api.PerformanceDataPoint
@@ -107,8 +107,8 @@ func buildWeeklySummary(startDate, endDate string, workouts []api.WorkoutSummary
 		WorkoutCount:              len(workouts),
 		TotalTSSActual:            roundTo(tssActual, 1),
 		TotalTSSPlanned:           roundTo(tssPlanned, 1),
-		TotalDurationHoursActual:  roundTo(secondsActual/3600, 2),
-		TotalDurationHoursPlanned: roundTo(secondsPlanned/3600, 2),
+		TotalDurationHoursActual:  roundTo(hoursActual, 2),
+		TotalDurationHoursPlanned: roundTo(hoursPlanned, 2),
 		Fitness:                   fitness,
 	}
 }

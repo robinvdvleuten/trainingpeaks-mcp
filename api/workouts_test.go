@@ -22,7 +22,7 @@ func TestWorkoutsService_List(t *testing.T) {
 				"title": "Morning Run",
 				"workoutDay": "2025-01-02",
 				"userTags": "Run,Easy",
-				"totalTime": 3600,
+				"totalTime": 1,
 				"distance": 10000
 			},
 			{
@@ -31,7 +31,7 @@ func TestWorkoutsService_List(t *testing.T) {
 				"title": "Bike Ride",
 				"workoutDay": "2025-01-03",
 				"userTags": "Bike",
-				"totalTime": 7200,
+				"totalTime": 2,
 				"distance": 50000
 			}
 		]`)
@@ -212,7 +212,7 @@ func TestWorkoutsService_Get(t *testing.T) {
 			"title": "Morning Run",
 			"workoutDay": "2025-01-02",
 			"userTags": "Run",
-			"totalTime": 3600,
+			"totalTime": 1,
 			"distance": 10000,
 			"tssActual": 75.5,
 			"workoutDeviceSource": {"deviceMake": "Garmin", "deviceModel": "Fenix7ProSolar", "normalizedUploadClient": "Garmin"}
