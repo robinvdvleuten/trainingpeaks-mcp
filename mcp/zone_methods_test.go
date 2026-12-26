@@ -77,14 +77,40 @@ func TestGetZoneMethods(t *testing.T) {
 	}
 }
 
-func TestGetZoneMethodsSurfacesServerErrors(t *testing.T) {
+func TestGetZoneMethodsReportsServerErrors(t *testing.T) {
 	t.Parallel()
-	// Only 400/404 mean "not a method"; a 500 must not silently drop a method.
+	// TrainingPeaks answers 500 for some methods, live for speed method 1. That
+	// must neither fail the other methods nor silently drop this one.
 	server := zoneMethodsServer(t, http.StatusInternalServerError)
 
 	result := callZoneMethods(t, server.URL, map[string]any{"metric": "power"})
-	if !result.IsError {
-		t.Fatalf("IsError = false, want the 500 surfaced")
+	if result.IsError {
+		t.Fatalf("IsError = true: %v", result.Content)
+	}
+	raw, _ := json.Marshal(result.StructuredContent)
+	var out ZoneMethodsOutput
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode output: %v", err)
+	}
+	if len(out.Methods["power"]) != 2 || fmt.Sprint(out.ServerErrors) != "map[power:[5]]" {
+		t.Errorf("out = %+v, want methods 1 and 3, and a server error for 5", out)
+	}
+}
+
+func TestGetZoneMethodsFailsWithoutAnyMethod(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{http.StatusInternalServerError, http.StatusTooManyRequests} {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/users/v3/user", func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, `{"user": {"userId": 777, "personId": 777, "athletes": [{"athleteId": 777}]}}`)
+		})
+		mux.HandleFunc("/trainingzones/", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) })
+		server := httptest.NewServer(mux)
+		t.Cleanup(server.Close)
+
+		if result := callZoneMethods(t, server.URL, nil); !result.IsError {
+			t.Errorf("status %d for every method: IsError = false, want an error", status)
+		}
 	}
 }
 

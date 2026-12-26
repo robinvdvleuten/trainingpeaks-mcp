@@ -48,12 +48,15 @@ type ZoneMethod struct {
 
 type ZoneMethodsOutput struct {
 	Methods map[string][]ZoneMethod `json:"methods"`
+	// ServerErrors lists the method numbers per metric that TrainingPeaks answered
+	// with a server error, so whether they exist is unknown.
+	ServerErrors map[string][]int `json:"serverErrors,omitempty"`
 }
 
 func registerZoneMethodsTool(server *mcp.Server, client *api.Client, logger *slog.Logger) {
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_zone_methods",
-		Description: "List the zone calculation methods TrainingPeaks offers per metric (power, heartrate, speed), each with its method number, zone count and zone labels. TrainingPeaks settings store only the method number; use this to see what a calculationMethod in get_settings means. derivesThreshold marks methods that derive the threshold from a test. Optional metric (power, heartrate or speed) limits the result to one metric. Uses the signed-in user's own account, no athleteId needed. Read-only: it calls the zone calculator with sample values, which saves nothing.",
+		Description: "List the zone calculation methods TrainingPeaks offers per metric (power, heartrate, speed), each with its method number, zone count and zone labels. TrainingPeaks settings store only the method number; use this to see what a calculationMethod in get_settings means. derivesThreshold marks methods that derive the threshold from a test. serverErrors, if present, lists method numbers TrainingPeaks answered with a server error, so whether they exist is unknown. Optional metric (power, heartrate or speed) limits the result to one metric. Uses the signed-in user's own account, no athleteId needed. Read-only: it calls the zone calculator with sample values, which saves nothing.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ZoneMethodsInput) (
 		*mcp.CallToolResult, *ZoneMethodsOutput, error,
 	) {
@@ -72,6 +75,7 @@ func registerZoneMethodsTool(server *mcp.Server, client *api.Client, logger *slo
 
 		out := &ZoneMethodsOutput{Methods: make(map[string][]ZoneMethod, len(metrics))}
 		var mu sync.Mutex
+		var serverErr error
 		g, ctx := errgroup.WithContext(ctx)
 		g.SetLimit(8)
 		for _, metric := range metrics {
@@ -86,8 +90,21 @@ func registerZoneMethodsTool(server *mcp.Server, client *api.Client, logger *slo
 					calc, err := client.Settings.CalculateZones(ctx, user.ID, metric, method, body)
 					if err != nil {
 						var apiErr *api.Error
-						if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound) {
+						if !errors.As(err, &apiErr) {
+							return err
+						}
+						switch {
+						case apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound:
 							return nil // not a method for this metric
+						case apiErr.StatusCode >= http.StatusInternalServerError:
+							mu.Lock()
+							defer mu.Unlock()
+							serverErr = err
+							if out.ServerErrors == nil {
+								out.ServerErrors = map[string][]int{}
+							}
+							out.ServerErrors[metric] = append(out.ServerErrors[metric], method)
+							return nil
 						}
 						return err
 					}
@@ -114,8 +131,16 @@ func registerZoneMethodsTool(server *mcp.Server, client *api.Client, logger *slo
 		if err := g.Wait(); err != nil {
 			return nil, nil, err
 		}
+		found := 0
 		for _, methods := range out.Methods {
+			found += len(methods)
 			slices.SortFunc(methods, func(a, b ZoneMethod) int { return a.Method - b.Method })
+		}
+		if found == 0 && serverErr != nil {
+			return nil, nil, serverErr
+		}
+		for _, methods := range out.ServerErrors {
+			slices.Sort(methods)
 		}
 		return nil, out, nil
 	})
