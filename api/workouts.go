@@ -385,12 +385,12 @@ type WorkoutDetailStats struct {
 	Energy               *float64 `json:"energy,omitempty"`
 	ElevationGain        *float64 `json:"elevationGain,omitempty"`
 	ElevationLoss        *float64 `json:"elevationLoss,omitempty"`
-	IF                   *float64 `json:"if,omitempty"`
-	NormalizedPower      *float64 `json:"normalizedPower,omitempty"`
-	NormalizedSpeed      *float64 `json:"normalizedSpeed,omitempty"`
+	IF                   *float64 `json:"intensityFactorActual,omitempty"`
+	NormalizedPower      *float64 `json:"normalizedPowerActual,omitempty"`
+	NormalizedSpeed      *float64 `json:"normalizedSpeedActual,omitempty"`
 	PowerPulseDecoupling *float64 `json:"powerPulseDecoupling,omitempty"`
 	SpeedPulseDecoupling *float64 `json:"speedPulseDecoupling,omitempty"`
-	TSS                  *float64 `json:"tss,omitempty"`
+	TSS                  *float64 `json:"trainingStressScoreActual,omitempty"`
 	VI                   *float64 `json:"vi,omitempty"`
 	WattsPerKg           *float64 `json:"wattsPerKg,omitempty"`
 }
