@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // AnalysisService handles workout analysis operations.
@@ -46,19 +48,32 @@ func (s *AnalysisService) GetWorkoutAnalysis(ctx context.Context, athleteID, wor
 		return nil, err
 	}
 
+	// Only after summary: TrainingPeaks seems to calculate the analysis on the
+	// first request for a workout, and one without analysis stops at the 404.
 	var charts struct {
 		Metadata map[string]analysisMeta `json:"metadata"`
 		Data     []map[string]any        `json:"data"`
 	}
-	if err := s.client.doPeaksware(ctx, "POST", "/workout-analysis/v2/analyze/charts", body, &charts); err != nil && !IsNotFound(err) {
-		return nil, err
-	}
-
 	var laps struct {
 		ColumnMetadata map[string]map[string]any `json:"columnMetadata"`
 		Data           []map[string]any          `json:"data"`
 	}
-	if err := s.client.doPeaksware(ctx, "POST", "/workout-analysis/v2/analyze/laps", body, &laps); err != nil && !IsNotFound(err) {
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		err := s.client.doPeaksware(gctx, "POST", "/workout-analysis/v2/analyze/charts", body, &charts)
+		if IsNotFound(err) {
+			return nil
+		}
+		return err
+	})
+	g.Go(func() error {
+		err := s.client.doPeaksware(gctx, "POST", "/workout-analysis/v2/analyze/laps", body, &laps)
+		if IsNotFound(err) {
+			return nil
+		}
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 
