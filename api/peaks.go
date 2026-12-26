@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // PeaksService handles peaks/personal records.
@@ -68,7 +70,8 @@ func (s *PeaksService) Get(ctx context.Context, athleteID int, sport, prType str
 
 // GetAll retrieves peaks for every known PR type of a sport, tagging each record
 // with its prType. TrainingPeaks has no single "all peaks" endpoint, so this
-// queries each PR type in turn and aggregates the results.
+// queries the PR types in parallel and aggregates the results in
+// prTypesBySport order.
 func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport string, opts *ListPeaksOptions) ([]map[string]any, error) {
 	if err := validateAthleteID(athleteID); err != nil {
 		return nil, err
@@ -78,13 +81,29 @@ func (s *PeaksService) GetAll(ctx context.Context, athleteID int, sport string, 
 		return nil, fmt.Errorf("api: unsupported sport %q (expected Bike or Run)", sport)
 	}
 
+	// Log in before fanning out: a failed login is not cached, so each request
+	// would start its own.
+	if _, err := s.client.tokenSource.Token(); err != nil {
+		return nil, fmt.Errorf("get token: %w", err)
+	}
+
+	found := make([][]map[string]any, len(prTypes))
+	g, ctx := errgroup.WithContext(ctx)
+	g.SetLimit(8)
+	for i, prType := range prTypes {
+		g.Go(func() error {
+			var err error
+			found[i], err = s.Get(ctx, athleteID, sport, prType, opts)
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
 	all := []map[string]any{}
-	for _, prType := range prTypes {
-		records, err := s.Get(ctx, athleteID, sport, prType, opts)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range records {
+	for i, prType := range prTypes {
+		for _, r := range found[i] {
 			if _, exists := r["prType"]; !exists {
 				r["prType"] = prType
 			}

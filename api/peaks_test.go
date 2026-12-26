@@ -2,9 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
+
+	"golang.org/x/oauth2"
 )
 
 func TestPeaksService_Get(t *testing.T) {
@@ -83,14 +87,26 @@ func TestPeaksService_GetAll(t *testing.T) {
 	defer teardown()
 
 	// GetAll issues one request per bike PR type; return one record per call,
-	// echoing the prType so we can assert the tagging and aggregation.
+	// echoing the prType so we can assert the tagging and aggregation. The first
+	// type answers after the second, so the order cannot come from the replies.
+	secondDone := make(chan struct{})
 	mux.HandleFunc("/personalrecord/v2/athletes/456/Bike", func(w http.ResponseWriter, r *http.Request) {
 		testMethod(t, r, "GET")
 		prType := r.URL.Query().Get("prType")
+		switch prType {
+		case prTypesBySport["bike"][0]:
+			select {
+			case <-secondDone:
+			case <-r.Context().Done():
+			}
+		case prTypesBySport["bike"][1]:
+			defer close(secondDone)
+		}
 		fmt.Fprintf(w, `[{"rank": 1, "value": 100, "sourcePrType": %q}]`, prType)
 	})
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	peaks, err := client.Peaks.GetAll(ctx, 456, "Bike", nil)
 	if err != nil {
 		t.Fatalf("Peaks.GetAll returned error: %v", err)
@@ -99,8 +115,32 @@ func TestPeaksService_GetAll(t *testing.T) {
 	if len(peaks) != len(prTypesBySport["bike"]) {
 		t.Fatalf("Peaks count = %d, want %d (one per bike PR type)", len(peaks), len(prTypesBySport["bike"]))
 	}
-	if peaks[0]["prType"] != prTypesBySport["bike"][0] {
-		t.Errorf("first record prType = %v, want %s", peaks[0]["prType"], prTypesBySport["bike"][0])
+	for i, want := range prTypesBySport["bike"] {
+		if peaks[i]["prType"] != want || peaks[i]["sourcePrType"] != want {
+			t.Errorf("record %d = %v, want prType %s", i, peaks[i], want)
+		}
+	}
+}
+
+func TestPeaksService_GetAll_ErrorCancelsRest(t *testing.T) {
+	t.Parallel()
+	client, mux, teardown := setup(t)
+	defer teardown()
+
+	mux.HandleFunc("/personalrecord/v2/athletes/456/Bike", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("prType") == "power5min" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		<-r.Context().Done() // answers only once the client gives up
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := client.Peaks.GetAll(ctx, 456, "Bike", nil)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusInternalServerError {
+		t.Errorf("GetAll error = %v, want the 500", err)
 	}
 }
 
@@ -175,5 +215,25 @@ func TestPeaksService_GetPersonalRecordWorkout(t *testing.T) {
 	}
 	if resp.PersonalRecords[0].TimeFrame.Name != "Last 90 Days" {
 		t.Errorf("TimeFrame name = %s, want Last 90 Days", resp.PersonalRecords[0].TimeFrame.Name)
+	}
+}
+
+type tokenSourceFunc func() (*oauth2.Token, error)
+
+func (f tokenSourceFunc) Token() (*oauth2.Token, error) { return f() }
+
+func TestPeaksService_GetAll_FailedLoginIsNotRepeated(t *testing.T) {
+	t.Parallel()
+	logins := 0
+	client := NewClient(oauth2.ReuseTokenSource(nil, tokenSourceFunc(func() (*oauth2.Token, error) {
+		logins++
+		return nil, errors.New("login failed")
+	})))
+
+	if _, err := client.Peaks.GetAll(context.Background(), 456, "Run", nil); err == nil {
+		t.Error("GetAll succeeded without a login")
+	}
+	if logins != 1 {
+		t.Errorf("logins = %d, want 1", logins)
 	}
 }
