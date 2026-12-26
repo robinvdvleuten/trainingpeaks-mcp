@@ -613,6 +613,7 @@ type GetAllPeaksInput struct {
 	Sport     string `json:"sport"`
 	StartDate string `json:"startDate,omitempty"`
 	EndDate   string `json:"endDate,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
 }
 
 func registerPeaksTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
@@ -636,13 +637,14 @@ func registerPeaksTools(server *mcp.Server, client *api.Client, logger *slog.Log
 
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_all_peaks",
-		Description: "Get all peaks/personal records for a sport by querying every PR type. Requires athleteId, sport (Bike/Run). Optional: startDate, endDate. Each record is tagged with its prType.",
+		Description: "Get all peaks/personal records for a sport by querying every PR type. Requires athleteId, sport (Bike/Run). Optional: startDate, endDate, limit (keeps the first records of each PR type in TrainingPeaks' order, where rank 0 is the best; use 1 when only the best matters). Each record is tagged with its prType.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetAllPeaksInput) (
 		*mcp.CallToolResult, *PeaksOutput, error,
 	) {
 		opts := &api.ListPeaksOptions{
 			StartDate: input.StartDate,
 			EndDate:   input.EndDate,
+			Limit:     input.Limit,
 		}
 		peaks, err := client.Peaks.GetAll(ctx, input.AthleteID, input.Sport, opts)
 		if err != nil {
