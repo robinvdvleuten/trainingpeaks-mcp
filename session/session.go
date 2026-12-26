@@ -74,7 +74,8 @@ type sessionAuthenticator struct {
 	chromePath  string
 	logger      *slog.Logger
 	store       tokenFile
-	cookie      string // Production_tpAuth session cookie captured during browser login
+	tokenURL    string
+	cookie      string // Production_tpAuth session cookie from the last browser login or renewal
 }
 
 // NewTokenSource creates a new oauth2.TokenSource that authenticates via browser session.
@@ -85,13 +86,14 @@ func NewTokenSource(credentials Credentials, tokenPath string, opts ...Option) o
 		credentials: credentials,
 		logger:      slog.Default(),
 		store:       tokenFile(tokenPath),
+		tokenURL:    "https://" + tokenEndpoint,
 	}
 	for _, opt := range opts {
 		opt(auth)
 	}
 
 	// Load cached token from disk if available. The RefreshToken slot holds
-	// the Production_tpAuth session cookie saved after the last browser login.
+	// the Production_tpAuth session cookie.
 	var initialToken *oauth2.Token
 	if t, err := auth.store.Load(); err == nil && t.AccessToken != "" {
 		initialToken = t
@@ -141,7 +143,7 @@ func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+tokenEndpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.tokenURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +163,14 @@ func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
 	token, err := decodeToken(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	// TrainingPeaks sends a renewed 30-day cookie on some refreshes. Keep it, so
+	// the old one running out does not force another browser login.
+	for _, c := range resp.Cookies() {
+		live := c.MaxAge > 0 || c.MaxAge == 0 && (c.RawExpires == "" || c.Expires.After(time.Now()))
+		if c.Name == authCookieName && c.Value != "" && live {
+			s.cookie = c.Value
+		}
 	}
 	token.RefreshToken = s.cookie
 	return token, nil
