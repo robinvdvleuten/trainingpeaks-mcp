@@ -201,7 +201,9 @@ type CalendarNoteCommentsOutput struct {
 }
 
 type RawObjectOutput struct {
-	Data map[string]any `json:"data"`
+	// Left out when TrainingPeaks answers 204, as it does for a workout without a
+	// private note: null would not pass the output schema.
+	Data map[string]any `json:"data,omitempty"`
 }
 
 type LibrariesOutput struct {
@@ -436,7 +438,7 @@ func registerWorkoutTools(server *mcp.Server, client *api.Client, logger *slog.L
 
 	addTool(server, logger, &mcp.Tool{
 		Name:        "get_workout_private_note",
-		Description: "Get private workout note from /fitness/v6/workouts/{workoutId}/privateWorkoutNote. Requires workoutId",
+		Description: "Get private workout note from /fitness/v6/workouts/{workoutId}/privateWorkoutNote. Without data in the result, the workout has no private note. Requires workoutId",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDOnlyInput) (
 		*mcp.CallToolResult, *RawObjectOutput, error,
 	) {
