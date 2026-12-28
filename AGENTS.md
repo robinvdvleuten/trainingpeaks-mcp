@@ -162,11 +162,10 @@ Global flags (available on all commands):
 
 ### Startup and authentication timing
 
-In `sse` mode the HTTP listener binds immediately; the TrainingPeaks token warm-up for the
-global account runs in a background goroutine and failures are logged, not fatal (lazy
-per-request auth retries on the first tool call). Never reintroduce a blocking login before
-`ListenAndServe` — it made cold starts time out for MCP clients. Stdio mode still validates
-credentials up front, since there is no listener to unblock.
+Both modes serve MCP immediately; the TrainingPeaks token warm-up for the global account runs
+in a background goroutine and failures are logged, not fatal (lazy per-request auth retries on
+the first tool call). Never reintroduce a blocking login before `ListenAndServe` or
+`mcpServer.Run` — it made cold starts time out for MCP clients.
 
 Robustness invariants (do not regress):
 

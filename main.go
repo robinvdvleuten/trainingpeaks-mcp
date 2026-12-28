@@ -85,16 +85,15 @@ func accountFromEnv(logger *slog.Logger) (*mcp.Server, oauth2.TokenSource, error
 	), ts, nil
 }
 
-// runStdio serves the MCP protocol via stdin/stdout. There is no listener to
-// unblock, so credentials are validated up front.
+// runStdio serves the MCP protocol via stdin/stdout. Like sse mode it warms
+// the token in the background so the client handshake never waits on a browser
+// login; a failed login surfaces on the first tool call.
 func runStdio(logger *slog.Logger) error {
 	mcpServer, ts, err := accountFromEnv(logger)
 	if err != nil {
 		return err
 	}
-	if _, err := ts.Token(); err != nil {
-		return fmt.Errorf("authentication failed: %w", err)
-	}
+	go warmup(ts, logger)
 
 	logger.Info("MCP server started", "transport", "stdio")
 	return mcpServer.Run(context.Background(), &mcp.StdioTransport{})
@@ -177,7 +176,7 @@ func warmup(ts oauth2.TokenSource, logger *slog.Logger) {
 			return
 		}
 		if errors.Is(err, session.ErrInvalidCredentials) {
-			logger.Error("TrainingPeaks rejected TP_USERNAME/TP_PASSWORD; fix credentials and redeploy", "error", err)
+			logger.Error("TrainingPeaks rejected TP_USERNAME/TP_PASSWORD; fix credentials and restart", "error", err)
 			return
 		}
 		if attempt >= len(backoff) {
