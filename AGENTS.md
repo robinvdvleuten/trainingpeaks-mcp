@@ -44,6 +44,7 @@ main.go                    # Entry point: CLI, env, and the one credentials → 
 │   └── store.go           # File-backed OAuth session store
 ├── mcp/
 │   ├── server.go          # MCP server setup
+│   ├── schema.go          # Output schema sanitizer (no boolean subschemas for Claude)
 │   ├── tools.go           # Read tool registration (thin wrappers), addTool/addWriteTool
 │   ├── write_tools.go     # Write tool registration, left out in --read-only mode
 │   ├── weekly_summary.go  # Composed get_weekly_summary tool

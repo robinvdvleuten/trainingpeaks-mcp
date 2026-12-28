@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
 )
 
@@ -18,11 +16,11 @@ type WriteOutput struct {
 	Result map[string]any `json:"result,omitempty"`
 }
 
-func written(result map[string]any, err error) (*mcp.CallToolResult, *WriteOutput, error) {
+func written(result map[string]any, err error) (*WriteOutput, error) {
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return nil, &WriteOutput{OK: true, Result: result}, nil
+	return &WriteOutput{OK: true, Result: result}, nil
 }
 
 type SetPrivateWorkoutNoteInput struct {
@@ -118,169 +116,126 @@ type UpdateNutritionSettingsInput struct {
 }
 
 // registerWriteTools registers the tools that change TrainingPeaks data.
-func registerWriteTools(server *mcp.Server, client *api.Client, logger *slog.Logger) {
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "set_workout_private_note",
-		Description: "Set the private note on a workout, replacing any existing note. An empty note clears it. Only the athlete sees it; for a comment the coach sees, use add_workout_comment. Requires workoutId and note",
-	}, true, true, func(ctx context.Context, req *mcp.CallToolRequest, input SetPrivateWorkoutNoteInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Workouts.SetPrivateWorkoutNote(ctx, input.WorkoutID, input.Note))
-	})
+func (r *registrar) registerWriteTools() {
+	addWriteTool(r, "set_workout_private_note",
+		"Set the private note on a workout, replacing any existing note. An empty note clears it. Only the athlete sees it; for a comment the coach sees, use add_workout_comment. Requires workoutId and note",
+		true, true, func(ctx context.Context, in SetPrivateWorkoutNoteInput) (*WriteOutput, error) {
+			return written(r.client.Workouts.SetPrivateWorkoutNote(ctx, in.WorkoutID, in.Note))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "add_workout_comment",
-		Description: "Add a comment to a workout's comment thread, visible to athlete and coach. Each call posts a new comment, so repeating it posts a duplicate. Requires athleteId, workoutId and comment",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutCommentInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Workouts.AddComment(ctx, input.AthleteID, input.WorkoutID, input.Comment))
-	})
+	addWriteTool(r, "add_workout_comment",
+		"Add a comment to a workout's comment thread, visible to athlete and coach. Each call posts a new comment, so repeating it posts a duplicate. Requires athleteId, workoutId and comment",
+		false, false, func(ctx context.Context, in WorkoutCommentInput) (*WriteOutput, error) {
+			return written(r.client.Workouts.AddComment(ctx, in.AthleteID, in.WorkoutID, in.Comment))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "pair_workouts",
-		Description: "Pair a completed workout with a planned workout on the calendar, merging them into one workout. This changes which workout IDs exist; re-read workouts afterwards. Requires athleteId, completedWorkoutId and plannedWorkoutId",
-	}, true, false, func(ctx context.Context, req *mcp.CallToolRequest, input PairWorkoutsInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Workouts.Pair(ctx, input.AthleteID, input.CompletedWorkoutID, input.PlannedWorkoutID))
-	})
+	addWriteTool(r, "pair_workouts",
+		"Pair a completed workout with a planned workout on the calendar, merging them into one workout. This changes which workout IDs exist; re-read workouts afterwards. Requires athleteId, completedWorkoutId and plannedWorkoutId",
+		true, false, func(ctx context.Context, in PairWorkoutsInput) (*WriteOutput, error) {
+			return written(r.client.Workouts.Pair(ctx, in.AthleteID, in.CompletedWorkoutID, in.PlannedWorkoutID))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "unpair_workout",
-		Description: "Split a paired workout back into a separate planned and completed workout. This changes which workout IDs exist; re-read workouts afterwards. Requires athleteId and workoutId",
-	}, true, false, func(ctx context.Context, req *mcp.CallToolRequest, input WorkoutIDInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Workouts.Unpair(ctx, input.AthleteID, input.WorkoutID))
-	})
+	addWriteTool(r, "unpair_workout",
+		"Split a paired workout back into a separate planned and completed workout. This changes which workout IDs exist; re-read workouts afterwards. Requires athleteId and workoutId",
+		true, false, func(ctx context.Context, in WorkoutIDInput) (*WriteOutput, error) {
+			return written(r.client.Workouts.Unpair(ctx, in.AthleteID, in.WorkoutID))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "copy_workout",
-		Description: "Copy a workout's planned fields (sport, title, planned duration/distance/TSS/IF, description, coach comments, tags, interval structure) to a new planned workout on another date. Completed data is not copied. Each call creates a new workout. Requires athleteId, workoutId and date (YYYY-MM-DD). Optional title replaces the copied title",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input CopyWorkoutInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		source, err := client.Workouts.Get(ctx, input.AthleteID, input.WorkoutID)
-		if err != nil {
-			return nil, nil, err
-		}
-		payload, err := copyWorkoutPayload(source, input.AthleteID, input.Date, input.Title)
-		if err != nil {
-			return nil, nil, err
-		}
-		return written(client.Workouts.Create(ctx, input.AthleteID, payload))
-	})
+	addWriteTool(r, "copy_workout",
+		"Copy a workout's planned fields (sport, title, planned duration/distance/TSS/IF, description, coach comments, tags, interval structure) to a new planned workout on another date. Completed data is not copied. Each call creates a new workout. Requires athleteId, workoutId and date (YYYY-MM-DD). Optional title replaces the copied title",
+		false, false, func(ctx context.Context, in CopyWorkoutInput) (*WriteOutput, error) {
+			source, err := r.client.Workouts.Get(ctx, in.AthleteID, in.WorkoutID)
+			if err != nil {
+				return nil, err
+			}
+			payload, err := copyWorkoutPayload(source, in.AthleteID, in.Date, in.Title)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Workouts.Create(ctx, in.AthleteID, payload))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "schedule_library_item",
-		Description: "Put a workout library template on the calendar as a planned workout on a date, including its interval structure. Each call creates a new workout. Requires athleteId, libraryId and itemId (from get_libraries / get_library_items) and date (YYYY-MM-DD)",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input ScheduleLibraryItemInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		item, err := client.Library.GetLibraryItem(ctx, input.LibraryID, input.ItemID)
-		if err != nil {
-			return nil, nil, err
-		}
-		payload, err := libraryItemPayload(item, input.AthleteID, input.Date)
-		if err != nil {
-			return nil, nil, err
-		}
-		return written(client.Workouts.Create(ctx, input.AthleteID, payload))
-	})
+	addWriteTool(r, "schedule_library_item",
+		"Put a workout library template on the calendar as a planned workout on a date, including its interval structure. Each call creates a new workout. Requires athleteId, libraryId and itemId (from get_libraries / get_library_items) and date (YYYY-MM-DD)",
+		false, false, func(ctx context.Context, in ScheduleLibraryItemInput) (*WriteOutput, error) {
+			item, err := r.client.Library.GetLibraryItem(ctx, in.LibraryID, in.ItemID)
+			if err != nil {
+				return nil, err
+			}
+			payload, err := libraryItemPayload(item, in.AthleteID, in.Date)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Workouts.Create(ctx, in.AthleteID, payload))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "schedule_strength_library_item",
-		Description: "Put a strength workout template on the calendar as a planned strength workout on a date, and return the created workout. Each call creates a new workout. Requires athleteId, itemId (an id from get_strength_library_items) and date (YYYY-MM-DD). Optional orderOnDay (position among the day's workouts, default 1)",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input ScheduleStrengthLibraryItemInput) (
-		*mcp.CallToolResult, *api.StrengthWorkoutDetail, error,
-	) {
-		workout, err := client.Strength.ScheduleLibraryItem(ctx, input.AthleteID, input.ItemID, input.Date, input.OrderOnDay)
-		return nil, workout, err
-	})
+	addWriteTool(r, "schedule_strength_library_item",
+		"Put a strength workout template on the calendar as a planned strength workout on a date, and return the created workout. Each call creates a new workout. Requires athleteId, itemId (an id from get_strength_library_items) and date (YYYY-MM-DD). Optional orderOnDay (position among the day's workouts, default 1)",
+		false, false, func(ctx context.Context, in ScheduleStrengthLibraryItemInput) (*api.StrengthWorkoutDetail, error) {
+			return r.client.Strength.ScheduleLibraryItem(ctx, in.AthleteID, in.ItemID, in.Date, in.OrderOnDay)
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "create_calendar_note",
-		Description: "Create a calendar note on a date. Each call creates a new note. Requires athleteId, date (YYYY-MM-DD) and title. Optional description",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input CreateCalendarNoteInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Calendar.CreateNote(ctx, input.AthleteID, input.Date, input.Title, input.Description))
-	})
+	addWriteTool(r, "create_calendar_note",
+		"Create a calendar note on a date. Each call creates a new note. Requires athleteId, date (YYYY-MM-DD) and title. Optional description",
+		false, false, func(ctx context.Context, in CreateCalendarNoteInput) (*WriteOutput, error) {
+			return written(r.client.Calendar.CreateNote(ctx, in.AthleteID, in.Date, in.Title, in.Description))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "update_calendar_note",
-		Description: "Change a calendar note's title, description, date (YYYY-MM-DD) or isHidden; fields left out keep their value. Requires athleteId, noteId and at least one field to change",
-	}, true, true, func(ctx context.Context, req *mcp.CallToolRequest, input UpdateCalendarNoteInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Calendar.UpdateNote(ctx, input.AthleteID, input.NoteID, api.NoteChanges{
-			Title:       input.Title,
-			Description: input.Description,
-			Date:        input.Date,
-			IsHidden:    input.IsHidden,
-		}))
-	})
+	addWriteTool(r, "update_calendar_note",
+		"Change a calendar note's title, description, date (YYYY-MM-DD) or isHidden; fields left out keep their value. Requires athleteId, noteId and at least one field to change",
+		true, true, func(ctx context.Context, in UpdateCalendarNoteInput) (*WriteOutput, error) {
+			return written(r.client.Calendar.UpdateNote(ctx, in.AthleteID, in.NoteID, api.NoteChanges{
+				Title:       in.Title,
+				Description: in.Description,
+				Date:        in.Date,
+				IsHidden:    in.IsHidden,
+			}))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "add_calendar_note_comment",
-		Description: "Add a comment to a calendar note. Each call posts a new comment, so repeating it posts a duplicate. Requires athleteId, noteId and comment",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input CalendarNoteCommentInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Calendar.AddNoteComment(ctx, input.AthleteID, input.NoteID, input.Comment))
-	})
+	addWriteTool(r, "add_calendar_note_comment",
+		"Add a comment to a calendar note. Each call posts a new comment, so repeating it posts a duplicate. Requires athleteId, noteId and comment",
+		false, false, func(ctx context.Context, in CalendarNoteCommentInput) (*WriteOutput, error) {
+			return written(r.client.Calendar.AddNoteComment(ctx, in.AthleteID, in.NoteID, in.Comment))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "create_availability",
-		Description: "Mark the athlete unavailable from startDate to endDate (YYYY-MM-DD, inclusive). Set limited to true for limited availability, with sportTypeIds (workout type IDs from get_workout_types) listing the sports still possible. Optional description. Each call creates a new entry. Requires athleteId, startDate and endDate",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input CreateAvailabilityInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Calendar.CreateAvailability(ctx, input.AthleteID, api.NewAvailability{
-			StartDate:    input.StartDate,
-			EndDate:      input.EndDate,
-			Limited:      input.Limited,
-			SportTypeIDs: input.SportTypeIDs,
-			Description:  input.Description,
-		}))
-	})
+	addWriteTool(r, "create_availability",
+		"Mark the athlete unavailable from startDate to endDate (YYYY-MM-DD, inclusive). Set limited to true for limited availability, with sportTypeIds (workout type IDs from get_workout_types) listing the sports still possible. Optional description. Each call creates a new entry. Requires athleteId, startDate and endDate",
+		false, false, func(ctx context.Context, in CreateAvailabilityInput) (*WriteOutput, error) {
+			return written(r.client.Calendar.CreateAvailability(ctx, in.AthleteID, api.NewAvailability{
+				StartDate:    in.StartDate,
+				EndDate:      in.EndDate,
+				Limited:      in.Limited,
+				SportTypeIDs: in.SportTypeIDs,
+				Description:  in.Description,
+			}))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "delete_availability",
-		Description: "Delete an availability entry. Cannot be undone. Requires athleteId and availabilityId (the id from get_availability)",
-	}, true, true, func(ctx context.Context, req *mcp.CallToolRequest, input DeleteAvailabilityInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(nil, client.Calendar.DeleteAvailability(ctx, input.AthleteID, input.AvailabilityID))
-	})
+	addWriteTool(r, "delete_availability",
+		"Delete an availability entry. Cannot be undone. Requires athleteId and availabilityId (the id from get_availability)",
+		true, true, func(ctx context.Context, in DeleteAvailabilityInput) (*WriteOutput, error) {
+			return written(nil, r.client.Calendar.DeleteAvailability(ctx, in.AthleteID, in.AvailabilityID))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "log_metrics",
-		Description: "Log health metrics for a date: weightKg, pulse (bpm), hrv, sleepHours, spo2 (%), steps, rmr (kcal), injury (1-10). Give at least one. Each call adds entries, so repeating it logs duplicates. Requires athleteId and date (YYYY-MM-DD)",
-	}, false, false, func(ctx context.Context, req *mcp.CallToolRequest, input LogMetricsInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Metrics.LogMetrics(ctx, input.AthleteID, input.Date, api.HealthMetrics{
-			WeightKg:   input.WeightKg,
-			Pulse:      input.Pulse,
-			HRV:        input.HRV,
-			SleepHours: input.SleepHours,
-			SpO2:       input.SpO2,
-			Steps:      input.Steps,
-			RMR:        input.RMR,
-			Injury:     input.Injury,
-		}))
-	})
+	addWriteTool(r, "log_metrics",
+		"Log health metrics for a date: weightKg, pulse (bpm), hrv, sleepHours, spo2 (%), steps, rmr (kcal), injury (1-10). Give at least one. Each call adds entries, so repeating it logs duplicates. Requires athleteId and date (YYYY-MM-DD)",
+		false, false, func(ctx context.Context, in LogMetricsInput) (*WriteOutput, error) {
+			return written(r.client.Metrics.LogMetrics(ctx, in.AthleteID, in.Date, api.HealthMetrics{
+				WeightKg:   in.WeightKg,
+				Pulse:      in.Pulse,
+				HRV:        in.HRV,
+				SleepHours: in.SleepHours,
+				SpO2:       in.SpO2,
+				Steps:      in.Steps,
+				RMR:        in.RMR,
+				Injury:     in.Injury,
+			}))
+		})
 
-	addWriteTool(server, logger, &mcp.Tool{
-		Name:        "update_nutrition_settings",
-		Description: "Set the athlete's planned daily calories (0-20000), replacing the current value. Requires athleteId and plannedCalories",
-	}, true, true, func(ctx context.Context, req *mcp.CallToolRequest, input UpdateNutritionSettingsInput) (
-		*mcp.CallToolResult, *WriteOutput, error,
-	) {
-		return written(client.Settings.UpdateNutritionSettings(ctx, input.AthleteID, input.PlannedCalories))
-	})
+	addWriteTool(r, "update_nutrition_settings",
+		"Set the athlete's planned daily calories (0-20000), replacing the current value. Requires athleteId and plannedCalories",
+		true, true, func(ctx context.Context, in UpdateNutritionSettingsInput) (*WriteOutput, error) {
+			return written(r.client.Settings.UpdateNutritionSettings(ctx, in.AthleteID, in.PlannedCalories))
+		})
 }
 
 // copyWorkoutPayload builds a planned-workout payload from an existing

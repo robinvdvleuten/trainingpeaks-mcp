@@ -205,11 +205,9 @@ func TestAddToolLogsSuccessfulCall(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
 
-	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"},
-		func(ctx context.Context, req *mcpsdk.CallToolRequest, input struct{}) (
-			*mcpsdk.CallToolResult, *logToolOutput, error,
-		) {
-			return nil, &logToolOutput{OK: true}, nil
+	addTool(&registrar{server: server, logger: logger}, "test_tool", "",
+		func(ctx context.Context, _ struct{}) (*logToolOutput, error) {
+			return &logToolOutput{OK: true}, nil
 		})
 
 	session, cleanup := connectTestClient(t, server)
@@ -247,11 +245,9 @@ func TestAddToolLogsFailedCall(t *testing.T) {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
 	handlerErr := errors.New("boom")
 
-	addTool(server, logger, &mcpsdk.Tool{Name: "test_tool"},
-		func(ctx context.Context, req *mcpsdk.CallToolRequest, input struct{}) (
-			*mcpsdk.CallToolResult, *logToolOutput, error,
-		) {
-			return nil, nil, handlerErr
+	addTool(&registrar{server: server, logger: logger}, "test_tool", "",
+		func(ctx context.Context, _ struct{}) (*logToolOutput, error) {
+			return nil, handlerErr
 		})
 
 	session, cleanup := connectTestClient(t, server)
