@@ -393,6 +393,11 @@ type WorkoutDetailStats struct {
 	TSS                  *float64 `json:"trainingStressScoreActual,omitempty"`
 	VI                   *float64 `json:"vi,omitempty"`
 	WattsPerKg           *float64 `json:"wattsPerKg,omitempty"`
+	EfficiencyFactor     *float64 `json:"efficiencyFactor,omitempty"`
+	Grade                *float64 `json:"grade,omitempty"`
+	VAM                  *float64 `json:"vam,omitempty"`
+	VAMWattsPerKg        *float64 `json:"vamWattsPerKg,omitempty"`
+	TSSSource            *string  `json:"trainingStressScoreActualSource,omitempty"`
 }
 
 // MinMaxAvg contains a metric's minimum, maximum, and average.

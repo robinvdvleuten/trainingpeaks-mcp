@@ -348,6 +348,11 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 				"normalizedSpeedActual": 3.62,
 				"intensityFactorActual": 0.84,
 				"trainingStressScoreActual": 71.2,
+				"trainingStressScoreActualSource": "Power",
+				"efficiencyFactor": 1.57,
+				"grade": 0.4,
+				"vam": 212.5,
+				"vamWattsPerKg": 0.9,
 				"powerPulseDecoupling": 4.2
 			},
 			"lapsStats": [{
@@ -395,19 +400,26 @@ func TestWorkoutsService_GetDetailData(t *testing.T) {
 	if *data.TotalStats.PowerPulseDecoupling != 4.2 {
 		t.Errorf("PowerPulseDecoupling = %v, want 4.2", *data.TotalStats.PowerPulseDecoupling)
 	}
-	// Keys as in a captured response: these four end in "Actual".
+	// Keys as in a captured response.
 	for name, got := range map[string]struct {
 		value *float64
 		want  float64
 	}{
-		"NormalizedPower": {data.TotalStats.NormalizedPower, 301.5},
-		"NormalizedSpeed": {data.TotalStats.NormalizedSpeed, 3.62},
-		"IF":              {data.TotalStats.IF, 0.84},
-		"TSS":             {data.TotalStats.TSS, 71.2},
+		"NormalizedPower":  {data.TotalStats.NormalizedPower, 301.5},
+		"NormalizedSpeed":  {data.TotalStats.NormalizedSpeed, 3.62},
+		"IF":               {data.TotalStats.IF, 0.84},
+		"TSS":              {data.TotalStats.TSS, 71.2},
+		"EfficiencyFactor": {data.TotalStats.EfficiencyFactor, 1.57},
+		"Grade":            {data.TotalStats.Grade, 0.4},
+		"VAM":              {data.TotalStats.VAM, 212.5},
+		"VAMWattsPerKg":    {data.TotalStats.VAMWattsPerKg, 0.9},
 	} {
 		if got.value == nil || *got.value != got.want {
 			t.Errorf("TotalStats.%s = %v, want %v", name, got.value, got.want)
 		}
+	}
+	if data.TotalStats.TSSSource == nil || *data.TotalStats.TSSSource != "Power" {
+		t.Errorf("TotalStats.TSSSource = %v, want Power", data.TotalStats.TSSSource)
 	}
 	if *data.TotalStats.MinMaxAvgs["heartRate"].Avg != 141 {
 		t.Errorf("heartRate avg = %v, want 141", *data.TotalStats.MinMaxAvgs["heartRate"].Avg)
