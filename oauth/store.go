@@ -1,265 +1,359 @@
 package oauth
 
 import (
-	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"sync"
+	"time"
 
-	"github.com/luikyv/go-oidc/pkg/goidc"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/internal/atomicfile"
 )
 
 const (
-	oauthFileMode      = 0600
-	maxOAuthSessionSet = 100
+	oauthFileMode     = 0600
+	maxStoredGrants   = 100
+	maxUsedDigests    = 500
+	maxPendingAuths   = 100
+	authRequestTTL    = 10 * time.Minute
+	authCodeTTL       = 2 * time.Minute
+	refreshTokenTTL   = 180 * 24 * time.Hour
+	accessTokenTTL    = time.Hour
+	tokenEntropyBytes = 32
 )
 
-var errNotFound = errors.New("entity not found")
+var errRefreshTokenReused = errors.New("refresh token reuse detected; grant family revoked")
 
-// fileStore keeps OAuth authorization and grant sessions in one JSON file, so
-// issued tokens survive restarts. authnStore and grantStore expose it as the
-// two go-oidc session managers.
-type fileStore struct {
-	path          string
-	mu            sync.RWMutex
-	authnSessions map[string]*goidc.AuthnSession
-	grantSessions map[string]*goidc.GrantSession
-
-	// Indexes for the per-request hot path: every MCP call validates its
-	// bearer token, which looks up a grant session by token or refresh token.
-	grantsByTokenID      map[string]*goidc.GrantSession
-	grantsByRefreshToken map[string]*goidc.GrantSession
+type authRequest struct {
+	ID            string
+	CSRFToken     string
+	ClientID      string
+	RedirectURI   string
+	Scope         string
+	State         string
+	CodeChallenge string
+	ExpiresAt     time.Time
 }
 
-type oauthSessionFile struct {
-	AuthnSessions map[string]*goidc.AuthnSession `json:"authn_sessions,omitempty"`
-	GrantSessions map[string]*goidc.GrantSession `json:"grant_sessions,omitempty"`
+type authCode struct {
+	Code          string
+	ClientID      string
+	RedirectURI   string
+	Scope         string
+	CodeChallenge string
+	Subject       string
+	ExpiresAt     time.Time
 }
 
-type authnStore struct{ *fileStore }
+// refreshGrant is persisted to disk keyed by SHA-256(refresh_token), so raw
+// refresh tokens are never stored in plaintext.
+type refreshGrant struct {
+	FamilyID  string    `json:"family_id"`
+	ClientID  string    `json:"client_id"`
+	Subject   string    `json:"subject"`
+	Scope     string    `json:"scope"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
 
-type grantStore struct{ *fileStore }
+// usedToken tracks rotated refresh-token digests so replay of an already-rotated
+// token can revoke the entire grant family (OAuth 2.1 §4.3.1).
+type usedToken struct {
+	FamilyID  string    `json:"family_id"`
+	UsedAt    time.Time `json:"used_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
 
-var (
-	_ goidc.AuthnSessionManager = authnStore{}
-	_ goidc.GrantSessionManager = grantStore{}
-)
+type grantFile struct {
+	Grants map[string]refreshGrant `json:"grants,omitempty"`
+	Used   map[string]usedToken    `json:"used,omitempty"`
+}
 
-func openFileStore(path string) (*fileStore, error) {
-	s := &fileStore{
-		path:          path,
-		authnSessions: make(map[string]*goidc.AuthnSession),
-		grantSessions: make(map[string]*goidc.GrantSession),
+type grantStore struct {
+	path   string
+	mu     sync.Mutex
+	grants map[string]refreshGrant // sha256(active refresh token) -> grant
+	used   map[string]usedToken    // sha256(rotated refresh token) -> family
+	reqs   map[string]authRequest
+	codes  map[string]authCode
+}
+
+func openGrantStore(path string) (*grantStore, error) {
+	s := &grantStore{
+		path:   path,
+		grants: make(map[string]refreshGrant),
+		used:   make(map[string]usedToken),
+		reqs:   make(map[string]authRequest),
+		codes:  make(map[string]authCode),
+	}
+
+	if path == "" {
+		return s, nil
 	}
 
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		s.reindexGrantsLocked()
 		return s, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	var file oauthSessionFile
+	var file grantFile
 	if err := json.Unmarshal(data, &file); err != nil {
 		return nil, err
 	}
-	if file.AuthnSessions != nil {
-		s.authnSessions = file.AuthnSessions
+	if file.Grants != nil {
+		s.grants = file.Grants
 	}
-	if file.GrantSessions != nil {
-		s.grantSessions = file.GrantSessions
+	if file.Used != nil {
+		s.used = file.Used
 	}
-	s.pruneExpiredLocked()
+	s.pruneLocked(time.Now())
 	return s, os.Chmod(path, oauthFileMode)
 }
 
-// pruneExpiredLocked drops expired sessions so they cannot pin the store
-// against the size cap, and rebuilds the grant indexes so they never point at
-// a dropped session. Callers must hold the write lock.
-func (s *fileStore) pruneExpiredLocked() {
-	for id, session := range s.authnSessions {
-		if session.IsExpired() {
-			delete(s.authnSessions, id)
-		}
+func randomToken() (string, error) {
+	buf := make([]byte, tokenEntropyBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
 	}
-	for id, session := range s.grantSessions {
-		if session.IsExpired() {
-			delete(s.grantSessions, id)
-		}
-	}
-	s.reindexGrantsLocked()
+	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// reindexGrantsLocked rebuilds the token lookup indexes. Sessions are capped
-// at maxOAuthSessionSet, so a full rebuild on (rare) writes keeps the (hot)
-// reads O(1) without per-entry bookkeeping. Callers must hold the write lock.
-func (s *fileStore) reindexGrantsLocked() {
-	s.grantsByTokenID = make(map[string]*goidc.GrantSession, len(s.grantSessions))
-	s.grantsByRefreshToken = make(map[string]*goidc.GrantSession, len(s.grantSessions))
-	for _, gs := range s.grantSessions {
-		if gs.TokenID != "" {
-			s.grantsByTokenID[gs.TokenID] = gs
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *grantStore) createAuthRequest(req authRequest, now time.Time) (authRequest, error) {
+	id, err := randomToken()
+	if err != nil {
+		return authRequest{}, err
+	}
+	csrf, err := randomToken()
+	if err != nil {
+		return authRequest{}, err
+	}
+	req.ID = id
+	req.CSRFToken = csrf
+	req.ExpiresAt = now.Add(authRequestTTL)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for k, v := range s.reqs {
+		if now.After(v.ExpiresAt) {
+			delete(s.reqs, k)
 		}
-		if gs.RefreshToken != "" {
-			s.grantsByRefreshToken[gs.RefreshToken] = gs
+	}
+	if len(s.reqs) >= maxPendingAuths {
+		var oldestKey string
+		var oldestExp time.Time
+		for k, v := range s.reqs {
+			if oldestKey == "" || v.ExpiresAt.Before(oldestExp) {
+				oldestKey = k
+				oldestExp = v.ExpiresAt
+			}
+		}
+		delete(s.reqs, oldestKey)
+	}
+	s.reqs[id] = req
+	return req, nil
+}
+
+func (s *grantStore) getAuthRequest(id string, now time.Time) (authRequest, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	req, ok := s.reqs[id]
+	if !ok || now.After(req.ExpiresAt) {
+		delete(s.reqs, id)
+		return authRequest{}, false
+	}
+	return req, true
+}
+
+func (s *grantStore) issueAuthCode(req authRequest, subject string, now time.Time) (string, error) {
+	code, err := randomToken()
+	if err != nil {
+		return "", err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.reqs, req.ID)
+	for k, v := range s.codes {
+		if now.After(v.ExpiresAt) {
+			delete(s.codes, k)
+		}
+	}
+	s.codes[code] = authCode{
+		Code:          code,
+		ClientID:      req.ClientID,
+		RedirectURI:   req.RedirectURI,
+		Scope:         req.Scope,
+		CodeChallenge: req.CodeChallenge,
+		Subject:       subject,
+		ExpiresAt:     now.Add(authCodeTTL),
+	}
+	return code, nil
+}
+
+func (s *grantStore) consumeAuthCode(code string, now time.Time) (authCode, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ac, ok := s.codes[code]
+	delete(s.codes, code)
+	if !ok || now.After(ac.ExpiresAt) {
+		return authCode{}, false
+	}
+	return ac, true
+}
+
+func (s *grantStore) issueRefreshToken(clientID, subject, scope string, now time.Time) (string, error) {
+	raw, err := randomToken()
+	if err != nil {
+		return "", err
+	}
+	familyID, err := randomToken()
+	if err != nil {
+		return "", err
+	}
+	digest := hashToken(raw)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.pruneLocked(now)
+	if len(s.grants) >= maxStoredGrants {
+		var oldestKey string
+		var oldestCreated time.Time
+		for k, g := range s.grants {
+			if oldestKey == "" || g.CreatedAt.Before(oldestCreated) {
+				oldestKey = k
+				oldestCreated = g.CreatedAt
+			}
+		}
+		delete(s.grants, oldestKey)
+	}
+
+	s.grants[digest] = refreshGrant{
+		FamilyID:  familyID,
+		ClientID:  clientID,
+		Subject:   subject,
+		Scope:     scope,
+		CreatedAt: now,
+		ExpiresAt: now.Add(refreshTokenTTL),
+	}
+	if err := s.persistLocked(); err != nil {
+		delete(s.grants, digest)
+		return "", err
+	}
+	return raw, nil
+}
+
+// rotateRefreshToken validates an existing refresh token, records its digest as
+// used, and issues a replacement in the same family. If an already-rotated
+// refresh token is replayed, every active token in its family is revoked
+// immediately (OAuth 2.1 reuse detection).
+func (s *grantStore) rotateRefreshToken(rawToken, clientID string, now time.Time) (refreshGrant, string, error) {
+	oldDigest := hashToken(rawToken)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if prev, reused := s.used[oldDigest]; reused {
+		// Revoke all active refresh grants in the compromised family.
+		for k, g := range s.grants {
+			if g.FamilyID == prev.FamilyID {
+				delete(s.grants, k)
+			}
+		}
+		_ = s.persistLocked()
+		return refreshGrant{}, "", errRefreshTokenReused
+	}
+
+	grant, ok := s.grants[oldDigest]
+	if !ok || now.After(grant.ExpiresAt) || grant.ClientID != clientID {
+		if ok && now.After(grant.ExpiresAt) {
+			delete(s.grants, oldDigest)
+			_ = s.persistLocked()
+		}
+		return refreshGrant{}, "", errors.New("invalid refresh token")
+	}
+
+	nextRaw, err := randomToken()
+	if err != nil {
+		return refreshGrant{}, "", err
+	}
+	nextDigest := hashToken(nextRaw)
+
+	s.pruneLocked(now)
+	if len(s.used) >= maxUsedDigests {
+		var oldestKey string
+		var oldestUsed time.Time
+		for k, u := range s.used {
+			if oldestKey == "" || u.UsedAt.Before(oldestUsed) {
+				oldestKey = k
+				oldestUsed = u.UsedAt
+			}
+		}
+		delete(s.used, oldestKey)
+	}
+
+	delete(s.grants, oldDigest)
+	s.used[oldDigest] = usedToken{
+		FamilyID:  grant.FamilyID,
+		UsedAt:    now,
+		ExpiresAt: grant.ExpiresAt,
+	}
+	s.grants[nextDigest] = refreshGrant{
+		FamilyID:  grant.FamilyID,
+		ClientID:  grant.ClientID,
+		Subject:   grant.Subject,
+		Scope:     grant.Scope,
+		CreatedAt: now,
+		ExpiresAt: now.Add(refreshTokenTTL),
+	}
+	if err := s.persistLocked(); err != nil {
+		// Restore old state on disk failure so the client is not locked out.
+		delete(s.grants, nextDigest)
+		delete(s.used, oldDigest)
+		s.grants[oldDigest] = grant
+		return refreshGrant{}, "", err
+	}
+	return grant, nextRaw, nil
+}
+
+func (s *grantStore) pruneLocked(now time.Time) {
+	for k, g := range s.grants {
+		if now.After(g.ExpiresAt) {
+			delete(s.grants, k)
+		}
+	}
+	for k, u := range s.used {
+		if now.After(u.ExpiresAt) {
+			delete(s.used, k)
 		}
 	}
 }
 
-func (s *fileStore) persistLocked() error {
-	data, err := json.MarshalIndent(oauthSessionFile{
-		AuthnSessions: s.authnSessions,
-		GrantSessions: s.grantSessions,
+func (s *grantStore) persistLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	data, err := json.MarshalIndent(grantFile{
+		Grants: s.grants,
+		Used:   s.used,
 	}, "", "  ")
 	if err != nil {
 		return err
 	}
 	return atomicfile.Write(s.path, data, oauthFileMode)
-}
-
-// put stores a copy of session under id, evicting the oldest session when a
-// new id would exceed the cap. Callers must hold the write lock.
-func put[T any](s *fileStore, sessions map[string]*T, id string, session *T, createdAt func(*T) int) error {
-	s.pruneExpiredLocked()
-	if _, exists := sessions[id]; !exists && len(sessions) >= maxOAuthSessionSet {
-		deleteOldest(sessions, createdAt)
-	}
-	cloned, err := clone(session)
-	if err != nil {
-		return err
-	}
-	sessions[id] = cloned
-	return nil
-}
-
-func first[T any](s *fileStore, sessions map[string]*T, match func(*T) bool) (*T, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	for _, session := range sessions {
-		if match(session) {
-			return clone(session)
-		}
-	}
-	return nil, errNotFound
-}
-
-func (s authnStore) Save(_ context.Context, session *goidc.AuthnSession) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := put(s.fileStore, s.authnSessions, session.ID, session, func(as *goidc.AuthnSession) int { return as.CreatedAtTimestamp }); err != nil {
-		return err
-	}
-	return s.persistLocked()
-}
-
-func (s authnStore) SessionByCallbackID(_ context.Context, callbackID string) (*goidc.AuthnSession, error) {
-	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.CallbackID == callbackID })
-}
-
-func (s authnStore) SessionByAuthCode(_ context.Context, code string) (*goidc.AuthnSession, error) {
-	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.AuthCode == code })
-}
-
-func (s authnStore) SessionByPushedAuthReqID(_ context.Context, id string) (*goidc.AuthnSession, error) {
-	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.PushedAuthReqID == id })
-}
-
-func (s authnStore) SessionByCIBAAuthID(_ context.Context, id string) (*goidc.AuthnSession, error) {
-	return first(s.fileStore, s.authnSessions, func(as *goidc.AuthnSession) bool { return as.CIBAAuthID == id })
-}
-
-func (s authnStore) Delete(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	delete(s.authnSessions, id)
-	return s.persistLocked()
-}
-
-func (s grantStore) Save(_ context.Context, session *goidc.GrantSession) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := put(s.fileStore, s.grantSessions, session.ID, session, func(gs *goidc.GrantSession) int { return gs.CreatedAtTimestamp }); err != nil {
-		return err
-	}
-	s.reindexGrantsLocked()
-	return s.persistLocked()
-}
-
-func (s grantStore) SessionByTokenID(_ context.Context, tokenID string) (*goidc.GrantSession, error) {
-	return s.indexed(s.grantsByTokenID, tokenID)
-}
-
-func (s grantStore) SessionByRefreshToken(_ context.Context, token string) (*goidc.GrantSession, error) {
-	return s.indexed(s.grantsByRefreshToken, token)
-}
-
-func (s grantStore) indexed(index map[string]*goidc.GrantSession, key string) (*goidc.GrantSession, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if gs, ok := index[key]; ok && key != "" {
-		return clone(gs)
-	}
-	return nil, errNotFound
-}
-
-func (s grantStore) Delete(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	delete(s.grantSessions, id)
-	s.reindexGrantsLocked()
-	return s.persistLocked()
-}
-
-// DeleteByAuthCode removes the grant session issued for an authorization code;
-// a code without one is not an error.
-func (s grantStore) DeleteByAuthCode(_ context.Context, code string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	for id, gs := range s.grantSessions {
-		if gs.AuthCode == code {
-			delete(s.grantSessions, id)
-			s.reindexGrantsLocked()
-			return s.persistLocked()
-		}
-	}
-	return nil
-}
-
-func deleteOldest[T any](sessions map[string]*T, createdAt func(*T) int) {
-	var oldestID string
-	var oldestCreatedAt int
-	for id, session := range sessions {
-		if oldestID == "" || createdAt(session) < oldestCreatedAt {
-			oldestID = id
-			oldestCreatedAt = createdAt(session)
-		}
-	}
-	delete(sessions, oldestID)
-}
-
-// clone deep-copies a session so callers can never mutate stored state.
-func clone[T any](session *T) (*T, error) {
-	if session == nil {
-		return nil, nil
-	}
-	data, err := json.Marshal(session)
-	if err != nil {
-		return nil, err
-	}
-	var c T
-	if err := json.Unmarshal(data, &c); err != nil {
-		return nil, err
-	}
-	return &c, nil
 }

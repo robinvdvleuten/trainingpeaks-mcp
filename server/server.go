@@ -18,16 +18,18 @@ import (
 
 const maxLoggedErrorBodyBytes = 2048
 
-// AuthServer is the OAuth authorization server guarding /sse: it serves its own
-// endpoints and validates the access tokens it issued.
-type AuthServer interface {
-	http.Handler
-	ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error)
-}
+// MCPPath is the OAuth-protected Streamable HTTP MCP endpoint; the
+// protected-resource metadata names it as the resource.
+const MCPPath = "/mcp"
 
-// SSEPath is the OAuth-protected MCP endpoint; the protected-resource metadata
-// names it as the resource.
-const SSEPath = "/sse"
+// TokenValidator validates Bearer tokens guarding /mcp and reports the
+// authorization server URL(s) advertised in RFC 9728 metadata. If a validator
+// also implements http.Handler (as the built-in oauth.Provider does), its
+// endpoints are mounted at "/".
+type TokenValidator interface {
+	ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error)
+	AuthorizationServers() []string
+}
 
 type config struct {
 	logger *slog.Logger
@@ -43,10 +45,10 @@ func WithLogger(logger *slog.Logger) Option {
 
 // protectedResourceMetadataHandler returns a handler that serves OAuth 2.0
 // Protected Resource Metadata (RFC 9728).
-func protectedResourceMetadataHandler(appURL string) http.Handler {
+func protectedResourceMetadataHandler(appURL string, authServers []string) http.Handler {
 	metadata := &oauthex.ProtectedResourceMetadata{
-		Resource:               appURL + SSEPath,
-		AuthorizationServers:   []string{appURL},
+		Resource:               appURL + MCPPath,
+		AuthorizationServers:   authServers,
 		ScopesSupported:        oauth.Scopes,
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           "TrainingPeaks MCP Server",
@@ -54,8 +56,8 @@ func protectedResourceMetadataHandler(appURL string) http.Handler {
 	return auth.ProtectedResourceMetadataHandler(metadata)
 }
 
-// tokenVerifier adapts AuthServer to auth.TokenVerifier, adding request logging.
-func tokenVerifier(v AuthServer, logger *slog.Logger) auth.TokenVerifier {
+// tokenVerifier adapts TokenValidator to auth.TokenVerifier, adding request logging.
+func tokenVerifier(v TokenValidator, logger *slog.Logger) auth.TokenVerifier {
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
 		info, err := v.ValidateToken(ctx, token)
 		if err != nil {
@@ -172,7 +174,7 @@ func (rw *responseWriter) errorBody() string {
 	return rw.body.String()
 }
 
-// Flush implements http.Flusher (required for SSE streaming).
+// Flush implements http.Flusher (required for streaming responses).
 func (rw *responseWriter) Flush() {
 	if f, ok := rw.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
@@ -184,29 +186,27 @@ func (rw *responseWriter) Unwrap() http.ResponseWriter {
 	return rw.ResponseWriter
 }
 
-// NewServer creates the HTTP server: /sse serves sseServer to clients holding
-// an access token from authServer, and every other path goes to authServer.
-// appURL is the public URL clients reach the server at; OAuth metadata is
-// built from it. The caller sets Addr on the returned server.
-func NewServer(appURL string, sseServer *gomcp.Server, authServer AuthServer, opts ...Option) *http.Server {
+// NewServer creates the HTTP server: /mcp serves mcpServer to clients holding
+// an access token accepted by validator. If validator also implements
+// http.Handler (the built-in OAuth server), it is mounted at "/".
+// appURL is the public URL clients reach the server at; Protected Resource
+// Metadata is built from it. The caller sets Addr on the returned server.
+func NewServer(appURL string, mcpServer *gomcp.Server, validator TokenValidator, opts ...Option) *http.Server {
+	appURL = strings.TrimRight(appURL, "/")
 	cfg := &config{logger: slog.Default()}
-
 	for _, opt := range opts {
 		opt(cfg)
 	}
 
-	// Served over the streamable HTTP transport in stateful mode (the
-	// default): Claude Desktop opens a GET SSE stream for server notifications
-	// after initialize, and treats the 405 that stateless mode returns for GET
-	// as a failed connection — so stateless is NOT an option here. Sessions are
-	// in-memory; after a restart clients get a 404 for the stale session and
-	// re-initialize automatically per the MCP spec.
-	sseHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
-		return sseServer
+	// Served over Streamable HTTP in stateful mode (the default): clients such
+	// as Claude Desktop open a GET SSE stream for server notifications after
+	// initialize and treat a 405 from stateless mode as a failed connection.
+	mcpHandler := gomcp.NewStreamableHTTPHandler(func(r *http.Request) *gomcp.Server {
+		return mcpServer
 	}, nil)
 
 	requireToken := auth.RequireBearerToken(
-		tokenVerifier(authServer, cfg.logger.With("component", "auth")),
+		tokenVerifier(validator, cfg.logger.With("component", "auth")),
 		&auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: appURL + "/.well-known/oauth-protected-resource",
 		},
@@ -217,28 +217,34 @@ func NewServer(appURL string, sseServer *gomcp.Server, authServer AuthServer, op
 		"Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version",
 		"WWW-Authenticate",
 	)
-	oidcCORS := corsMiddleware(
-		strings.Join([]string{http.MethodHead, http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}, ", "),
-		"*",
-		"",
-	)
 
 	mux := http.NewServeMux()
-	mux.Handle(SSEPath, requestLoggingMiddleware("sse", cfg.logger)(mcpCORS(requireToken(sseHandler))))
+	mux.Handle(MCPPath, requestLoggingMiddleware("mcp", cfg.logger)(mcpCORS(requireToken(mcpHandler))))
 
-	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(appURL))
+	authServers := validator.AuthorizationServers()
+	if len(authServers) == 0 {
+		authServers = []string{appURL}
+	}
+	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(appURL, authServers))
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+		_, _ = w.Write([]byte("OK"))
 	})
 
-	mux.Handle("/", requestLoggingMiddleware("oidc", cfg.logger)(oidcCORS(authServer)))
+	if authHandler, ok := validator.(http.Handler); ok {
+		oauthCORS := corsMiddleware(
+			strings.Join([]string{http.MethodHead, http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}, ", "),
+			"*",
+			"",
+		)
+		mux.Handle("/", requestLoggingMiddleware("oauth", cfg.logger)(oauthCORS(authHandler)))
+	}
 
 	return &http.Server{
 		// Request bodies are small JSON-RPC messages; cap them so a
 		// misbehaving client cannot exhaust memory. Response streaming
-		// (SSE) is unaffected — this limits request bodies only.
+		// is unaffected — this limits request bodies only.
 		Handler: http.MaxBytesHandler(mux, 10<<20),
 		// Guard against slow-header connections. WriteTimeout stays 0:
 		// it would kill long-lived streaming responses.

@@ -1,15 +1,20 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,20 +30,36 @@ import (
 
 var cli struct {
 	LogLevel    string `default:"info" enum:"debug,info,warn,error" env:"LOG_LEVEL" help:"Log level (debug, info, warn, error)." short:"l"`
-	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the TrainingPeaks API token cache file." short:"s"`
-	OAuthFile   string `name:"oauth-file" default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth grant session cache file."`
-	ChromePath  string `env:"CHROME_PATH" help:"Path to Chrome executable for browser automation."`
+	SessionFile string `default:".session.json" env:"SESSION_FILE" help:"Path to the TrainingPeaks session token cache file." short:"s"`
+	AuthCookie  string `env:"TP_AUTH_COOKIE" help:"TrainingPeaks Production_tpAuth session cookie (alternative to running 'login')."`
 	ReadOnly    bool   `env:"READ_ONLY" help:"Remove all tools that can change TrainingPeaks data."`
 
-	Stdio struct{} `cmd:"" default:"1" help:"Serve via stdin/stdout (default for Claude Desktop, Cursor, etc.)"`
+	Stdio struct{} `cmd:"" default:"1" help:"Serve MCP via stdin/stdout (default for Claude Desktop, Claude Code, Cursor)."`
 
-	SSE struct {
+	HTTP struct {
 		Host   string `default:"localhost" env:"HOST" help:"Host to bind the server to." short:"H"`
 		Port   int    `default:"8080" env:"PORT" help:"Port to bind the server to." short:"p"`
-		AppURL string `env:"APP_URL" help:"Public URL of the application (for OAuth issuer). Defaults to http://HOST:PORT" short:"a"`
+		AppURL string `env:"APP_URL" help:"Public URL of the server (for OAuth metadata). Defaults to http://HOST:PORT" short:"a"`
 
-		RedirectURIs []string `default:"https://claude.ai/api/mcp/auth_callback" env:"OAUTH_REDIRECT_URIS" help:"OAuth callback URLs of the MCP clients allowed to connect (comma-separated)." name:"oauth-redirect-uri"`
-	} `cmd:"" help:"Serve over HTTP with OAuth, for self-hosting (claude.ai, Claude mobile, ChatGPT)."`
+		// Built-in single-user OAuth 2.1 + PKCE server options.
+		OAuthFile         string   `name:"oauth-file" default:".oauth.json" env:"OAUTH_FILE" help:"Path to the OAuth refresh-grant cache file."`
+		OAuthClientID     string   `name:"oauth-client-id" env:"OAUTH_CLIENT_ID" help:"Pre-registered OAuth client ID for built-in OAuth."`
+		OAuthPrivateKey   string   `name:"oauth-private-key" env:"OAUTH_PRIVATE_KEY" help:"PEM-encoded RSA private key for built-in OAuth JWT signing."`
+		OAuthPassword     string   `name:"oauth-password" env:"OAUTH_PASSWORD" help:"Dedicated approval password for the /authorize consent page."`
+		OAuthRedirectURIs []string `name:"oauth-redirect-uri" default:"https://claude.ai/api/mcp/auth_callback" env:"OAUTH_REDIRECT_URIS" help:"Allowed OAuth callback URLs (comma-separated)."`
+
+		// Optional external OIDC/JWKS mode (skips built-in OAuth when set).
+		OIDCIssuer   string `name:"oidc-issuer" env:"OIDC_ISSUER" help:"External OIDC issuer URL. When set, delegates auth to this IdP instead of running the built-in OAuth server."`
+		OIDCJWKSURL  string `name:"oidc-jwks-url" env:"OIDC_JWKS_URL" help:"Explicit JWKS URL for the external IdP (auto-discovered from issuer when omitted)."`
+		OIDCAudience string `name:"oidc-audience" env:"OIDC_AUDIENCE" help:"Expected JWT audience (aud) when using an external OIDC provider."`
+	} `cmd:"" help:"Serve MCP over Streamable HTTP at /mcp with OAuth 2.1 or external OIDC."`
+
+	Login struct {
+		Cookie    string `help:"TrainingPeaks Production_tpAuth cookie value (skips interactive prompt)."`
+		NoBrowser bool   `name:"no-browser" help:"Do not open the TrainingPeaks login page in your browser."`
+	} `cmd:"" help:"Authenticate with TrainingPeaks using a browser session cookie and save it to --session-file."`
+
+	Version struct{} `cmd:"" help:"Print the server version."`
 }
 
 func main() {
@@ -58,85 +79,59 @@ func main() {
 	switch ctx.Command() {
 	case "stdio", "":
 		err = runStdio(logger)
-	case "sse":
-		err = runSSE(logger)
+	case "http":
+		err = runHTTP(logger)
+	case "login":
+		err = runLogin(logger)
+	case "version":
+		fmt.Println(mcpserver.BuildVersion())
+		return
 	}
 	if err != nil {
-		logger.Error("server failed", "error", err)
+		logger.Error("command failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-// accountFromEnv returns the MCP server for the TP_USERNAME/TP_PASSWORD account.
-// It does not log in; the first use of the returned token source does.
-func accountFromEnv(logger *slog.Logger) (*mcp.Server, oauth2.TokenSource, error) {
-	creds := session.Credentials{Username: os.Getenv("TP_USERNAME"), Password: os.Getenv("TP_PASSWORD")}
-	if creds.Username == "" || creds.Password == "" {
-		return nil, nil, errors.New("missing required environment variables: TP_USERNAME, TP_PASSWORD")
-	}
-	ts := session.NewTokenSource(creds, cli.SessionFile,
-		session.WithLogger(logger),
-		session.WithChromePath(cli.ChromePath),
-	)
+func buildMCPServer(logger *slog.Logger) (*mcp.Server, *session.TokenSource) {
+	ts := session.NewTokenSource(cli.AuthCookie, cli.SessionFile, session.WithLogger(logger))
 	client := api.NewClient(ts, api.WithLogger(logger))
-	return mcpserver.NewServer(client,
+	srv := mcpserver.NewServer(client,
 		mcpserver.WithLogger(logger.With("component", "mcp")),
 		mcpserver.WithReadOnly(cli.ReadOnly),
-	), ts, nil
+	)
+	return srv, ts
 }
 
-// runStdio serves the MCP protocol via stdin/stdout. Like sse mode it warms
-// the token in the background so the client handshake never waits on a browser
-// login; a failed login surfaces on the first tool call.
+// runStdio serves MCP via stdin/stdout. Token warmup runs in the background so
+// the client handshake never blocks on network I/O; auth errors surface cleanly
+// on the first tool call.
 func runStdio(logger *slog.Logger) error {
-	mcpServer, ts, err := accountFromEnv(logger)
-	if err != nil {
-		return err
-	}
+	mcpServer, ts := buildMCPServer(logger)
 	go warmup(ts, logger)
 
-	logger.Info("MCP server started", "transport", "stdio")
+	logger.Info("MCP server started", "transport", "stdio", "version", mcpserver.BuildVersion())
 	return mcpServer.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-// runSSE serves the MCP protocol over HTTP.
-func runSSE(logger *slog.Logger) error {
-	mcpServer, ts, err := accountFromEnv(logger)
-	if err != nil {
-		return err
-	}
+// runHTTP serves MCP over Streamable HTTP at /mcp.
+func runHTTP(logger *slog.Logger) error {
+	mcpServer, ts := buildMCPServer(logger)
 
-	clientID := os.Getenv("OAUTH_CLIENT_ID")
-	if clientID == "" {
-		return errors.New("missing required environment variable: OAUTH_CLIENT_ID")
-	}
-	keyPEM := os.Getenv("OAUTH_PRIVATE_KEY")
-	if keyPEM == "" {
-		return errors.New("missing required environment variable: OAUTH_PRIVATE_KEY")
-	}
-	privateKey, err := oauth.ParseRSAPrivateKeyPEM([]byte(keyPEM))
-	if err != nil {
-		return fmt.Errorf("load OAuth private key: %w", err)
-	}
-
-	addr := net.JoinHostPort(cli.SSE.Host, strconv.Itoa(cli.SSE.Port))
-	appURL := cli.SSE.AppURL
+	addr := net.JoinHostPort(cli.HTTP.Host, strconv.Itoa(cli.HTTP.Port))
+	appURL := cli.HTTP.AppURL
 	if appURL == "" {
 		appURL = "http://" + addr
 	}
 
-	// accountFromEnv checked TP_PASSWORD; the owner enters it to approve a client.
-	authServer, err := oauth.NewProvider(appURL, privateKey, clientID, cli.SSE.RedirectURIs, os.Getenv("TP_PASSWORD"), cli.OAuthFile)
+	validator, authMode, err := buildHTTPAuth(appURL)
 	if err != nil {
-		return fmt.Errorf("create OAuth provider: %w", err)
+		return err
 	}
 
-	srv := server.NewServer(appURL, mcpServer, authServer, server.WithLogger(logger))
+	srv := server.NewServer(appURL, mcpServer, validator, server.WithLogger(logger))
 	srv.Addr = addr
 
-	// Bind the listener immediately and warm the token in the background: a
-	// slow browser login must never block incoming MCP handshakes. Tool calls
-	// authenticate lazily if warmup has not finished or gave up.
 	go warmup(ts, logger)
 
 	go func() {
@@ -146,7 +141,13 @@ func runSSE(logger *slog.Logger) error {
 		}
 	}()
 
-	logger.Info("MCP server started", "transport", "sse", "addr", addr, "endpoint", server.SSEPath, "auth", "enabled")
+	logger.Info("MCP server started",
+		"transport", "http",
+		"version", mcpserver.BuildVersion(),
+		"addr", addr,
+		"endpoint", server.MCPPath,
+		"auth", authMode,
+	)
 
 	shutdownCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -154,7 +155,6 @@ func runSSE(logger *slog.Logger) error {
 
 	logger.Info("shutting down...")
 
-	// Short timeout: streaming connections won't close gracefully anyway.
 	timeout, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
@@ -163,11 +163,119 @@ func runSSE(logger *slog.Logger) error {
 		srv.Close()
 	}
 	logger.Info("MCP server stopped")
-
 	return nil
 }
 
-// warmup logs in to TrainingPeaks, retrying transient failures with backoff.
+func buildHTTPAuth(appURL string) (server.TokenValidator, string, error) {
+	if cli.HTTP.OIDCIssuer != "" {
+		verifier, err := oauth.NewExternalVerifier(
+			cli.HTTP.OIDCIssuer,
+			cli.HTTP.OIDCJWKSURL,
+			cli.HTTP.OIDCAudience,
+		)
+		if err != nil {
+			return nil, "", fmt.Errorf("create external OIDC verifier: %w", err)
+		}
+		return verifier, "external-oidc", nil
+	}
+
+	if cli.HTTP.OAuthClientID == "" {
+		return nil, "", errors.New("missing OAuth client ID: set --oauth-client-id / OAUTH_CLIENT_ID (or --oidc-issuer for external OIDC)")
+	}
+	if cli.HTTP.OAuthPrivateKey == "" {
+		return nil, "", errors.New("missing OAuth private key: set --oauth-private-key / OAUTH_PRIVATE_KEY")
+	}
+	if cli.HTTP.OAuthPassword == "" {
+		return nil, "", errors.New("missing OAuth approval password: set --oauth-password / OAUTH_PASSWORD")
+	}
+
+	privateKey, err := oauth.ParseRSAPrivateKeyPEM([]byte(cli.HTTP.OAuthPrivateKey))
+	if err != nil {
+		return nil, "", fmt.Errorf("load OAuth private key: %w", err)
+	}
+
+	provider, err := oauth.NewProvider(
+		appURL,
+		privateKey,
+		cli.HTTP.OAuthClientID,
+		cli.HTTP.OAuthRedirectURIs,
+		cli.HTTP.OAuthPassword,
+		cli.HTTP.OAuthFile,
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("create OAuth provider: %w", err)
+	}
+	return provider, "builtin-oauth", nil
+}
+
+func runLogin(logger *slog.Logger) error {
+	cookie := cli.Login.Cookie
+	if cookie == "" {
+		cookie = cli.AuthCookie
+	}
+
+	if cookie == "" {
+		fmt.Fprintln(os.Stderr, "Sign in to TrainingPeaks in your browser:")
+		fmt.Fprintf(os.Stderr, "  %s\n\n", session.LoginURL)
+		if !cli.Login.NoBrowser {
+			_ = openBrowser(session.LoginURL)
+		}
+		fmt.Fprintf(os.Stderr, "After signing in, copy the %q cookie from DevTools (Application -> Cookies -> https://app.trainingpeaks.com) and paste it below.\n", session.AuthCookieName)
+		fmt.Fprint(os.Stderr, "Production_tpAuth cookie: ")
+
+		reader := bufio.NewReader(os.Stdin)
+		line, err := reader.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return fmt.Errorf("read cookie: %w", err)
+		}
+		cookie = strings.TrimSpace(line)
+	}
+
+	clean := session.NormalizeCookie(cookie)
+	if clean == "" {
+		return errors.New("no cookie provided")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	token, err := session.ExchangeCookie(ctx, clean, session.WithLogger(logger))
+	if err != nil {
+		return fmt.Errorf("verify cookie with TrainingPeaks: %w", err)
+	}
+	if err := session.Save(cli.SessionFile, token); err != nil {
+		return fmt.Errorf("save session file %s: %w", cli.SessionFile, err)
+	}
+
+	// Verify profile access so the user sees immediately which account is linked.
+	client := api.NewClient(oauth2.StaticTokenSource(token), api.WithLogger(logger))
+	user, err := client.User.Get(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stdout, "Session saved to %s (expires in %s).\n", cli.SessionFile, time.Until(token.Expiry).Round(time.Minute))
+		return nil
+	}
+
+	fmt.Fprintf(os.Stdout, "Signed in as %s %s (athleteId=%d).\n", user.FirstName, user.LastName, user.AthleteID)
+	fmt.Fprintf(os.Stdout, "Session saved to %s (access token expires in %s; session cookie rotates automatically).\n",
+		cli.SessionFile, time.Until(token.Expiry).Round(time.Minute))
+	return nil
+}
+
+func openBrowser(rawURL string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", rawURL)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL)
+	default:
+		cmd = exec.Command("xdg-open", rawURL)
+	}
+	return cmd.Start()
+}
+
+// warmup exchanges the session cookie in the background, retrying transient
+// failures with backoff. Missing or expired cookies stop immediately.
 func warmup(ts oauth2.TokenSource, logger *slog.Logger) {
 	backoff := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 	for attempt := 0; ; attempt++ {
@@ -175,12 +283,12 @@ func warmup(ts oauth2.TokenSource, logger *slog.Logger) {
 		if err == nil {
 			return
 		}
-		if errors.Is(err, session.ErrInvalidCredentials) {
-			logger.Error("TrainingPeaks rejected TP_USERNAME/TP_PASSWORD; fix credentials and restart", "error", err)
+		if errors.Is(err, session.ErrNotAuthenticated) || errors.Is(err, session.ErrSessionExpired) {
+			logger.Warn("TrainingPeaks session not ready", "error", err)
 			return
 		}
 		if attempt >= len(backoff) {
-			logger.Warn("token warmup giving up; will authenticate lazily on first tool call", "error", err)
+			logger.Warn("token warmup giving up; will retry lazily on first tool call", "error", err)
 			return
 		}
 		logger.Warn("token warmup failed; retrying", "attempt", attempt+1, "retry_in", backoff[attempt], "error", err)

@@ -1,8 +1,12 @@
-// Package session provides authentication mechanisms for the TrainingPeaks API.
+// Package session provides cookie-based authentication for the TrainingPeaks API.
+//
+// TrainingPeaks issues a long-lived session cookie (Production_tpAuth) upon
+// browser login. Sending that cookie to /users/v3/token returns a short-lived
+// bearer access token (and periodically rotates the 30-day session cookie) over
+// plain HTTP, without running a browser inside the server process.
 package session
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,151 +15,253 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/storage"
-	"github.com/chromedp/chromedp"
 	"golang.org/x/oauth2"
 )
 
 const (
-	loginURL      = "https://home.trainingpeaks.com/login"
-	calendarURL   = "https://app.trainingpeaks.com/#calendar"
-	tokenEndpoint = "tpapi.trainingpeaks.com/users/v3/token"
+	// LoginURL is the TrainingPeaks sign-in page users open to obtain a session cookie.
+	LoginURL = "https://home.trainingpeaks.com/login"
 
-	// authCookieName is the TrainingPeaks session cookie. Sending it to the
-	// token endpoint returns a fresh access token without a browser login.
-	authCookieName = "Production_tpAuth"
+	// AuthCookieName is the TrainingPeaks session cookie exchanged for bearer tokens.
+	AuthCookieName = "Production_tpAuth"
 
-	authTimeout      = 60 * time.Second
-	cookieTimeout    = 15 * time.Second
-	loginWaitTimeout = 20 * time.Second
-	refreshTimeout   = 15 * time.Second
-	tokenExpiry      = 23 * time.Hour
+	defaultTokenURL = "https://tpapi.trainingpeaks.com/users/v3/token"
+	refreshTimeout  = 15 * time.Second
+	expiryDelta     = 5 * time.Minute
+	fallbackExpiry  = 23 * time.Hour
 )
 
-// ErrInvalidCredentials indicates TrainingPeaks rejected the username/password.
-// Callers can distinguish it from transient failures (network, browser, timeout)
-// to avoid reporting infrastructure problems as authentication errors.
-var ErrInvalidCredentials = errors.New("invalid TrainingPeaks credentials")
+// ErrNotAuthenticated indicates no session cookie or cached token is available.
+var ErrNotAuthenticated = errors.New("not authenticated: run `trainingpeaks-mcp login` or set TP_AUTH_COOKIE")
 
-// Credentials contains the username and password for authentication.
-type Credentials struct {
-	Username string
-	Password string
+// ErrSessionExpired indicates TrainingPeaks rejected the session cookie (HTTP 401/403).
+var ErrSessionExpired = errors.New("TrainingPeaks session cookie expired or invalid: run `trainingpeaks-mcp login` or update TP_AUTH_COOKIE")
+
+// Option configures a TokenSource or cookie exchange.
+type Option func(*options)
+
+type options struct {
+	logger     *slog.Logger
+	tokenURL   string
+	httpClient *http.Client
 }
 
-// Option is a functional option for configuring the token source.
-type Option func(*sessionAuthenticator)
+func defaultOptions() options {
+	return options{
+		logger:     slog.Default(),
+		tokenURL:   defaultTokenURL,
+		httpClient: &http.Client{Timeout: refreshTimeout},
+	}
+}
 
-// WithLogger sets a custom logger for the session.
+// WithLogger sets a custom logger.
 func WithLogger(logger *slog.Logger) Option {
-	return func(s *sessionAuthenticator) {
-		s.logger = logger
-	}
-}
-
-// WithChromePath sets the path to the Chrome executable.
-// Use this in Docker with chromedp/headless-shell (e.g., "/headless-shell/headless-shell").
-// If not set, chromedp will search standard locations automatically.
-func WithChromePath(path string) Option {
-	return func(s *sessionAuthenticator) {
-		s.chromePath = path
-	}
-}
-
-// sessionAuthenticator performs TrainingPeaks authentication.
-// Token() first tries a fast HTTP refresh using the Production_tpAuth session
-// cookie and falls back to a full browser login. Caching is handled by
-// oauth2.ReuseTokenSource.
-type sessionAuthenticator struct {
-	credentials Credentials
-	chromePath  string
-	logger      *slog.Logger
-	store       tokenFile
-	tokenURL    string
-	cookie      string // Production_tpAuth session cookie from the last browser login or renewal
-}
-
-// NewTokenSource creates a new oauth2.TokenSource that authenticates via browser session.
-// The returned TokenSource caches tokens and only re-authenticates when they expire.
-// Tokens are cached in tokenPath across restarts.
-func NewTokenSource(credentials Credentials, tokenPath string, opts ...Option) oauth2.TokenSource {
-	auth := &sessionAuthenticator{
-		credentials: credentials,
-		logger:      slog.Default(),
-		store:       tokenFile(tokenPath),
-		tokenURL:    "https://" + tokenEndpoint,
-	}
-	for _, opt := range opts {
-		opt(auth)
-	}
-
-	// Load cached token from disk if available. The RefreshToken slot holds
-	// the Production_tpAuth session cookie.
-	var initialToken *oauth2.Token
-	if t, err := auth.store.Load(); err == nil && t.AccessToken != "" {
-		initialToken = t
-		auth.cookie = t.RefreshToken
-		auth.logger.Info("loaded cached token",
-			"expires_in", time.Until(t.Expiry).Round(time.Minute),
-			"has_session_cookie", auth.cookie != "")
-	}
-
-	// Refresh 5 minutes before expiry so an API call never races the exact
-	// expiration moment with an almost-dead token.
-	return oauth2.ReuseTokenSourceWithExpiry(initialToken, auth, 5*time.Minute)
-}
-
-func (s *sessionAuthenticator) Token() (*oauth2.Token, error) {
-	if s.cookie != "" {
-		token, err := s.refreshToken()
-		if err == nil {
-			s.logger.Info("refreshed token via session cookie",
-				"expires_in", time.Until(token.Expiry).Round(time.Second))
-			return s.saveToken(token), nil
+	return func(o *options) {
+		if logger != nil {
+			o.logger = logger
 		}
-		s.logger.Warn("session cookie refresh failed, falling back to browser login", "error", err)
+	}
+}
+
+// WithTokenURL overrides the TrainingPeaks token endpoint URL.
+func WithTokenURL(url string) Option {
+	return func(o *options) {
+		if url != "" {
+			o.tokenURL = url
+		}
+	}
+}
+
+// WithHTTPClient overrides the HTTP client used to refresh tokens.
+func WithHTTPClient(client *http.Client) Option {
+	return func(o *options) {
+		if client != nil {
+			o.httpClient = client
+		}
+	}
+}
+
+// TokenSource is a thread-safe oauth2.TokenSource that exchanges a
+// Production_tpAuth session cookie for short-lived bearer tokens, refreshes
+// them early before expiry, persists rotated cookies to disk, and supports
+// explicit invalidation on HTTP 401 responses.
+type TokenSource struct {
+	mu        sync.Mutex
+	opts      options
+	store     tokenFile
+	envCookie string // fallback cookie provided via TP_AUTH_COOKIE / flag
+	cookie    string // active session cookie (may have been rotated by TP)
+	token     *oauth2.Token
+}
+
+// NewTokenSource creates a TokenSource backed by tokenPath and an optional
+// explicit Production_tpAuth cookie (e.g. from TP_AUTH_COOKIE).
+//
+// When tokenPath already holds a rotated cookie, that cookie is tried first so
+// container restarts keep using fresher rotated cookies; if it fails and an
+// explicit cookie differs, the explicit cookie is tried as a fallback.
+func NewTokenSource(cookie, tokenPath string, opts ...Option) *TokenSource {
+	o := defaultOptions()
+	for _, opt := range opts {
+		opt(&o)
 	}
 
-	s.logger.Info("authenticating with TrainingPeaks via browser")
-	token, err := s.authenticate()
+	ts := &TokenSource{
+		opts:      o,
+		store:     tokenFile(tokenPath),
+		envCookie: NormalizeCookie(cookie),
+	}
+
+	if tokenPath != "" {
+		if t, err := ts.store.Load(); err == nil && (t.AccessToken != "" || t.RefreshToken != "") {
+			ts.token = t
+			ts.cookie = NormalizeCookie(t.RefreshToken)
+			ts.opts.logger.Info("loaded cached session",
+				"expires_in", time.Until(t.Expiry).Round(time.Minute),
+				"has_session_cookie", ts.cookie != "")
+		}
+	}
+
+	if ts.cookie == "" && ts.envCookie != "" {
+		ts.cookie = ts.envCookie
+	}
+
+	return ts
+}
+
+// Token returns a valid cached access token or refreshes it using the
+// Production_tpAuth session cookie.
+func (s *TokenSource) Token() (*oauth2.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.tokenValidLocked() {
+		return s.token, nil
+	}
+
+	if s.cookie == "" && s.envCookie == "" {
+		return nil, ErrNotAuthenticated
+	}
+
+	active := s.cookie
+	if active == "" {
+		active = s.envCookie
+	}
+
+	token, err := s.refreshLocked(active)
+	if err != nil && s.envCookie != "" && s.envCookie != active {
+		s.opts.logger.Warn("cached session cookie refresh failed; trying configured TP_AUTH_COOKIE", "error", err)
+		token, err = s.refreshLocked(s.envCookie)
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	return s.saveToken(token), nil
+	s.token = token
+	s.cookie = token.RefreshToken
+	s.saveLocked(token)
+
+	s.opts.logger.Info("refreshed TrainingPeaks token via session cookie",
+		"expires_in", time.Until(token.Expiry).Round(time.Second))
+
+	return token, nil
 }
 
-func (s *sessionAuthenticator) saveToken(token *oauth2.Token) *oauth2.Token {
-	if err := s.store.Save(token); err != nil {
-		s.logger.Warn("failed to save token to disk", "error", err)
-	} else {
-		s.logger.Debug("saved token to disk")
+// Invalidate clears the cached bearer access token while keeping the session
+// cookie, so the next Token() call forces a fresh exchange with TrainingPeaks.
+func (s *TokenSource) Invalidate() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.token != nil {
+		s.token.AccessToken = ""
+		s.token.Expiry = time.Time{}
 	}
-	return token
 }
 
-// refreshToken exchanges the Production_tpAuth session cookie for a fresh
-// access token, avoiding a full browser login.
-func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
+func (s *TokenSource) tokenValidLocked() bool {
+	if s.token == nil || s.token.AccessToken == "" {
+		return false
+	}
+	if s.token.Expiry.IsZero() {
+		return true
+	}
+	return time.Now().Add(expiryDelta).Before(s.token.Expiry)
+}
+
+func (s *TokenSource) refreshLocked(cookie string) (*oauth2.Token, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
 	defer cancel()
+	return exchangeCookie(ctx, cookie, s.opts)
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.tokenURL, nil)
+func (s *TokenSource) saveLocked(token *oauth2.Token) {
+	if s.store == "" {
+		return
+	}
+	if err := s.store.Save(token); err != nil {
+		s.opts.logger.Warn("failed to save session to disk", "error", err)
+	} else {
+		s.opts.logger.Debug("saved session to disk")
+	}
+}
+
+// ExchangeCookie validates a Production_tpAuth cookie against TrainingPeaks and
+// returns a token whose RefreshToken holds the active (possibly rotated) cookie.
+func ExchangeCookie(ctx context.Context, cookie string, opts ...Option) (*oauth2.Token, error) {
+	o := defaultOptions()
+	for _, opt := range opts {
+		opt(&o)
+	}
+	clean := NormalizeCookie(cookie)
+	if clean == "" {
+		return nil, ErrNotAuthenticated
+	}
+	return exchangeCookie(ctx, clean, o)
+}
+
+// Save writes token to path with owner-only permissions (0600).
+func Save(path string, token *oauth2.Token) error {
+	return tokenFile(path).Save(token)
+}
+
+// NormalizeCookie accepts either a bare Production_tpAuth value or a pasted
+// Cookie header / DevTools snippet like "Production_tpAuth=abc; Path=/".
+func NormalizeCookie(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	// If the user pasted a multi-cookie header, locate Production_tpAuth=...
+	prefix := AuthCookieName + "="
+	if idx := strings.Index(s, prefix); idx >= 0 {
+		s = s[idx+len(prefix):]
+	}
+	if semi := strings.IndexByte(s, ';'); semi >= 0 {
+		s = s[:semi]
+	}
+	return strings.Trim(strings.TrimSpace(s), `"`)
+}
+
+func exchangeCookie(ctx context.Context, cookie string, o options) (*oauth2.Token, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.tokenURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Cookie", authCookieName+"="+s.cookie)
+	req.Header.Set("Cookie", AuthCookieName+"="+cookie)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := o.httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("%w (HTTP %d)", ErrSessionExpired, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("token endpoint returned status %d", resp.StatusCode)
 	}
@@ -164,20 +270,20 @@ func (s *sessionAuthenticator) refreshToken() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	// TrainingPeaks sends a renewed 30-day cookie on some refreshes. Keep it, so
-	// the old one running out does not force another browser login.
+
+	// TrainingPeaks sends a renewed 30-day cookie on some refreshes. Keep it so
+	// the old one expiring does not force another login.
+	activeCookie := cookie
 	for _, c := range resp.Cookies() {
 		live := c.MaxAge > 0 || c.MaxAge == 0 && (c.RawExpires == "" || c.Expires.After(time.Now()))
-		if c.Name == authCookieName && c.Value != "" && live {
-			s.cookie = c.Value
+		if c.Name == AuthCookieName && c.Value != "" && live {
+			activeCookie = c.Value
 		}
 	}
-	token.RefreshToken = s.cookie
+	token.RefreshToken = activeCookie
 	return token, nil
 }
 
-// decodeToken reads the /users/v3/token response body, whether fetched
-// directly or captured from the browser.
 func decodeToken(r io.Reader) (*oauth2.Token, error) {
 	var payload struct {
 		Token struct {
@@ -192,239 +298,9 @@ func decodeToken(r io.Reader) (*oauth2.Token, error) {
 		return nil, errors.New("no access token in response")
 	}
 
-	expiry := time.Now().Add(tokenExpiry)
+	expiry := time.Now().Add(fallbackExpiry)
 	if payload.Token.ExpiresIn > 0 {
 		expiry = time.Now().Add(time.Duration(payload.Token.ExpiresIn) * time.Second)
 	}
 	return &oauth2.Token{AccessToken: payload.Token.AccessToken, Expiry: expiry}, nil
-}
-
-func (s *sessionAuthenticator) authenticate() (*oauth2.Token, error) {
-	s.logger.Debug("starting browser")
-	ctx, cancel := s.createBrowserContext()
-	defer cancel()
-
-	tokens := s.captureToken(ctx)
-
-	if _, err := chromedp.Call(ctx, network.Enable, network.EnableParams{}); err != nil {
-		return nil, fmt.Errorf("failed to enable network events: %w", err)
-	}
-
-	if err := s.performLogin(ctx); err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("authentication timed out after %v", authTimeout)
-		}
-		return nil, err
-	}
-
-	s.logger.Debug("navigating to calendar to capture token")
-	if err := chromedp.Do(ctx, chromedp.Navigate(calendarURL)); err != nil {
-		return nil, fmt.Errorf("failed to navigate to calendar: %w", err)
-	}
-
-	var token *oauth2.Token
-	select {
-	case token = <-tokens:
-		s.logger.Debug("token captured")
-	case <-ctx.Done():
-		return nil, fmt.Errorf("timed out waiting for token: %w", ctx.Err())
-	}
-
-	// Capture the session cookie so future expirations can be handled with a
-	// fast HTTP refresh instead of another browser login.
-	s.cookie = s.sessionCookie(ctx)
-	token.RefreshToken = s.cookie
-
-	s.logger.Info("authentication successful",
-		"has_session_cookie", s.cookie != "",
-		"expires_in", time.Until(token.Expiry).Round(time.Second))
-
-	return token, nil
-}
-
-func (s *sessionAuthenticator) sessionCookie(ctx context.Context) string {
-	res, err := chromedp.Call(ctx, storage.GetCookies, storage.GetCookiesParams{})
-	if err != nil {
-		s.logger.Debug("failed to read session cookie", "error", err)
-		return ""
-	}
-	var value string
-	for _, c := range res.Cookies {
-		if c.Name == authCookieName {
-			value = c.Value
-		}
-	}
-	return value
-}
-
-func (s *sessionAuthenticator) createBrowserContext() (context.Context, context.CancelFunc) {
-	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("headless", true),
-		chromedp.Flag("disable-gpu", true),
-		chromedp.Flag("disable-dev-shm-usage", true),
-		chromedp.Flag("disable-software-rasterizer", true),
-		chromedp.Flag("disable-extensions", true),
-		chromedp.Flag("disable-background-networking", true),
-		chromedp.Flag("disable-sync", true),
-		chromedp.Flag("disable-translate", true),
-		chromedp.Flag("no-first-run", true),
-		chromedp.Flag("safebrowsing-disable-auto-update", true),
-	)
-
-	if s.chromePath != "" {
-		s.logger.Debug("using custom Chrome path", "path", s.chromePath)
-		// A custom Chrome path means a container image (e.g. chromedp/headless-shell)
-		// running as root, where the sandbox cannot start. Local logins with the
-		// system Chrome keep the sandbox enabled.
-		opts = append(opts,
-			chromedp.ExecPath(s.chromePath),
-			chromedp.Flag("no-sandbox", true),
-		)
-	}
-
-	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
-	ctx, ctxCancel := chromedp.NewContext(allocCtx)
-	ctx, timeoutCancel := context.WithTimeout(ctx, authTimeout)
-
-	return ctx, func() {
-		timeoutCancel()
-		ctxCancel()
-		allocCancel() // This terminates the Chrome process
-	}
-}
-
-// captureToken subscribes to the browser's network responses and sends the
-// token from the first /users/v3/token response the web app makes.
-func (s *sessionAuthenticator) captureToken(ctx context.Context) <-chan *oauth2.Token {
-	responses := chromedp.Events(ctx, network.ResponseReceived)
-	tokens := make(chan *oauth2.Token, 1)
-
-	go func() {
-		// The iterator ends with an error once ctx ends, so this never outlives
-		// the login.
-		for ev, err := range responses {
-			if err != nil {
-				return
-			}
-			if !strings.Contains(ev.Response.URL, tokenEndpoint) {
-				continue
-			}
-			res, err := chromedp.Call(ctx, network.GetResponseBody, network.GetResponseBodyParams{RequestID: ev.RequestID})
-			if err != nil {
-				s.logger.Debug("failed to get response body", "error", err)
-				continue
-			}
-			token, err := decodeToken(bytes.NewReader(res.Body))
-			if err != nil {
-				s.logger.Debug("failed to parse token response", "error", err)
-				continue
-			}
-			s.logger.Debug("captured token from response", "expires_in", time.Until(token.Expiry).Round(time.Second))
-			tokens <- token
-			return
-		}
-	}()
-
-	return tokens
-}
-
-func (s *sessionAuthenticator) performLogin(ctx context.Context) error {
-	s.logger.Debug("navigating to login page")
-	if err := chromedp.Do(ctx,
-		chromedp.Navigate(loginURL),
-		chromedp.WaitVisible(chromedp.CSS(`input[name="Username"]`)),
-	); err != nil {
-		return fmt.Errorf("failed to navigate to login page: %w", err)
-	}
-
-	s.logger.Debug("dismissing cookie banner")
-	s.dismissCookieBanner(ctx)
-
-	s.logger.Debug("filling login credentials")
-	if err := chromedp.Do(ctx,
-		chromedp.Clear(chromedp.CSS(`input[name="Username"]`)),
-		chromedp.SendKeys(chromedp.CSS(`input[name="Username"]`), s.credentials.Username),
-		chromedp.Clear(chromedp.CSS(`input[name="Password"]`)),
-		chromedp.SendKeys(chromedp.CSS(`input[name="Password"]`), s.credentials.Password),
-	); err != nil {
-		return fmt.Errorf("failed to fill login form: %w", err)
-	}
-
-	s.logger.Debug("submitting login form")
-	if err := chromedp.Do(ctx,
-		chromedp.WaitEnabled(chromedp.CSS(`button[type="submit"]`)),
-		chromedp.Click(chromedp.CSS(`button[type="submit"]`)),
-	); err != nil {
-		return fmt.Errorf("failed to click login button: %w", err)
-	}
-
-	s.logger.Debug("waiting for login to complete")
-	// Waiting happens under a sub-timeout so the parent context is still
-	// usable for diagnosis when the wait expires. A successful submit leaves
-	// the login page within a couple of seconds; loginWaitTimeout is generous.
-	waitCtx, waitCancel := context.WithTimeout(ctx, loginWaitTimeout)
-	err := chromedp.Do(waitCtx,
-		chromedp.WaitNotPresent(chromedp.CSS(`input[name="Username"]`)),
-	)
-	waitCancel()
-	if err != nil {
-		if ctx.Err() == nil && waitCtx.Err() == context.DeadlineExceeded {
-			// The login page loaded, the form was fillable, and submit was
-			// clicked — yet we never left the login page. Before blaming the
-			// credentials, check whether the consent modal is still up: its
-			// full-page overlay swallows the submit click, which looks
-			// identical to a rejected login from here.
-			if s.consentBannerVisible(ctx) {
-				return fmt.Errorf("cookie consent banner blocked the login submit (still on login page after %v)", loginWaitTimeout)
-			}
-			// Otherwise this is TrainingPeaks rejecting the credentials, not
-			// an infrastructure failure (those fail in the earlier stages above).
-			return fmt.Errorf("%w: still on login page after %v", ErrInvalidCredentials, loginWaitTimeout)
-		}
-		return fmt.Errorf("login failed: %w", err)
-	}
-
-	s.logger.Debug("login completed")
-	return nil
-}
-
-// dismissCookieBanner accepts the OneTrust consent modal so its full-page
-// overlay cannot swallow the login submit click. The banner is injected
-// asynchronously (sometimes seconds after the form is interactive), so we
-// wait for it generously and click via JavaScript — a coordinate-based
-// chromedp.Click can miss while the banner is still animating in, leaving
-// the overlay up and the login button unclickable.
-func (s *sessionAuthenticator) dismissCookieBanner(ctx context.Context) {
-	cookieCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
-	defer cancel()
-
-	if err := chromedp.Do(cookieCtx,
-		chromedp.WaitVisible(chromedp.CSS(`#onetrust-accept-btn-handler`)),
-		chromedp.Evaluate[chromedp.Void](`document.querySelector("#onetrust-accept-btn-handler").click()`),
-		chromedp.WaitNotVisible(chromedp.CSS(`#onetrust-accept-btn-handler`)),
-	); err != nil {
-		s.logger.Warn("cookie banner not dismissed; login submit may be blocked by its overlay", "error", err)
-		return
-	}
-	s.logger.Debug("cookie banner dismissed")
-}
-
-// consentBannerVisible reports whether the OneTrust consent modal is
-// currently rendered and visible, used to diagnose a login submit that
-// went nowhere.
-func (s *sessionAuthenticator) consentBannerVisible(ctx context.Context) bool {
-	checkCtx, cancel := context.WithTimeout(ctx, cookieTimeout)
-	defer cancel()
-
-	visible, err := chromedp.Run(checkCtx, chromedp.Evaluate[bool](`(() => {
-		const el = document.querySelector("#onetrust-accept-btn-handler");
-		if (!el) return false;
-		const r = el.getBoundingClientRect();
-		return r.width > 0 && r.height > 0;
-	})()`))
-	if err != nil {
-		s.logger.Debug("failed to check consent banner visibility", "error", err)
-		return false
-	}
-	return visible
 }

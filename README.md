@@ -1,379 +1,216 @@
 # TrainingPeaks MCP Server
 
-An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fitness data to AI assistants. Access your workouts, performance metrics (CTL/ATL/TSB), peaks/PRs, equipment, events, and settings through natural language.
+An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fitness data to AI assistants. Access your workouts, performance metrics (CTL/ATL/TSB), peaks/PRs, equipment, events, strength workouts, and settings through natural language.
 
 ## Features
 
-- **MCP tools** to read TrainingPeaks data and make common changes (notes, comments, metrics, availability, copying workouts); `--read-only` removes every tool that can change data
-- **Runs locally over stdio** for Claude Desktop, Claude Code, Cursor and other local clients
-- **Optional self-hosting over HTTP** with OAuth 2.0 + PKCE, for claude.ai, the Claude mobile apps and ChatGPT
-- **Token caching** - tokens are cached on disk and refreshed with the TrainingPeaks session cookie; the browser login only runs when that fails
-- **Docker image** with headless Chrome built in, for amd64 and arm64
+- **Task-oriented MCP tools** with optional `athleteId` (defaults to the signed-in athlete, overridable for coaches) and progressive detail flags (`--read-only` removes all write tools)
+- **Pure Go, zero-browser runtime** — authenticates via TrainingPeaks' renewable `Production_tpAuth` session cookie (with a `login` helper subcommand), producing a tiny distroless Docker image
+- **Local-first over stdio** for Claude Desktop, Claude Code, Cursor, and other desktop clients
+- **Self-hostable over Streamable HTTP (`/mcp`)** with either a built-in lightweight OAuth 2.1 + PKCE server (dedicated approval password) or an external OIDC/JWKS identity provider (Auth0, Cloudflare Access, Okta, Authelia, etc.)
+- **Resilient API client** — automatic 401 retry with token invalidation and in-memory TTL caching for slow-changing endpoints
 
 ## Getting started
 
-You need an MCP client such as Claude Code or Claude Desktop, and your TrainingPeaks username (not your
-email address) and password. The server logs in to TrainingPeaks with a headless Chrome, so the binary
-needs Chrome or Chromium installed; the Docker image has it built in.
-
-**1. Install it** with [Homebrew](https://brew.sh):
+**1. Install** with [Homebrew](https://brew.sh) (or grab an archive / `.deb` / `.rpm` / `.apk` from [releases](https://github.com/robinvdvleuten/trainingpeaks-mcp/releases/latest)):
 
 ```bash
 brew install --cask robinvdvleuten/tap/trainingpeaks-mcp
 ```
 
-Each [release](https://github.com/robinvdvleuten/trainingpeaks-mcp/releases/latest) also has archives for
-macOS, Linux and Windows, and `.deb`, `.rpm` and `.apk` packages. To run it in Docker instead, see
-[Docker](#docker).
-
-**2. Connect your MCP client,** read-only to begin with. For Claude Code:
-
-```bash
-claude mcp add trainingpeaks -e TP_USERNAME=your-username -e TP_PASSWORD=your-password -- "$(command -v trainingpeaks-mcp)" --read-only
-```
-
-**3. Ask your agent** something like "How did my training load develop over the last six weeks?"
-
-When you're happy with what it does, add the server again without `--read-only` to allow changes. To use it
-from claude.ai, the Claude mobile apps or ChatGPT, see [Self-hosting](#self-hosting).
-
-### Docker
-
-The image is `ghcr.io/robinvdvleuten/trainingpeaks-mcp`. The `trainingpeaks-mcp` volume keeps the
-TrainingPeaks token between runs, so not every start needs a browser login. For Claude Code:
-
-```bash
-claude mcp add trainingpeaks -e TP_USERNAME=your-username -e TP_PASSWORD=your-password -- docker run -i --rm -e TP_USERNAME -e TP_PASSWORD -v trainingpeaks-mcp:/data ghcr.io/robinvdvleuten/trainingpeaks-mcp --read-only
-```
-
-### From source
-
-With [Go](https://go.dev/dl/), which downloads the exact version this project needs by itself:
+Or install from source with Go:
 
 ```bash
 go install github.com/robinvdvleuten/trainingpeaks-mcp@latest
 ```
 
+**2. Authenticate once** with TrainingPeaks:
+
+```bash
+trainingpeaks-mcp login
+```
+
+This opens `https://home.trainingpeaks.com/login` in your browser, prompts for the `Production_tpAuth` cookie (from DevTools → Application → Cookies), verifies it against TrainingPeaks, and saves a `0600` session file at `.session.json`. TrainingPeaks rotates the 30-day session cookie automatically on refresh.
+
+You can also pass the cookie directly via `--cookie` or `TP_AUTH_COOKIE`.
+
+**3. Connect your MCP client** (start with `--read-only` if you want):
+
+```bash
+claude mcp add trainingpeaks -- "$(command -v trainingpeaks-mcp)" --session-file "$HOME/.trainingpeaks-session.json" --read-only
+```
+
+### Docker
+
+The distroless image is `ghcr.io/robinvdvleuten/trainingpeaks-mcp`. Mount a volume at `/data` so rotated session cookies persist across runs:
+
+```bash
+claude mcp add trainingpeaks -e TP_AUTH_COOKIE=your-cookie -- \
+  docker run -i --rm -e TP_AUTH_COOKIE -v trainingpeaks-mcp:/data \
+  ghcr.io/robinvdvleuten/trainingpeaks-mcp --read-only
+```
+
 ## Configuration
 
-### Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `TP_USERNAME` | Yes | TrainingPeaks username (not email) |
-| `TP_PASSWORD` | Yes | TrainingPeaks password |
-| `OAUTH_CLIENT_ID` | SSE only | OAuth client ID your MCP client is configured with; it is not a secret |
-| `OAUTH_PRIVATE_KEY` | SSE only | PEM-encoded RSA key that signs OAuth tokens; keep it stable so issued tokens survive restarts |
-| `HOST` | No | SSE host, default `localhost` |
-| `PORT` | No | SSE port, default `8080` |
-| `APP_URL` | No | Public URL used as OAuth issuer/resource base |
-| `OAUTH_REDIRECT_URIS` | No | Comma-separated OAuth callback URLs of the clients allowed to connect, default `https://claude.ai/api/mcp/auth_callback` |
-| `SESSION_FILE` | No | Token cache path, default `.session.json` |
-| `OAUTH_FILE` | No | OAuth grant session cache path, default `.oauth.json` |
-| `CHROME_PATH` | No | Chrome executable path for browser automation |
-| `LOG_LEVEL` | No | `debug`, `info`, `warn`, or `error` |
-| `READ_ONLY` | No | `true` removes every tool that can change TrainingPeaks data (same as `--read-only`) |
-
-### CLI Options
+### CLI Commands & Flags
 
 ```
 Usage: trainingpeaks-mcp [flags] <command>
 
 Commands:
-  stdio   Serve via stdin/stdout (default)
-  sse     Serve over HTTP with OAuth (self-hosting)
+  stdio     Serve MCP via stdin/stdout (default)
+  http      Serve MCP over Streamable HTTP at /mcp
+  login     Authenticate with TrainingPeaks and save --session-file
+  version   Print the server version
 
 Global flags:
   -l, --log-level="info"               Log level ($LOG_LEVEL)
-  -s, --session-file=".session.json"   TrainingPeaks API token cache path ($SESSION_FILE)
-      --oauth-file=".oauth.json"       OAuth grant session cache path ($OAUTH_FILE)
-      --chrome-path=STRING             Chrome executable path ($CHROME_PATH)
-      --read-only                      Remove tools that change TrainingPeaks data ($READ_ONLY)
+  -s, --session-file=".session.json"   TrainingPeaks session cache path ($SESSION_FILE)
+      --auth-cookie=STRING             Production_tpAuth session cookie ($TP_AUTH_COOKIE)
+      --read-only                      Remove all write tools ($READ_ONLY)
 
-SSE flags:
+HTTP flags:
   -H, --host="localhost"               Host to bind ($HOST)
   -p, --port=8080                      Port to bind ($PORT)
-  -a, --app-url=STRING                 Public application URL ($APP_URL)
+  -a, --app-url=STRING                 Public HTTPS base URL ($APP_URL)
+      --oauth-file=".oauth.json"       OAuth refresh-grant cache path ($OAUTH_FILE)
+      --oauth-client-id=STRING         Pre-registered OAuth client ID ($OAUTH_CLIENT_ID)
+      --oauth-private-key=STRING       PEM RSA private key for JWT signing ($OAUTH_PRIVATE_KEY)
+      --oauth-password=STRING          Dedicated approval password for /authorize ($OAUTH_PASSWORD)
       --oauth-redirect-uri=URL,...     Allowed OAuth callback URLs ($OAUTH_REDIRECT_URIS)
+      --oidc-issuer=URL                External OIDC issuer (disables built-in OAuth) ($OIDC_ISSUER)
+      --oidc-jwks-url=URL              Optional external JWKS URL ($OIDC_JWKS_URL)
+      --oidc-audience=STRING           Expected JWT aud claim ($OIDC_AUDIENCE)
 ```
 
-CLI flags take precedence over environment variables.
+CLI flags take precedence over environment variables. Session and OAuth files are written atomically with `0600` permissions.
 
-Token cache files are written with restricted `0600` permissions.
-
-## Client Setup
-
-Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`), Cursor
-(`.cursor/mcp.json`) and most other clients take the same JSON. `command` is the full path to the binary,
-which `command -v trainingpeaks-mcp` prints:
+## Client Setup (Claude Desktop / Cursor)
 
 ```json
 {
   "mcpServers": {
     "trainingpeaks": {
       "command": "/opt/homebrew/bin/trainingpeaks-mcp",
-      "args": ["--read-only"],
-      "env": {
-        "TP_USERNAME": "your-trainingpeaks-username",
-        "TP_PASSWORD": "your-password"
-      }
+      "args": ["--session-file", "/Users/you/.trainingpeaks-session.json", "--read-only"]
     }
   }
 }
 ```
 
-With Docker, use `"command": "docker"` and put the rest of the `docker run` command from [Docker](#docker)
-in `args`.
+## Self-hosting over HTTP (`/mcp`)
 
-## Self-hosting
+For remote clients such as claude.ai, Claude mobile, and ChatGPT, run the `http` command behind HTTPS. The MCP endpoint is `/mcp`.
 
-Local MCP servers only work in the desktop app that starts them. claude.ai, the Claude mobile apps and
-ChatGPT connect from their own cloud, so they need the server reachable over public HTTPS. The `sse`
-command serves that: you run it yourself, for your own TrainingPeaks account. There is no shared hosted
-instance.
+### Option A: Built-in OAuth 2.1 + PKCE
 
 ```bash
-export TP_USERNAME="your-trainingpeaks-username"
-export TP_PASSWORD="your-password"
-export OAUTH_CLIENT_ID="my-mcp-client"                   # any value; enter the same one in your client
-export OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)"  # create once: openssl genrsa -out oauth-private-key.pem 2048
-export APP_URL="https://tp.example.com"                  # the public HTTPS URL clients use
+openssl genrsa -out oauth-private-key.pem 2048
 
-trainingpeaks-mcp sse --host 0.0.0.0
+export TP_AUTH_COOKIE="your-Production_tpAuth-cookie"
+export OAUTH_CLIENT_ID="my-mcp-client"
+export OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)"
+export OAUTH_PASSWORD="a-strong-dedicated-passphrase"
+export APP_URL="https://tp.example.com"
+
+trainingpeaks-mcp http --host 0.0.0.0
 ```
 
-Put it behind a reverse proxy or tunnel that terminates HTTPS. The MCP endpoint is `/sse`; clients
-discover the OAuth metadata from the server root.
+When a client connects, `/authorize` asks for `OAUTH_PASSWORD` (completely separate from your TrainingPeaks password). Access tokens are stateless RS256 JWTs; refresh tokens rotate and are stored SHA-256 hashed in `OAUTH_FILE`.
 
-When a client connects, the server shows an approval page that asks for your TrainingPeaks password
-(`TP_PASSWORD`). The client ID is not a secret, so this page is what stops other people from connecting
-to your account. Wrong passwords are slowed down, but use a strong TrainingPeaks password.
-
-Only the callback URLs in `OAUTH_REDIRECT_URIS` can receive tokens. The default allows claude.ai, which
-also covers Claude Desktop and the mobile apps once you add the connector on claude.ai. For ChatGPT, add
-the callback URL that ChatGPT shows when you create the connector:
+For ChatGPT, add its connector callback URL to `OAUTH_REDIRECT_URIS`:
 
 ```bash
 export OAUTH_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback,https://chatgpt.com/connector/oauth/<your-id>"
 ```
 
-### Self-hosting with Docker
+### Option B: External OIDC / JWKS
 
-Run the image with `sse`. The volume keeps the token and the OAuth grants, so clients stay signed in across
-restarts:
+To delegate authentication to an external identity provider (Auth0, Cloudflare Access, Okta, Authelia, etc.), set `OIDC_ISSUER` (and optionally `OIDC_AUDIENCE` / `OIDC_JWKS_URL`). The built-in OAuth server is skipped, `/.well-known/oauth-protected-resource` advertises your issuer, and Bearer JWTs are verified against its JWKS:
 
 ```bash
-docker run -d -p 8080:8080 -v trainingpeaks-mcp:/data \
-  -e TP_USERNAME -e TP_PASSWORD -e OAUTH_CLIENT_ID -e OAUTH_PRIVATE_KEY -e APP_URL \
-  ghcr.io/robinvdvleuten/trainingpeaks-mcp sse
+export TP_AUTH_COOKIE="your-Production_tpAuth-cookie"
+export APP_URL="https://tp.example.com"
+export OIDC_ISSUER="https://your-tenant.auth0.com"
+export OIDC_AUDIENCE="https://tp.example.com/mcp"
+
+trainingpeaks-mcp http --host 0.0.0.0
 ```
 
 ### Deploy to Fly.io
 
-The repo ships a [`fly.toml`](fly.toml) template that runs the released image: one always-on Machine with
-1 GB of memory (headless Chrome needs it) and a volume for the token and OAuth caches. This costs money on
-Fly; check their pricing first.
+The repo includes a [`fly.toml`](fly.toml) template sized for 256 MB RAM (no Chrome needed) and a `/data` volume:
 
 ```bash
-mkdir trainingpeaks-mcp && cd trainingpeaks-mcp
-curl -fsSLO https://raw.githubusercontent.com/robinvdvleuten/trainingpeaks-mcp/main/fly.toml
-
-# Create the app from the template without deploying yet; pick a unique name
 fly launch --copy-config --no-deploy --name your-app-name
 
 openssl genrsa -out oauth-private-key.pem 2048
 fly secrets set \
-  TP_USERNAME="your-trainingpeaks-username" \
-  TP_PASSWORD="your-password" \
+  TP_AUTH_COOKIE="your-Production_tpAuth-cookie" \
   OAUTH_CLIENT_ID="my-mcp-client" \
   OAUTH_PRIVATE_KEY="$(cat oauth-private-key.pem)" \
+  OAUTH_PASSWORD="a-strong-dedicated-passphrase" \
   APP_URL="https://your-app-name.fly.dev"
 
 fly deploy
 ```
 
-Then add a custom connector in claude.ai or ChatGPT with the URL `https://your-app-name.fly.dev/sse` and your
-`OAUTH_CLIENT_ID`. For ChatGPT, also set `OAUTH_REDIRECT_URIS` as described above. Keep
-`oauth-private-key.pem` somewhere safe: a new key invalidates the tokens clients already hold. Run
-`fly deploy` again to update to the latest release.
+Then add a custom connector with URL `https://your-app-name.fly.dev/mcp` and your `OAUTH_CLIENT_ID`.
 
 ## MCP Tools
 
-Tools marked **write** change TrainingPeaks data; tools that overwrite or remove data also carry the MCP
-`destructiveHint`. Write tools are registered by default. Start the server with `--read-only` (or
-`READ_ONLY=true`) to remove them, so clients cannot list or call them.
+`athleteId` is optional on every athlete-scoped tool and defaults to the signed-in user's cached `athleteId` (coaches can pass any roster `athleteId` from `get_profile`). Use `--read-only` to omit all write tools.
 
-Most tools require `athleteId`; call `get_profile` and read `athleteId` from that response first.
-`get_groups` / `get_group_athletes` are coach-scoped and take no `athleteId`; neither does
-`search_strength_exercises`.
+### Read Tools
 
-### Profile & Settings
+| Tool | Description |
+|------|-------------|
+| `get_profile` | Signed-in user profile, default `athleteId`, and visible roster |
+| `get_calendar` | Date-range view; defaults to `workouts` + `strength`, optional `include`: `events`, `notes`, `availability`, `atp` |
+| `get_workout` | Single endurance or strength workout (`kind`); progressive `include`: `details`, `detail_data`, `samples`, `analysis`, `time_series`, `comments`, `private_note`, `personal_records`, or `summary` (for strength) |
+| `get_weekly_summary` | Monday–Sunday workouts, actual & planned TSS/hours totals, and end-of-week CTL/ATL/TSB |
+| `get_performance` | Performance Management Chart data (CTL, ATL, TSB, TSS, IF) |
+| `get_peaks` | Personal records for `Bike` or `Run` (specific `prType` or all types in parallel) |
+| `get_health_metrics` | Daily health metrics and/or nutrition for a date range |
+| `get_events` | Race/goal events by date range, `focus`, `next`, or both |
+| `get_equipment` | Bikes, shoes, and distance tracking |
+| `get_settings` | Athlete profile settings, HR/power/speed zones, optional pool length settings |
+| `get_zone_methods` | Zone calculation methods per metric (cached 24h) |
+| `get_workout_types` | Master list of workout types and subtypes (cached 1h) |
+| `get_calendar_note` | Single calendar note with optional comments |
+| `get_libraries` | Browse workout libraries, items, single item, and optional strength templates |
+| `search_strength_exercises` | Search strength workout builder exercise library (cached 30m) |
+| `get_training_plans` | List training plans or inspect one plan by `planId` |
+| `get_coach_groups` | Coach accounts: list athlete groups or members of one group |
 
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_profile` | read | Get the signed-in user's profile, including `athleteId` and, for a coach, the athletes they coach |
-| `get_settings` | read | Get training zones, thresholds, profile |
-| `get_pool_length_settings` | read | Get pool length options |
-| `get_workout_types` | read | Get master list of workout types and subtypes |
-| `get_zone_methods` | read | List zone calculation methods per metric (power, heart rate, speed) with their zone labels |
+### Write Tools (omitted in `--read-only`)
 
-### Workouts
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_workouts` | read | List workouts in a date range, including planned targets and normalized interval structure when TrainingPeaks returns them |
-| `get_workout` | read | Get a single workout, including completed summary fields, planned targets, normalized interval structure, and raw structure when available |
-| `get_workout_details` | read | Get workout zones, mean-maxes, and file info |
-| `get_workout_detail_data` | read | Get detailed workout stats: totals, laps, peak curves, optional samples |
-| `get_workout_analysis` | read | Get workout analysis: totals, data channels with zones, laps, optional time series |
-| `copy_workout` | **write** | Copy a workout's planned fields and structure to another date |
-| `pair_workouts` | **write** | Pair a completed workout with a planned one |
-| `unpair_workout` | **write** | Split a paired workout back into planned and completed |
-| `get_workout_comments` | read | Get the athlete and coach comment thread on a workout |
-| `add_workout_comment` | **write** | Add a comment to a workout's thread |
-| `get_workout_private_note` | read | Get the private note on a workout |
-| `set_workout_private_note` | **write** | Set or clear the private note on a workout |
-
-### Calendar
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_calendar_notes` | read | List calendar notes in a date range |
-| `get_calendar_note` | read | Get one calendar note |
-| `create_calendar_note` | **write** | Create a calendar note |
-| `update_calendar_note` | **write** | Change a calendar note's title, description, date or visibility |
-| `get_calendar_note_comments` | read | Get the comments on a calendar note |
-| `add_calendar_note_comment` | **write** | Add a comment to a calendar note |
-| `get_availability` | read | List availability periods |
-| `create_availability` | **write** | Mark dates unavailable, or limited to some sports |
-| `delete_availability` | **write** | Remove an availability entry |
-| `get_atp` | read | Get Annual Training Plan weeks: TSS targets, periods, races |
-
-### Workout Library
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_libraries` | read | List workout library folders |
-| `get_library_items` | read | List the templates in a library |
-| `get_library_item` | read | Get one template, including its structure |
-| `schedule_library_item` | **write** | Put a template on the calendar as a planned workout |
-
-### Training Plans
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_training_plans` | read | List the training plans you bought, were shared or wrote |
-| `get_training_plan` | read | Get one plan: weekly hours and distance, time per sport, when you applied it |
-
-### Performance & Peaks
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_performance_data` | read | Get CTL/ATL/TSB fitness metrics |
-| `get_weekly_summary` | read | Get a week's actual and planned totals with end-of-week fitness |
-| `get_peaks` | read | Get peaks for sport+type (power, HR, etc.) |
-| `get_all_peaks` | read | Get all peaks for a sport |
-| `get_workout_personal_records` | read | Get the personal records set in one workout |
-
-### Health & Nutrition
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_metrics` | read | Get health metrics (weight, HRV, sleep, …) for a date range |
-| `log_metrics` | **write** | Log weight, pulse, HRV, sleep, SpO2, steps, RMR or injury for a date |
-| `get_nutrition` | read | Get nutrition data for a date range |
-| `update_nutrition_settings` | **write** | Set planned daily calories |
-
-### Equipment & Events
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_equipment` | read | List bikes, shoes, etc. |
-| `get_events` | read | List races and events (each event includes a normalized `distanceKm` derived from TrainingPeaks' inconsistent raw distance/units) |
-| `get_focus_event` | read | Get the A-priority focus event |
-| `get_next_planned_event` | read | Get the next planned event |
-
-### Strength
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_strength_workouts` | read | List structured strength workouts in a date range |
-| `get_strength_workout` | read | Get a single structured strength workout |
-| `get_strength_workout_summary` | read | Get a strength workout's completion summary (blocks, sets, compliance, RPE, feel) |
-| `get_strength_library_items` | read | List the strength workout templates in a workout library |
-| `schedule_strength_library_item` | **write** | Put a strength template on the calendar as a planned strength workout |
-| `search_strength_exercises` | read | Search the strength workout builder's exercise library by name or muscle group |
-
-### Athlete Groups (coach accounts)
-
-| Tool | Access | Description |
-|------|--------|-------------|
-| `get_groups` | read | List the coach's athlete groups (TrainingPeaks tags) |
-| `get_group_athletes` | read | List the athletes in one group, with names resolved from the roster |
-
-## Architecture
-
-```
-main.go           # Entry point, CLI parsing, wiring
-├── server/       # HTTP/SSE server with OAuth middleware
-├── mcp/          # MCP server + tool handlers
-├── api/          # TrainingPeaks API client
-└── session/      # Browser-based TrainingPeaks token capture
-```
-
-**Design principles:**
-
-- `api/` has zero MCP knowledge
-- `mcp/` tool handlers are thin wrappers (no business logic)
-- Token caching in `.session.json` survives restarts
+| Tool | Description |
+|------|-------------|
+| `set_workout_private_note` | Set or clear a workout's private note |
+| `add_workout_comment` | Append a comment to a workout's thread |
+| `pair_workouts` | Merge a completed workout with a planned workout |
+| `unpair_workout` | Split a paired workout back into planned and completed |
+| `copy_workout` | Copy planned workout fields and structure to another date |
+| `schedule_library_item` | Schedule a workout library template on a date |
+| `schedule_strength_library_item` | Schedule a strength library template on a date |
+| `create_calendar_note` | Create a calendar note |
+| `update_calendar_note` | Update a calendar note's fields |
+| `add_calendar_note_comment` | Append a comment to a calendar note |
+| `create_availability` | Mark unavailable or limited-availability dates |
+| `delete_availability` | Delete an availability entry |
+| `log_health_metrics` | Log daily health metrics |
+| `update_nutrition_settings` | Update planned daily calories |
 
 ## Development
 
 ```bash
-# Run tests
-go test ./...
-
-# Run stdio mode
-TP_USERNAME=user TP_PASSWORD=pass go run .
-
-# Run SSE mode
-TP_USERNAME=user TP_PASSWORD=pass OAUTH_CLIENT_ID=test-client OAUTH_PRIVATE_KEY="$(openssl genrsa 2048)" go run . sse
-
-# Check HTTP health in SSE mode
-curl http://localhost:8080/health
+go test -race ./...
+mise run check
 ```
 
-### Adding a Tool
+To regenerate scrubbed golden contract-test fixtures from a local HAR capture:
 
-1. Add method to `api/{service}.go`
-2. Create input struct in `mcp/tools.go` (json tags only)
-3. Add output wrapper if return is slice/primitive
-4. Register with `mcp.AddTool()` in appropriate function
-
-## Authentication Flow
-
-TrainingPeaks uses complex SPA authentication. The server captures TrainingPeaks API tokens via browser automation:
-
-1. Headless Chrome navigates to `home.trainingpeaks.com/login`
-2. Submits credentials, follows redirects to `app.trainingpeaks.com`
-3. Captures the `/users/v3/token` API response via Chrome DevTools Protocol
-4. Caches the token and session cookie to `.session.json`
-
-Later requests refresh the token with the cached session cookie; the browser only runs when that fails.
-
-## Endpoints
-
-| Endpoint | Auth | Description |
-|----------|------|-------------|
-| `/sse` | OAuth bearer token | MCP streamable HTTP transport |
-| `/.well-known/oauth-protected-resource` | None | RFC 9728 metadata |
-| `/.well-known/oauth-authorization-server` | None | RFC 8414 metadata |
-| `/.well-known/openid-configuration` | None | OIDC discovery |
-| `/.well-known/jwks.json` | None | JSON Web Key Set |
-| `/authorize` | Owner password (`TP_PASSWORD`) | OAuth authorization endpoint; approval page |
-| `/token` | None | OAuth token endpoint |
-| `/health` | None | Health check |
-
-## License
-
-MIT © [Robin van der Vleuten](https://robinvdvleuten.nl). See [LICENSE](LICENSE) for more information.
+```bash
+go run ./cmd/redact-har
+```

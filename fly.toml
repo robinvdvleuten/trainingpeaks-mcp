@@ -2,15 +2,14 @@
 # `fly launch --copy-config` adds your app name and region. Credentials and
 # APP_URL go in `fly secrets`, never in this file.
 
-# The released image; the token and OAuth caches go to /data by default.
+# The released distroless image; session and OAuth caches go to /data by default.
 [build]
   image = 'ghcr.io/robinvdvleuten/trainingpeaks-mcp:latest'
 
 [processes]
-  app = 'sse'
+  app = 'http'
 
-# Keeps the TrainingPeaks token and OAuth grants across restarts, so a restart
-# needs no browser login and connected clients stay signed in.
+# Keeps the rotated TrainingPeaks session cookie and OAuth grants across restarts.
 [[mounts]]
   source = 'trainingpeaks_data'
   destination = '/data'
@@ -26,14 +25,13 @@
   processes = ['app']
 
 [[http_service.checks]]
-  grace_period = "60s"
+  grace_period = "30s"
   interval = "10s"
   timeout = "5s"
   path = "/health"
 
-# Headless Chrome needs the memory during a login.
+# Pure Go binary with no headless browser: 256 MB is plenty.
 [[vm]]
-  memory = "1024mb"
+  memory = "256mb"
   cpu_kind = "shared"
   cpus = 1
-  swap_size_mb = 512

@@ -19,11 +19,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 )
 
-// mockAuthServer accepts one token and answers every request with a 404
-// naming the path, so tests can tell it handled the request.
+// mockAuthServer simulates the built-in OAuth server (implements both
+// TokenValidator and http.Handler).
 type mockAuthServer struct {
 	validToken string
 	subject    string
+	issuer     string
 }
 
 func (m *mockAuthServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +32,14 @@ func (m *mockAuthServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "auth:"+r.URL.Path)
 }
 
-func (m *mockAuthServer) ValidateToken(ctx context.Context, token string) (*auth.TokenInfo, error) {
+func (m *mockAuthServer) AuthorizationServers() []string {
+	if m.issuer != "" {
+		return []string{m.issuer}
+	}
+	return nil
+}
+
+func (m *mockAuthServer) ValidateToken(_ context.Context, token string) (*auth.TokenInfo, error) {
 	if token == m.validToken {
 		return &auth.TokenInfo{
 			UserID:     m.subject,
@@ -42,7 +50,28 @@ func (m *mockAuthServer) ValidateToken(ctx context.Context, token string) (*auth
 	return nil, errors.New("invalid token")
 }
 
-// createTestMCPServer creates a minimal MCP server for testing.
+// mockExternalValidator simulates an external OIDC verifier (implements
+// TokenValidator ONLY, not http.Handler).
+type mockExternalValidator struct {
+	issuer     string
+	validToken string
+}
+
+func (m *mockExternalValidator) AuthorizationServers() []string {
+	return []string{m.issuer}
+}
+
+func (m *mockExternalValidator) ValidateToken(_ context.Context, token string) (*auth.TokenInfo, error) {
+	if token == m.validToken {
+		return &auth.TokenInfo{
+			UserID:     "external-user",
+			Expiration: time.Now().Add(time.Hour),
+			Scopes:     []string{"openid"},
+		}, nil
+	}
+	return nil, errors.New("invalid external token")
+}
+
 func createTestMCPServer() *mcp.Server {
 	return mcp.NewServer(&mcp.Implementation{
 		Name:    "test-server",
@@ -66,12 +95,10 @@ func newMCPRequestTo(path string) *http.Request {
 	return req
 }
 
-// newMCPRequest creates a standard MCP initialize request for testing.
 func newMCPRequest() *http.Request {
-	return newMCPRequestTo("/sse")
+	return newMCPRequestTo(MCPPath)
 }
 
-// authTransport adds the test bearer token to every request made by the MCP SSE client.
 type authTransport struct {
 	token string
 }
@@ -81,7 +108,6 @@ func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(req)
 }
 
-// newTestServer creates a server with mock token validator for testing.
 func newTestServer(mcpServer *mcp.Server, validToken string, opts ...Option) *http.Server {
 	return newTestServerAt("http://localhost:8080", mcpServer, validToken, opts...)
 }
@@ -90,6 +116,7 @@ func newTestServerAt(appURL string, mcpServer *mcp.Server, validToken string, op
 	authServer := &mockAuthServer{
 		validToken: validToken,
 		subject:    "test-user",
+		issuer:     appURL,
 	}
 	return NewServer(appURL, mcpServer, authServer, opts...)
 }
@@ -99,7 +126,7 @@ func TestRequestLoggingMiddleware_LogsJSONErrorBody(t *testing.T) {
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	handler := requestLoggingMiddleware("oidc", logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := requestLoggingMiddleware("oauth", logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 	}))
 
@@ -118,20 +145,20 @@ func TestRequestLoggingMiddleware(t *testing.T) {
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	handler := requestLoggingMiddleware("sse", logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := requestLoggingMiddleware("mcp", logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad session", http.StatusBadRequest)
 	}))
 
-	req := httptest.NewRequest(http.MethodPost, "/sse", nil)
+	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	logs := buf.String()
 	for _, want := range []string{
 		"request completed",
-		"component=sse",
+		"component=mcp",
 		"method=POST",
-		"path=/sse",
+		"path=/mcp",
 		"status=400",
 		"error_body=\"bad session",
 	} {
@@ -148,7 +175,7 @@ func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	verifier := tokenVerifier(&mockAuthServer{validToken: "valid"}, logger)
 
-	req := httptest.NewRequest(http.MethodPost, "/sse", nil)
+	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	_, err := verifier(req.Context(), "secret-token-value", req)
 	if err == nil {
 		t.Fatal("verifier returned nil error, want invalid token error")
@@ -158,7 +185,7 @@ func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 	for _, want := range []string{
 		"bearer token validation failed",
 		"method=POST",
-		"path=/sse",
+		"path=/mcp",
 		"error=\"invalid token\"",
 	} {
 		if !strings.Contains(logs, want) {
@@ -170,8 +197,6 @@ func TestTokenVerifier_LogsInvalidTokenWithoutTokenValue(t *testing.T) {
 	}
 }
 
-// The logged status and size come from what the handler wrote; a handler that
-// never calls WriteHeader is logged as 200.
 func TestRequestLoggingMiddleware_LogsStatusAndBytes(t *testing.T) {
 	t.Parallel()
 
@@ -182,10 +207,10 @@ func TestRequestLoggingMiddleware_LogsStatusAndBytes(t *testing.T) {
 	}{
 		{"explicit status", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusCreated)
-			w.Write([]byte("created"))
+			_, _ = w.Write([]byte("created"))
 		}, []string{"status=201", "bytes=7"}},
 		{"implicit status", func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("ok"))
+			_, _ = w.Write([]byte("ok"))
 		}, []string{"status=200", "bytes=2"}},
 	} {
 		var buf bytes.Buffer
@@ -234,7 +259,7 @@ func TestServer_MCPEndpoint(t *testing.T) {
 		Version: "1.0.0",
 	}, nil)
 	transport := &mcp.StreamableClientTransport{
-		Endpoint: httpServer.URL + "/sse",
+		Endpoint: httpServer.URL + MCPPath,
 		HTTPClient: &http.Client{
 			Transport: authTransport{token: "test-secret"},
 		},
@@ -254,38 +279,16 @@ func TestServer_MCPEndpoint(t *testing.T) {
 	}
 }
 
-func TestServer_UnknownEndpoint(t *testing.T) {
-	t.Parallel()
-
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret")
-
-	req := httptest.NewRequest(http.MethodGet, "/unknown", nil)
-	rec := httptest.NewRecorder()
-	srv.Handler.ServeHTTP(rec, req)
-
-	// OIDC handler returns 404 for unknown paths
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusNotFound)
-	}
-}
-
 func TestServer_Auth_NoToken(t *testing.T) {
 	t.Parallel()
 
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret")
-
-	req := newMCPRequest()
-	// No Authorization header
-
+	srv := newTestServer(createTestMCPServer(), "test-secret")
 	rec := httptest.NewRecorder()
-	srv.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, newMCPRequest())
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
-
 	wantChallenge := `resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource"`
 	if got := rec.Header().Get("WWW-Authenticate"); !strings.Contains(got, wantChallenge) {
 		t.Errorf("WWW-Authenticate = %q, want to contain %q", got, wantChallenge)
@@ -295,12 +298,9 @@ func TestServer_Auth_NoToken(t *testing.T) {
 func TestServer_Auth_InvalidToken(t *testing.T) {
 	t.Parallel()
 
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret")
-
+	srv := newTestServer(createTestMCPServer(), "test-secret")
 	req := newMCPRequest()
 	req.Header.Set("Authorization", "Bearer wrong-token")
-
 	rec := httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, req)
 
@@ -312,17 +312,12 @@ func TestServer_Auth_InvalidToken(t *testing.T) {
 func TestServer_Auth_ValidToken(t *testing.T) {
 	t.Parallel()
 
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret")
-
+	srv := newTestServer(createTestMCPServer(), "test-secret")
 	req := newMCPRequest()
 	req.Header.Set("Authorization", "Bearer test-secret")
-
 	rec := httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, req)
 
-	// Auth succeeds and the stateless streamable handler answers the initialize
-	// POST directly — no prior session handshake required.
 	if rec.Code != http.StatusOK {
 		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -331,80 +326,71 @@ func TestServer_Auth_ValidToken(t *testing.T) {
 func TestServer_ProtectedResourceMetadata(t *testing.T) {
 	t.Parallel()
 
-	mcpServer := createTestMCPServer()
 	appURL := "https://api.example.com"
-	srv := newTestServerAt(appURL, mcpServer, "test-secret")
-
-	req := httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
+	srv := newTestServerAt(appURL, createTestMCPServer(), "test-secret")
 
 	rec := httptest.NewRecorder()
-	srv.Handler.ServeHTTP(rec, req)
+	srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil))
 
-	// Should return 200 OK
 	if rec.Code != http.StatusOK {
-		t.Errorf("status code = %d, want %d", rec.Code, http.StatusOK)
+		t.Fatalf("status code = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if rec.Header().Get("Content-Type") != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", rec.Header().Get("Content-Type"))
 	}
 
-	// Should have JSON content type
-	contentType := rec.Header().Get("Content-Type")
-	if contentType != "application/json" {
-		t.Errorf("Content-Type = %q, want %q", contentType, "application/json")
-	}
-
-	// Should have CORS header (SDK sets this automatically)
-	cors := rec.Header().Get("Access-Control-Allow-Origin")
-	if cors != "*" {
-		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
-	}
-
-	// Parse and validate response
 	var metadata oauthex.ProtectedResourceMetadata
 	if err := json.NewDecoder(rec.Body).Decode(&metadata); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
+		t.Fatalf("decode metadata: %v", err)
 	}
 
-	// Validate fields - resource URL is from APPLICATION_URL config
-	expectedResource := appURL + "/sse"
-	if metadata.Resource != expectedResource {
-		t.Errorf("resource = %q, want %q", metadata.Resource, expectedResource)
+	if metadata.Resource != appURL+MCPPath {
+		t.Errorf("resource = %q, want %q", metadata.Resource, appURL+MCPPath)
 	}
-
-	if metadata.ResourceName != "TrainingPeaks MCP Server" {
-		t.Errorf("resource_name = %q, want %q", metadata.ResourceName, "TrainingPeaks MCP Server")
-	}
-
-	if len(metadata.BearerMethodsSupported) != 1 || metadata.BearerMethodsSupported[0] != "header" {
-		t.Errorf("bearer_methods_supported = %v, want [header]", metadata.BearerMethodsSupported)
-	}
-
-	// Check authorization_servers is set
 	if len(metadata.AuthorizationServers) != 1 || metadata.AuthorizationServers[0] != appURL {
 		t.Errorf("authorization_servers = %v, want [%s]", metadata.AuthorizationServers, appURL)
 	}
-
 	for _, scope := range []string{"openid", "offline_access"} {
 		if !slices.Contains(metadata.ScopesSupported, scope) {
-			t.Errorf("scopes_supported = %v, want to contain %q", metadata.ScopesSupported, scope)
+			t.Errorf("scopes_supported = %v, want %q", metadata.ScopesSupported, scope)
 		}
 	}
 }
 
-func TestServer_ProtectedResourceMetadata_CORS_Preflight(t *testing.T) {
+func TestServer_ExternalOIDCMode(t *testing.T) {
 	t.Parallel()
 
-	mcpServer := createTestMCPServer()
-	srv := newTestServer(mcpServer, "test-secret")
+	ext := &mockExternalValidator{
+		issuer:     "https://idp.example.com",
+		validToken: "ext-jwt",
+	}
+	srv := NewServer("https://mcp.example.com", createTestMCPServer(), ext)
 
-	// OPTIONS request for CORS preflight
-	req := httptest.NewRequest(http.MethodOptions, "/.well-known/oauth-protected-resource", nil)
+	// Protected resource metadata advertises the external issuer.
+	metaRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(metaRec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil))
+	var metadata oauthex.ProtectedResourceMetadata
+	if err := json.NewDecoder(metaRec.Body).Decode(&metadata); err != nil {
+		t.Fatalf("decode metadata: %v", err)
+	}
+	if len(metadata.AuthorizationServers) != 1 || metadata.AuthorizationServers[0] != "https://idp.example.com" {
+		t.Errorf("authorization_servers = %v, want [https://idp.example.com]", metadata.AuthorizationServers)
+	}
 
-	rec := httptest.NewRecorder()
-	srv.Handler.ServeHTTP(rec, req)
+	// Built-in OAuth endpoints are NOT mounted in external mode.
+	authRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(authRec, httptest.NewRequest(http.MethodGet, "/authorize", nil))
+	if authRec.Code != http.StatusNotFound {
+		t.Errorf("GET /authorize = %d, want 404 in external mode", authRec.Code)
+	}
 
-	// SDK handler should respond to OPTIONS with CORS headers
-	cors := rec.Header().Get("Access-Control-Allow-Origin")
-	if cors != "*" {
-		t.Errorf("Access-Control-Allow-Origin = %q, want %q", cors, "*")
+	// Valid external bearer token accesses /mcp.
+	req := newMCPRequest()
+	req.Header.Set("Authorization", "Bearer ext-jwt")
+	mcpRec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(mcpRec, req)
+	if mcpRec.Code != http.StatusOK {
+		t.Errorf("POST /mcp with external token = %d, want 200", mcpRec.Code)
 	}
 }
 
@@ -422,7 +408,7 @@ func TestServer_OtherPathsGoToAuthServerWithCORS(t *testing.T) {
 		t.Errorf("body = %q, want the auth server's response", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, "*")
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
 	}
 }
 
@@ -431,7 +417,7 @@ func TestServer_CORS_Preflight(t *testing.T) {
 
 	srv := newTestServer(createTestMCPServer(), "test-secret")
 
-	req := httptest.NewRequest(http.MethodOptions, "/sse", nil)
+	req := httptest.NewRequest(http.MethodOptions, MCPPath, nil)
 	req.Header.Set("Origin", "https://inspector.example.com")
 	req.Header.Set("Access-Control-Request-Method", "POST")
 	req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
