@@ -12,7 +12,6 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/luikyv/go-oidc v0.15.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/rs/cors v1.11.1
 	golang.org/x/oauth2 v0.35.0
 	golang.org/x/sync v0.21.0
 )

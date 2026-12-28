@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/oauth"
-	"github.com/rs/cors"
 )
 
 const maxLoggedErrorBodyBytes = 2048
@@ -92,13 +92,34 @@ func requestLoggingMiddleware(component string, logger *slog.Logger) func(http.H
 	}
 }
 
-// slogPrintfLogger adapts slog to libraries that accept a Printf-style logger.
-type slogPrintfLogger struct {
-	logger *slog.Logger
-}
-
-func (l slogPrintfLogger) Printf(format string, args ...any) {
-	l.logger.Debug(fmt.Sprintf(format, args...))
+// corsMiddleware allows browser-based clients from any origin without
+// credentials (auth travels in the Authorization header, never cookies).
+// allowHeaders "*" echoes Access-Control-Request-Headers on preflight.
+func corsMiddleware(allowMethods, allowHeaders, exposeHeaders string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Origin") != "" {
+				h := w.Header()
+				h.Set("Access-Control-Allow-Origin", "*")
+				if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+					h.Set("Access-Control-Allow-Methods", allowMethods)
+					if allowHeaders == "*" {
+						if reqHeaders := r.Header.Get("Access-Control-Request-Headers"); reqHeaders != "" {
+							h.Set("Access-Control-Allow-Headers", reqHeaders)
+						}
+					} else if allowHeaders != "" {
+						h.Set("Access-Control-Allow-Headers", allowHeaders)
+					}
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				if exposeHeaders != "" {
+					h.Set("Access-Control-Expose-Headers", exposeHeaders)
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 type responseWriter struct {
@@ -163,20 +184,6 @@ func (rw *responseWriter) Unwrap() http.ResponseWriter {
 	return rw.ResponseWriter
 }
 
-// newMCPCORS allows browser-based MCP clients (e.g. MCP Inspector) from any
-// origin. Credentials are intentionally not allowed: auth travels in the
-// Authorization header, and combining wildcard origins with credentials would
-// let any website send cookie-authenticated cross-origin requests.
-func newMCPCORS(logger *slog.Logger, endpoint string) *cors.Cors {
-	return cors.New(cors.Options{
-		AllowedOrigins: []string{"*"},
-		AllowedMethods: []string{"GET", "POST", "DELETE", "OPTIONS"},
-		AllowedHeaders: []string{"Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"},
-		ExposedHeaders: []string{"WWW-Authenticate"},
-		Logger:         slogPrintfLogger{logger: logger.With("component", "cors", "endpoint", endpoint)},
-	})
-}
-
 // NewServer creates the HTTP server: /sse serves sseServer to clients holding
 // an access token from authServer, and every other path goes to authServer.
 // appURL is the public URL clients reach the server at; OAuth metadata is
@@ -205,22 +212,19 @@ func NewServer(appURL string, sseServer *gomcp.Server, authServer AuthServer, op
 		},
 	)
 
-	oidcCORS := cors.New(cors.Options{
-		AllowedOrigins: []string{"*"},
-		AllowedMethods: []string{
-			http.MethodHead,
-			http.MethodGet,
-			http.MethodPost,
-			http.MethodPut,
-			http.MethodPatch,
-			http.MethodDelete,
-		},
-		AllowedHeaders: []string{"*"},
-		Logger:         slogPrintfLogger{logger: cfg.logger.With("component", "cors", "endpoint", "oidc")},
-	})
+	mcpCORS := corsMiddleware(
+		strings.Join([]string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions}, ", "),
+		"Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version",
+		"WWW-Authenticate",
+	)
+	oidcCORS := corsMiddleware(
+		strings.Join([]string{http.MethodHead, http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}, ", "),
+		"*",
+		"",
+	)
 
 	mux := http.NewServeMux()
-	mux.Handle(SSEPath, requestLoggingMiddleware("sse", cfg.logger)(newMCPCORS(cfg.logger, "sse").Handler(requireToken(sseHandler))))
+	mux.Handle(SSEPath, requestLoggingMiddleware("sse", cfg.logger)(mcpCORS(requireToken(sseHandler))))
 
 	mux.Handle("/.well-known/oauth-protected-resource", protectedResourceMetadataHandler(appURL))
 
@@ -229,7 +233,7 @@ func NewServer(appURL string, sseServer *gomcp.Server, authServer AuthServer, op
 		w.Write([]byte("OK"))
 	})
 
-	mux.Handle("/", requestLoggingMiddleware("oidc", cfg.logger)(oidcCORS.Handler(authServer)))
+	mux.Handle("/", requestLoggingMiddleware("oidc", cfg.logger)(oidcCORS(authServer)))
 
 	return &http.Server{
 		// Request bodies are small JSON-RPC messages; cap them so a

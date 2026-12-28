@@ -425,3 +425,29 @@ func TestServer_OtherPathsGoToAuthServerWithCORS(t *testing.T) {
 		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, "*")
 	}
 }
+
+func TestServer_CORS_Preflight(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(createTestMCPServer(), "test-secret")
+
+	req := httptest.NewRequest(http.MethodOptions, "/sse", nil)
+	req.Header.Set("Origin", "https://inspector.example.com")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Mcp-Session-Id") {
+		t.Errorf("Access-Control-Allow-Headers = %q, want Mcp-Session-Id", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Errorf("Access-Control-Allow-Credentials = %q, want empty", got)
+	}
+}
