@@ -1,0 +1,687 @@
+[
+  {
+    "athleteId": 1001,
+    "cadenceAverage": 171,
+    "cadenceMaximum": 177,
+    "calories": 583,
+    "caloriesPlanned": null,
+    "coachComments": "Redacted coach comment",
+    "code": null,
+    "completed": null,
+    "complianceDistancePercent": null,
+    "complianceDurationPercent": 91,
+    "complianceTssPercent": 94.3,
+    "description": "Redacted description",
+    "distance": 8444.8896484375,
+    "distanceCustomized": null,
+    "distancePlanned": null,
+    "distanceUnitsCustomized": null,
+    "elevationAverage": 9.34595012664795,
+    "elevationGain": 28,
+    "elevationGainPlanned": null,
+    "elevationLoss": 30,
+    "elevationMaximum": 21.799999237060547,
+    "elevationMinimum": 3.5999999046325684,
+    "energy": 746.259,
+    "energyPlanned": null,
+    "equipmentBikeId": null,
+    "equipmentShoeId": 1216691,
+    "feeling": 3,
+    "hasPrivateWorkoutNoteForCaller": false,
+    "heartRateAverage": 128,
+    "heartRateMaximum": 138,
+    "heartRateMinimum": 63,
+    "if": 0.8196677989431215,
+    "ifPlanned": 0.8060846736218468,
+    "isHidden": false,
+    "isItAnOr": false,
+    "isLocked": null,
+    "lastModifiedDate": "2026-07-01T13:11:33",
+    "newComment": null,
+    "normalizedPowerActual": 307,
+    "normalizedSpeedActual": 3.441632210511729,
+    "orderOnDay": 1,
+    "personalRecordCount": 0,
+    "poolLengthOptionId": null,
+    "powerAverage": 303,
+    "powerMaximum": 385,
+    "publicSettingValue": 2,
+    "rpe": 4,
+    "sharedWorkoutInformationExpireKey": "redacted-expire",
+    "sharedWorkoutInformationKey": "redacted-key",
+    "startTime": "2026-07-01T20:21:20",
+    "startTimePlanned": null,
+    "structure": {
+      "polyline": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0.864
+        ],
+        [
+          0.111,
+          0.864
+        ],
+        [
+          0.111,
+          0
+        ],
+        [
+          0.111,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "primaryIntensityMetric": "percentOfFtp",
+      "primaryLengthMetric": "duration",
+      "structure": [
+        {
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "warmUp",
+              "length": {
+                "unit": "second",
+                "value": 300
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 76,
+                  "minValue": 50
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "active",
+              "length": {
+                "unit": "second",
+                "value": 2400
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 88,
+                  "minValue": 76
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        }
+      ]
+    },
+    "syncedTo": null,
+    "tempAvg": null,
+    "tempMax": null,
+    "tempMin": null,
+    "title": "Sample Title",
+    "torqueAverage": null,
+    "torqueMaximum": null,
+    "totalTime": 0.6826672554016113,
+    "totalTimePlanned": 0.75,
+    "tssActual": 45.38,
+    "tssPlanned": 48.12,
+    "tssSource": 1,
+    "unreadCommentCount": 0,
+    "userTags": "sample-tag",
+    "velocityAverage": 3.436000108718872,
+    "velocityMaximum": 4.310999870300293,
+    "velocityPlanned": 3.314814814814815,
+    "workoutComments": [
+      {
+        "comment": "Redacted comment",
+        "commenterName": "Alex Rider",
+        "commenterPersonId": 1001,
+        "commenterPhotoUrl": "https://example.com/photo.png",
+        "dateCreated": "2026-07-01T19:06:12Z",
+        "firstName": "Alex",
+        "id": 3001,
+        "isCoach": false,
+        "isFirstUnread": false,
+        "isRead": true,
+        "lastName": "Rider",
+        "workoutId": 50001
+      }
+    ],
+    "workoutDay": "2026-07-01T00:00:00",
+    "workoutDeviceSource": null,
+    "workoutId": 50001,
+    "workoutSubTypeId": null,
+    "workoutTypeValueId": 3
+  },
+  {
+    "athleteId": 1001,
+    "cadenceAverage": 171,
+    "cadenceMaximum": 177,
+    "calories": 548,
+    "caloriesPlanned": null,
+    "coachComments": "Redacted coach comment",
+    "code": null,
+    "completed": null,
+    "complianceDistancePercent": null,
+    "complianceDurationPercent": 86.2,
+    "complianceTssPercent": 88.5,
+    "description": "Redacted description",
+    "distance": 7964.8701171875,
+    "distanceCustomized": null,
+    "distancePlanned": null,
+    "distanceUnitsCustomized": null,
+    "elevationAverage": 6.955202102661133,
+    "elevationGain": 18,
+    "elevationGainPlanned": null,
+    "elevationLoss": 19,
+    "elevationMaximum": 9.800000190734863,
+    "elevationMinimum": 4,
+    "energy": 706.363,
+    "energyPlanned": null,
+    "equipmentBikeId": null,
+    "equipmentShoeId": 1232097,
+    "feeling": 3,
+    "hasPrivateWorkoutNoteForCaller": false,
+    "heartRateAverage": 128,
+    "heartRateMaximum": 137,
+    "heartRateMinimum": 75,
+    "if": 0.8173714749211287,
+    "ifPlanned": 0.8060846736218468,
+    "isHidden": false,
+    "isItAnOr": false,
+    "isLocked": null,
+    "lastModifiedDate": "2026-07-02T08:08:32",
+    "newComment": null,
+    "normalizedPowerActual": 306,
+    "normalizedSpeedActual": 3.419036838993981,
+    "orderOnDay": 1,
+    "personalRecordCount": 0,
+    "poolLengthOptionId": null,
+    "powerAverage": 303,
+    "powerMaximum": 372,
+    "publicSettingValue": 2,
+    "rpe": 4,
+    "sharedWorkoutInformationExpireKey": "redacted-expire",
+    "sharedWorkoutInformationKey": "redacted-key",
+    "startTime": "2026-07-02T15:22:50",
+    "startTimePlanned": null,
+    "structure": {
+      "polyline": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0.864
+        ],
+        [
+          0.111,
+          0.864
+        ],
+        [
+          0.111,
+          0
+        ],
+        [
+          0.111,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "primaryIntensityMetric": "percentOfFtp",
+      "primaryLengthMetric": "duration",
+      "structure": [
+        {
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "warmUp",
+              "length": {
+                "unit": "second",
+                "value": 300
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 76,
+                  "minValue": 50
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "active",
+              "length": {
+                "unit": "second",
+                "value": 2400
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 88,
+                  "minValue": 76
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        }
+      ]
+    },
+    "syncedTo": null,
+    "tempAvg": null,
+    "tempMax": null,
+    "tempMin": null,
+    "title": "Sample Title",
+    "torqueAverage": null,
+    "torqueMaximum": null,
+    "totalTime": 0.6465516686439514,
+    "totalTimePlanned": 0.75,
+    "tssActual": 42.61,
+    "tssPlanned": 48.12,
+    "tssSource": 1,
+    "unreadCommentCount": 0,
+    "userTags": "sample-tag",
+    "velocityAverage": 3.421999931335449,
+    "velocityMaximum": 3.99399995803833,
+    "velocityPlanned": 3.314814814814815,
+    "workoutComments": [
+      {
+        "comment": "Redacted comment",
+        "commenterName": "Alex Rider",
+        "commenterPersonId": 1001,
+        "commenterPhotoUrl": "https://example.com/photo.png",
+        "dateCreated": "2026-07-02T15:28:17Z",
+        "firstName": "Alex",
+        "id": 3001,
+        "isCoach": false,
+        "isFirstUnread": false,
+        "isRead": true,
+        "lastName": "Rider",
+        "workoutId": 50001
+      }
+    ],
+    "workoutDay": "2026-07-02T00:00:00",
+    "workoutDeviceSource": null,
+    "workoutId": 50001,
+    "workoutSubTypeId": null,
+    "workoutTypeValueId": 3
+  },
+  {
+    "athleteId": 1001,
+    "cadenceAverage": 171,
+    "cadenceMaximum": 204,
+    "calories": 872,
+    "caloriesPlanned": null,
+    "coachComments": "Redacted coach comment",
+    "code": null,
+    "completed": null,
+    "complianceDistancePercent": null,
+    "complianceDurationPercent": 114.1,
+    "complianceTssPercent": 106.2,
+    "description": "Redacted description",
+    "distance": 11575.26953125,
+    "distanceCustomized": null,
+    "distancePlanned": null,
+    "distanceUnitsCustomized": null,
+    "elevationAverage": 4.475439548492432,
+    "elevationGain": 25,
+    "elevationGainPlanned": null,
+    "elevationLoss": 23,
+    "elevationMaximum": 7.599999904632568,
+    "elevationMinimum": 1.2000000476837158,
+    "energy": 1038.879,
+    "energyPlanned": null,
+    "equipmentBikeId": null,
+    "equipmentShoeId": 1146868,
+    "feeling": 7,
+    "hasPrivateWorkoutNoteForCaller": false,
+    "heartRateAverage": 134,
+    "heartRateMaximum": 165,
+    "heartRateMinimum": 77,
+    "if": 0.8669032845906312,
+    "ifPlanned": 0.8990945183525149,
+    "isHidden": false,
+    "isItAnOr": false,
+    "isLocked": null,
+    "lastModifiedDate": "2026-07-03T08:40:21",
+    "newComment": null,
+    "normalizedPowerActual": 324,
+    "normalizedSpeedActual": 3.4946040612726534,
+    "orderOnDay": 1,
+    "personalRecordCount": 6,
+    "poolLengthOptionId": null,
+    "powerAverage": 309,
+    "powerMaximum": 494,
+    "publicSettingValue": 2,
+    "rpe": 8,
+    "sharedWorkoutInformationExpireKey": "redacted-expire",
+    "sharedWorkoutInformationKey": "redacted-key",
+    "startTime": "2026-07-03T15:33:48",
+    "startTimePlanned": null,
+    "structure": {
+      "polyline": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0.543
+        ],
+        [
+          0.102,
+          0.543
+        ],
+        [
+          0.102,
+          0
+        ],
+        [
+          0.102,
+          0.629
+        ],
+        [
+          0.612,
+          0.629
+        ],
+        [
+          0.612,
+          0
+        ],
+        [
+          0.612,
+          0.714
+        ],
+        [
+          0.776,
+          0.714
+        ],
+        [
+          0.776,
+          0
+        ],
+        [
+          0.776,
+          0.857
+        ],
+        [
+          0.857,
+          0.857
+        ],
+        [
+          0.857,
+          0
+        ],
+        [
+          0.857,
+          1
+        ],
+        [
+          0.898,
+          1
+        ],
+        [
+          0.898,
+          0
+        ],
+        [
+          0.898,
+          0.543
+        ],
+        [
+          1,
+          0.543
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "primaryIntensityMetric": "percentOfFtp",
+      "primaryIntensityTargetOrRange": "range",
+      "primaryLengthMetric": "duration",
+      "structure": [
+        {
+          "begin": 0,
+          "end": 300,
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "warmUp",
+              "length": {
+                "unit": "second",
+                "value": 300
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 76,
+                  "minValue": 50
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "begin": 300,
+          "end": 1800,
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "active",
+              "length": {
+                "unit": "second",
+                "value": 1500
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 88,
+                  "minValue": 76
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "begin": 1800,
+          "end": 2280,
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "active",
+              "length": {
+                "unit": "second",
+                "value": 480
+              },
+              "name": "Sample Name",
+              "notes": "Redacted notes",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 100,
+                  "minValue": 94
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "begin": 2280,
+          "end": 2520,
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "active",
+              "length": {
+                "unit": "second",
+                "value": 240
+              },
+              "name": "Sample Name",
+              "notes": "Redacted notes",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 120,
+                  "minValue": 103
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "begin": 2520,
+          "end": 2640,
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "active",
+              "length": {
+                "unit": "second",
+                "value": 120
+              },
+              "name": "Sample Name",
+              "notes": "Redacted notes",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 140,
+                  "minValue": 120
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        },
+        {
+          "begin": 2640,
+          "end": 2940,
+          "length": {
+            "unit": "repetition",
+            "value": 1
+          },
+          "steps": [
+            {
+              "intensityClass": "coolDown",
+              "length": {
+                "unit": "second",
+                "value": 300
+              },
+              "name": "Sample Name",
+              "openDuration": false,
+              "targets": [
+                {
+                  "maxValue": 76,
+                  "minValue": 50
+                }
+              ]
+            }
+          ],
+          "type": "step"
+        }
+      ]
+    },
+    "syncedTo": null,
+    "tempAvg": null,
+    "tempMax": null,
+    "tempMin": null,
+    "title": "Sample Title",
+    "torqueAverage": null,
+    "torqueMaximum": null,
+    "totalTime": 0.932052731513977,
+    "totalTimePlanned": 0.8166666666666667,
+    "tssActual": 69.34,
+    "tssPlanned": 65.29,
+    "tssSource": 1,
+    "unreadCommentCount": 0,
+    "userTags": "sample-tag",
+    "velocityAverage": 3.450000047683716,
+    "velocityMaximum": 5.9720001220703125,
+    "velocityPlanned": 3.5258503401360546,
+    "workoutComments": [
+      {
+        "comment": "Redacted comment",
+        "commenterName": "Alex Rider",
+        "commenterPersonId": 1001,
+        "commenterPhotoUrl": "https://example.com/photo.png",
+        "dateCreated": "2026-07-03T14:40:21Z",
+        "firstName": "Alex",
+        "id": 3001,
+        "isCoach": false,
+        "isFirstUnread": false,
+        "isRead": true,
+        "lastName": "Rider",
+        "workoutId": 50001
+      }
+    ],
+    "workoutDay": "2026-07-03T00:00:00",
+    "workoutDeviceSource": null,
+    "workoutId": 50001,
+    "workoutSubTypeId": null,
+    "workoutTypeValueId": 3
+  }
+]

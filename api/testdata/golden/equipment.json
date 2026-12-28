@@ -1,0 +1,50 @@
+[
+  {
+    "actualDistance": 305464.51953125,
+    "athleteId": 1001,
+    "brand": "SampleBrand",
+    "dateOfPurchase": "2024-08-14T00:00:00",
+    "equipmentId": 7001,
+    "isDefault": false,
+    "maxDistance": 700000,
+    "model": "SampleModel",
+    "name": "Sample Name",
+    "notes": null,
+    "retired": true,
+    "retiredDate": "2025-07-22T00:00:00",
+    "startingDistance": 0,
+    "type": 2
+  },
+  {
+    "actualDistance": 514593.76123046875,
+    "athleteId": 1001,
+    "brand": "SampleBrand",
+    "dateOfPurchase": "2024-07-03T00:00:00",
+    "equipmentId": 7001,
+    "isDefault": false,
+    "maxDistance": 700000,
+    "model": "SampleModel",
+    "name": "Sample Name",
+    "notes": null,
+    "retired": true,
+    "retiredDate": null,
+    "startingDistance": 0,
+    "type": 2
+  },
+  {
+    "actualDistance": 170367.62890625,
+    "athleteId": 1001,
+    "brand": "SampleBrand",
+    "dateOfPurchase": "2024-08-14T00:00:00",
+    "equipmentId": 7001,
+    "isDefault": false,
+    "maxDistance": 700000,
+    "model": "SampleModel",
+    "name": "Sample Name",
+    "notes": null,
+    "retired": false,
+    "retiredDate": null,
+    "startingDistance": 0,
+    "type": 2
+  }
+]

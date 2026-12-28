@@ -1,0 +1,736 @@
+{
+  "boundingBox": [
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "fivePointSignature": [
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "lapsStats": [
+    {
+      "averageCadence": 167,
+      "averageElevation": 11.235,
+      "averageHeartRate": 111,
+      "averagePower": 257,
+      "averageSpeed": 2.819000005722046,
+      "averageTemp": null,
+      "averageTorque": null,
+      "begin": 0,
+      "calories": 60,
+      "distance": 845.760009765625,
+      "efficiencyFactor": 2.369369369369369,
+      "elapsedTime": 300000,
+      "elevationGain": 15,
+      "elevationLoss": 19,
+      "end": 300000,
+      "energy": 77.237,
+      "energyRight": null,
+      "grade": -0.47294740278728364,
+      "intensityFactorActual": 0.702065486912338,
+      "maximumCadence": 176,
+      "maximumElevation": 19.2,
+      "maximumHeartRate": 124,
+      "maximumPower": 325,
+      "maximumSpeed": 3.4749999046325684,
+      "maximumTemp": null,
+      "maximumTorque": null,
+      "minMaxAvgs": {
+        "cadence": {
+          "avg": 167,
+          "max": 176,
+          "min": 100
+        },
+        "distance": {
+          "avg": 410.85,
+          "max": 848.58,
+          "min": 0
+        },
+        "elevation": {
+          "avg": 11.24,
+          "max": 20.2,
+          "min": 5.6
+        },
+        "heartRate": {
+          "avg": 111,
+          "max": 124,
+          "min": 72
+        },
+        "positionLat": {
+          "avg": 0,
+          "max": 0,
+          "min": 0
+        },
+        "positionLong": {
+          "avg": 0,
+          "max": 0,
+          "min": 0
+        },
+        "power": {
+          "avg": 257,
+          "max": 325,
+          "min": 0
+        },
+        "speed": {
+          "avg": 2.8247,
+          "max": 3.475,
+          "min": 1.381
+        },
+        "stanceTime": {
+          "avg": 288.21,
+          "max": 614,
+          "min": 242
+        },
+        "stanceTimePercent": {
+          "avg": 40,
+          "max": 63,
+          "min": 34
+        },
+        "stepLength": {
+          "avg": 1013,
+          "max": 1302,
+          "min": 559
+        },
+        "verticalOscillation": {
+          "avg": 64.33,
+          "max": 78.7,
+          "min": 51.2
+        },
+        "verticalRatio": {
+          "avg": 6,
+          "max": 7,
+          "min": 6
+        }
+      },
+      "minimumCadence": 0,
+      "minimumElevation": 5.6,
+      "minimumHeartRate": 72,
+      "minimumPower": 0,
+      "minimumSpeed": 1.38100004196167,
+      "minimumTemp": null,
+      "minimumTorque": null,
+      "name": "Sample Name",
+      "normalizedPowerActual": 263,
+      "normalizedSpeedActual": 2.83556092076523,
+      "powerBalanceLeft": null,
+      "powerBalanceRight": null,
+      "powerPulseDecoupling": 4.859915708324477,
+      "rangeLabel": "Lap #1",
+      "speedPulseDecoupling": -1.454212319903101,
+      "stoppedTime": 0,
+      "trainingStressScoreActual": 3.72,
+      "trainingStressScoreActualSource": "PowerTss",
+      "vam": 122.39999198913574,
+      "vamPerKg": null,
+      "vamWattsPerKg": 0.6313439745474758,
+      "vi": 1.0233463035019454,
+      "wattsPerKg": 3.0904280904280905
+    },
+    {
+      "averageCadence": 170,
+      "averageElevation": 10.5959587,
+      "averageHeartRate": 126,
+      "averagePower": 278,
+      "averageSpeed": 3.009000062942505,
+      "averageTemp": null,
+      "averageTorque": null,
+      "begin": 300000,
+      "calories": 2103,
+      "distance": 28891.099609375,
+      "efficiencyFactor": 2.253968253968254,
+      "elapsedTime": 10603855,
+      "elevationGain": 568,
+      "elevationLoss": 573,
+      "end": 10903855,
+      "energy": 2667.857,
+      "energyRight": null,
+      "grade": -0.01730636793892583,
+      "intensityFactorActual": 0.7594687818896706,
+      "maximumCadence": 186,
+      "maximumElevation": 29.2,
+      "maximumHeartRate": 154,
+      "maximumPower": 400,
+      "maximumSpeed": 3.9100000858306885,
+      "maximumTemp": null,
+      "maximumTorque": null,
+      "minMaxAvgs": {
+        "cadence": {
+          "avg": 170,
+          "max": 186,
+          "min": 90
+        },
+        "distance": {
+          "avg": 15532.21,
+          "max": 29736.86,
+          "min": 848.58
+        },
+        "elevation": {
+          "avg": 10.6,
+          "max": 29.2,
+          "min": 4
+        },
+        "heartRate": {
+          "avg": 127,
+          "max": 154,
+          "min": 82
+        },
+        "positionLat": {
+          "avg": 0,
+          "max": 0,
+          "min": 0
+        },
+        "positionLong": {
+          "avg": 0,
+          "max": 0,
+          "min": 0
+        },
+        "power": {
+          "avg": 278,
+          "max": 400,
+          "min": 0
+        },
+        "speed": {
+          "avg": 3.0051,
+          "max": 3.91,
+          "min": 0
+        },
+        "stanceTime": {
+          "avg": 283.15,
+          "max": 728,
+          "min": 218
+        },
+        "stanceTimePercent": {
+          "avg": 40,
+          "max": 90,
+          "min": 32
+        },
+        "stepLength": {
+          "avg": 1063,
+          "max": 1415,
+          "min": 374
+        },
+        "verticalOscillation": {
+          "avg": 63.34,
+          "max": 172.5,
+          "min": 46.2
+        },
+        "verticalRatio": {
+          "avg": 6,
+          "max": 23,
+          "min": 4
+        }
+      },
+      "minimumCadence": 90,
+      "minimumElevation": 4,
+      "minimumHeartRate": 82,
+      "minimumPower": 0,
+      "minimumSpeed": 0,
+      "minimumTemp": null,
+      "minimumTorque": null,
+      "name": "Sample Name",
+      "normalizedPowerActual": 284,
+      "normalizedSpeedActual": 3.0807173972568536,
+      "powerBalanceLeft": null,
+      "powerBalanceRight": null,
+      "powerPulseDecoupling": 7.458160894267926,
+      "rangeLabel": "Lap #2",
+      "speedPulseDecoupling": 8.861857339814147,
+      "stoppedTime": 1003855,
+      "trainingStressScoreActual": 153.61,
+      "trainingStressScoreActualSource": "PowerTss",
+      "vam": 74.17500007152557,
+      "vamPerKg": null,
+      "vamWattsPerKg": 0.37029817762544043,
+      "vi": 1.0215827338129497,
+      "wattsPerKg": 3.342953342953343
+    },
+    {
+      "averageCadence": 172,
+      "averageElevation": 9.955263,
+      "averageHeartRate": 136,
+      "averagePower": 282,
+      "averageSpeed": 3.0910000801086426,
+      "averageTemp": null,
+      "averageTorque": null,
+      "begin": 10904000,
+      "calories": 94,
+      "distance": 1293.9000244140625,
+      "efficiencyFactor": 2.0955882352941178,
+      "elapsedTime": 418637,
+      "elevationGain": 22,
+      "elevationLoss": 26,
+      "end": 11322637,
+      "energy": 117.948,
+      "energyRight": null,
+      "grade": -0.3091428954730397,
+      "intensityFactorActual": 0.7621242716453724,
+      "maximumCadence": 179,
+      "maximumElevation": 19,
+      "maximumHeartRate": 148,
+      "maximumPower": 371,
+      "maximumSpeed": 3.6579999923706055,
+      "maximumTemp": null,
+      "maximumTorque": null,
+      "minMaxAvgs": {
+        "cadence": {
+          "avg": 172,
+          "max": 179,
+          "min": 157
+        },
+        "distance": {
+          "avg": 30382.74,
+          "max": 31028.02,
+          "min": 29739.63
+        },
+        "elevation": {
+          "avg": 9.96,
+          "max": 19,
+          "min": 4.4
+        },
+        "heartRate": {
+          "avg": 136,
+          "max": 148,
+          "min": 127
+        },
+        "positionLat": {
+          "avg": 0,
+          "max": 0,
+          "min": 0
+        },
+        "positionLong": {
+          "avg": 0,
+          "max": 0,
+          "min": 0
+        },
+        "power": {
+          "avg": 282,
+          "max": 371,
+          "min": 206
+        },
+        "speed": {
+          "avg": 3.0799,
+          "max": 3.658,
+          "min": 2.558
+        },
+        "stanceTime": {
+          "avg": 278.06,
+          "max": 326,
+          "min": 238
+        },
+        "stanceTimePercent": {
+          "avg": 40,
+          "max": 46,
+          "min": 35
+        },
+        "stepLength": {
+          "avg": 1075,
+          "max": 1268,
+          "min": 852
+        },
+        "verticalOscillation": {
+          "avg": 61.9,
+          "max": 70,
+          "min": 50
+        },
+        "verticalRatio": {
+          "avg": 6,
+          "max": 7,
+          "min": 5
+        }
+      },
+      "minimumCadence": 157,
+      "minimumElevation": 4.4,
+      "minimumHeartRate": 127,
+      "minimumPower": 206,
+      "minimumSpeed": 2.558000087738037,
+      "minimumTemp": null,
+      "minimumTorque": null,
+      "name": "Sample Name",
+      "normalizedPowerActual": 285,
+      "normalizedSpeedActual": 3.135895442106213,
+      "powerBalanceLeft": null,
+      "powerBalanceRight": null,
+      "powerPulseDecoupling": -0.22349719920546357,
+      "rangeLabel": "Lap #3",
+      "speedPulseDecoupling": -5.261681144594421,
+      "stoppedTime": 0,
+      "trainingStressScoreActual": 6.28,
+      "trainingStressScoreActualSource": "PowerTss",
+      "vam": 89.56937470504542,
+      "vamPerKg": null,
+      "vamWattsPerKg": 0.45707067338549323,
+      "vi": 1.0106382978723405,
+      "wattsPerKg": 3.3910533910533913
+    }
+  ],
+  "peakCadences": [
+    {
+      "begin": 10604000,
+      "end": 10606000,
+      "interval": 2,
+      "value": 186
+    },
+    {
+      "begin": 10602000,
+      "end": 10607000,
+      "interval": 5,
+      "value": 183
+    },
+    {
+      "begin": 10600000,
+      "end": 10610000,
+      "interval": 10,
+      "value": 178
+    },
+    {
+      "begin": 11127000,
+      "end": 11139000,
+      "interval": 12,
+      "value": 177
+    },
+    {
+      "begin": 11118000,
+      "end": 11138000,
+      "interval": 20,
+      "value": 177
+    }
+  ],
+  "peakHeartRates": [
+    {
+      "begin": 10735000,
+      "end": 10737000,
+      "interval": 2,
+      "value": 154
+    },
+    {
+      "begin": 10735000,
+      "end": 10740000,
+      "interval": 5,
+      "value": 154
+    },
+    {
+      "begin": 10733000,
+      "end": 10743000,
+      "interval": 10,
+      "value": 154
+    },
+    {
+      "begin": 10731000,
+      "end": 10743000,
+      "interval": 12,
+      "value": 154
+    },
+    {
+      "begin": 10725000,
+      "end": 10745000,
+      "interval": 20,
+      "value": 153
+    }
+  ],
+  "peakPowers": [
+    {
+      "begin": 3984000,
+      "end": 3986000,
+      "interval": 2,
+      "value": 398
+    },
+    {
+      "begin": 3982000,
+      "end": 3987000,
+      "interval": 5,
+      "value": 395
+    },
+    {
+      "begin": 3979000,
+      "end": 3989000,
+      "interval": 10,
+      "value": 380
+    },
+    {
+      "begin": 3979000,
+      "end": 3991000,
+      "interval": 12,
+      "value": 374
+    },
+    {
+      "begin": 10678000,
+      "end": 10698000,
+      "interval": 20,
+      "value": 363
+    }
+  ],
+  "peakSpeeds": [
+    {
+      "begin": 1009000,
+      "end": 1011000,
+      "interval": 2,
+      "value": 3.9100000858306885
+    },
+    {
+      "begin": 1008000,
+      "end": 1013000,
+      "interval": 5,
+      "value": 3.902500057220459
+    },
+    {
+      "begin": 1007000,
+      "end": 1017000,
+      "interval": 10,
+      "value": 3.8706500053405763
+    },
+    {
+      "begin": 1006000,
+      "end": 1018000,
+      "interval": 12,
+      "value": 3.8554583390553794
+    },
+    {
+      "begin": 592000,
+      "end": 612000,
+      "interval": 20,
+      "value": 3.7987499833106995
+    }
+  ],
+  "peakSpeedsByDistance": [
+    {
+      "begin": 854000,
+      "end": 969000,
+      "interval": 400,
+      "value": 3.5039126188858694
+    },
+    {
+      "begin": 852000,
+      "end": 1082000,
+      "interval": 800,
+      "value": 3.482608695652174
+    },
+    {
+      "begin": 1207000,
+      "end": 1502000,
+      "interval": 1000,
+      "value": 3.3902716167902542
+    },
+    {
+      "begin": 573000,
+      "end": 1042000,
+      "interval": 1600,
+      "value": 3.413603109591551
+    },
+    {
+      "begin": 574000,
+      "end": 1046000,
+      "interval": 1609,
+      "value": 3.4144494008209745
+    }
+  ],
+  "sampleRate": 2000,
+  "swimLengthList": null,
+  "totalStats": {
+    "averageCadence": 170,
+    "averageElevation": 10.5889339,
+    "averageHeartRate": 126,
+    "averagePower": 277,
+    "averageSpeed": 3.006999969482422,
+    "averageTemp": null,
+    "averageTorque": null,
+    "begin": 0,
+    "calories": 2257,
+    "distance": 31030.759765625,
+    "efficiencyFactor": 2.246031746031746,
+    "elapsedTime": 10318636,
+    "elevationGain": 606,
+    "elevationLoss": 619,
+    "end": 11323000,
+    "energy": 2863.594,
+    "energyRight": null,
+    "grade": -0.04189391461307703,
+    "intensityFactorActual": 0.7579671411688863,
+    "maximumCadence": 186,
+    "maximumElevation": 29.2,
+    "maximumHeartRate": 154,
+    "maximumPower": 400,
+    "maximumSpeed": 3.9100000858306885,
+    "maximumTemp": null,
+    "maximumTorque": null,
+    "minMaxAvgs": {
+      "cadence": {
+        "avg": 170,
+        "max": 186,
+        "min": 0
+      },
+      "distance": {
+        "avg": 15697.02,
+        "max": 31030.76,
+        "min": 0
+      },
+      "elevation": {
+        "avg": 10.59,
+        "max": 29.2,
+        "min": 4
+      },
+      "heartRate": {
+        "avg": 126,
+        "max": 154,
+        "min": 72
+      },
+      "positionLat": {
+        "avg": 0,
+        "max": 0,
+        "min": 0
+      },
+      "positionLong": {
+        "avg": 0,
+        "max": 0,
+        "min": 0
+      },
+      "power": {
+        "avg": 277,
+        "max": 400,
+        "min": 0
+      },
+      "speed": {
+        "avg": 3.007,
+        "max": 3.91,
+        "min": 0
+      },
+      "stanceTime": {
+        "avg": 283.09,
+        "max": 728,
+        "min": 218
+      },
+      "stanceTimePercent": {
+        "avg": 40,
+        "max": 90,
+        "min": 32
+      },
+      "stepLength": {
+        "avg": 1062,
+        "max": 1415,
+        "min": 374
+      },
+      "verticalOscillation": {
+        "avg": 63.31,
+        "max": 172.5,
+        "min": 46.2
+      },
+      "verticalRatio": {
+        "avg": 6,
+        "max": 23,
+        "min": 4
+      }
+    },
+    "minimumCadence": 0,
+    "minimumElevation": 4,
+    "minimumHeartRate": 72,
+    "minimumPower": 0,
+    "minimumSpeed": 0,
+    "minimumTemp": null,
+    "minimumTorque": null,
+    "name": "",
+    "normalizedPowerActual": 283,
+    "normalizedSpeedActual": 3.077680724508056,
+    "powerBalanceLeft": null,
+    "powerBalanceRight": null,
+    "powerPulseDecoupling": 7.901894375917527,
+    "rangeLabel": "",
+    "speedPulseDecoupling": 9.032477126846207,
+    "stoppedTime": 0,
+    "trainingStressScoreActual": 163.97,
+    "trainingStressScoreActualSource": "PowerTss",
+    "vam": 211.3953488372093,
+    "vamPerKg": null,
+    "vamWattsPerKg": 1.0591954363444853,
+    "vi": 1.0216606498194947,
+    "wattsPerKg": 3.330928330928331
+  },
+  "workoutId": 50001,
+  "workoutSampleList": {
+    "channelSet": [
+      "heartRate",
+      "speed",
+      "cadence",
+      "power",
+      "elevation",
+      "stepLength",
+      "stanceTimePercent",
+      "stanceTime",
+      "verticalOscillation",
+      "verticalRatio",
+      "distance",
+      "positionLat",
+      "positionLong"
+    ],
+    "isEventBased": true,
+    "samples": [
+      {
+        "evt": "start",
+        "ms": 0,
+        "values": [
+          78,
+          1.95,
+          0,
+          0,
+          12.8,
+          559,
+          63,
+          614,
+          56.2,
+          6,
+          0,
+          52.13105,
+          4.35331
+        ]
+      },
+      {
+        "evt": "none",
+        "ms": 1000,
+        "values": [
+          76,
+          1.95,
+          100,
+          0,
+          12.8,
+          559,
+          63,
+          614,
+          56.2,
+          6,
+          1.95,
+          52.13105,
+          4.35331
+        ]
+      },
+      {
+        "evt": "none",
+        "ms": 2000,
+        "values": [
+          74,
+          1.95,
+          113,
+          91,
+          12.8,
+          621,
+          63,
+          614,
+          56.2,
+          6,
+          3.9,
+          52.13101,
+          4.3533
+        ]
+      }
+    ]
+  }
+}

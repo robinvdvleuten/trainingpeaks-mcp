@@ -1,0 +1,317 @@
+[
+  {
+    "athleteId": 1001,
+    "details": [
+      {
+        "isPotentiallyNegative": false,
+        "label": "HRV",
+        "modifiedTime": null,
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 60,
+        "uploadClient": "Garmin Health",
+        "value": 66
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Sleep Hours",
+        "modifiedTime": null,
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 6,
+        "uploadClient": "Garmin Health",
+        "value": 7.85
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in Deep Sleep",
+        "modifiedTime": null,
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 46,
+        "uploadClient": "Garmin Health",
+        "value": 1.9666666666666666
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in Light Sleep",
+        "modifiedTime": null,
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 48,
+        "uploadClient": "Garmin Health",
+        "value": 4.55
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in REM Sleep",
+        "modifiedTime": null,
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 47,
+        "uploadClient": "Garmin Health",
+        "value": 1.3333333333333333
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time Awake",
+        "modifiedTime": null,
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 50,
+        "uploadClient": "Garmin Health",
+        "value": 0.26666666666666666
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Body Battery",
+        "modifiedTime": "2026-06-01T23:25:49",
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 64,
+        "uploadClient": "Garmin Health",
+        "value": [
+          29,
+          100,
+          63.375
+        ]
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Stress Level",
+        "modifiedTime": "2026-06-01T23:26:08",
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 62,
+        "uploadClient": "Garmin Health",
+        "value": [
+          null,
+          96,
+          21
+        ]
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Pulse",
+        "modifiedTime": "2026-06-01T23:26:08",
+        "parentId": 1780272000,
+        "time": "2026-06-01T00:00:00",
+        "type": 5,
+        "uploadClient": "Garmin Health",
+        "value": 40
+      }
+    ],
+    "id": "3001",
+    "timeStamp": "2026-06-01T00:00:00"
+  },
+  {
+    "athleteId": 1001,
+    "details": [
+      {
+        "isPotentiallyNegative": false,
+        "label": "HRV",
+        "modifiedTime": null,
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 60,
+        "uploadClient": "Garmin Health",
+        "value": 74
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Sleep Hours",
+        "modifiedTime": null,
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 6,
+        "uploadClient": "Garmin Health",
+        "value": 8.374722222222223
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in Deep Sleep",
+        "modifiedTime": null,
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 46,
+        "uploadClient": "Garmin Health",
+        "value": 1.55
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in Light Sleep",
+        "modifiedTime": null,
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 48,
+        "uploadClient": "Garmin Health",
+        "value": 4.666666666666667
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in REM Sleep",
+        "modifiedTime": null,
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 47,
+        "uploadClient": "Garmin Health",
+        "value": 2.1580555555555554
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time Awake",
+        "modifiedTime": null,
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 50,
+        "uploadClient": "Garmin Health",
+        "value": 0.13333333333333333
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Body Battery",
+        "modifiedTime": "2026-06-02T22:15:55",
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 64,
+        "uploadClient": "Garmin Health",
+        "value": [
+          26,
+          100,
+          71.2654
+        ]
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Stress Level",
+        "modifiedTime": "2026-06-02T22:15:56",
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 62,
+        "uploadClient": "Garmin Health",
+        "value": [
+          null,
+          79,
+          17
+        ]
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Pulse",
+        "modifiedTime": "2026-06-02T22:15:56",
+        "parentId": 1780358400,
+        "time": "2026-06-02T00:00:00",
+        "type": 5,
+        "uploadClient": "Garmin Health",
+        "value": 39
+      }
+    ],
+    "id": "3001",
+    "timeStamp": "2026-06-02T00:00:00"
+  },
+  {
+    "athleteId": 1001,
+    "details": [
+      {
+        "isPotentiallyNegative": false,
+        "label": "HRV",
+        "modifiedTime": null,
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 60,
+        "uploadClient": "Garmin Health",
+        "value": 75
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Sleep Hours",
+        "modifiedTime": null,
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 6,
+        "uploadClient": "Garmin Health",
+        "value": 7.732222222222222
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in Deep Sleep",
+        "modifiedTime": null,
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 46,
+        "uploadClient": "Garmin Health",
+        "value": 1.1333333333333333
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in Light Sleep",
+        "modifiedTime": null,
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 48,
+        "uploadClient": "Garmin Health",
+        "value": 5.083333333333333
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time in REM Sleep",
+        "modifiedTime": null,
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 47,
+        "uploadClient": "Garmin Health",
+        "value": 1.5155555555555555
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Time Awake",
+        "modifiedTime": null,
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 50,
+        "uploadClient": "Garmin Health",
+        "value": 0
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Body Battery",
+        "modifiedTime": "2026-06-03T22:16:18",
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 64,
+        "uploadClient": "Garmin Health",
+        "value": [
+          28,
+          100,
+          62.7042
+        ]
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Stress Level",
+        "modifiedTime": "2026-06-03T22:16:19",
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 62,
+        "uploadClient": "Garmin Health",
+        "value": [
+          null,
+          98,
+          23
+        ]
+      },
+      {
+        "isPotentiallyNegative": false,
+        "label": "Pulse",
+        "modifiedTime": "2026-06-03T22:16:19",
+        "parentId": 1780444800,
+        "time": "2026-06-03T00:00:00",
+        "type": 5,
+        "uploadClient": "Garmin Health",
+        "value": 40
+      }
+    ],
+    "id": "3001",
+    "timeStamp": "2026-06-03T00:00:00"
+  }
+]

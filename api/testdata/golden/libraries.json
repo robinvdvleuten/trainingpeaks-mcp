@@ -1,0 +1,66 @@
+[
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": false,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": false,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": true,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": true,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": true,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": true,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": true,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  },
+  {
+    "exerciseLibraryId": 8001,
+    "imageUrl": "https://example.com/image.png",
+    "isDefaultContent": true,
+    "libraryName": "Sample Library",
+    "ownerId": 1001,
+    "ownerName": "Alex Rider"
+  }
+]

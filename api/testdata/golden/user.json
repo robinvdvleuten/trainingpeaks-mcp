@@ -1,0 +1,772 @@
+{
+  "accountStatus": {},
+  "user": {
+    "accountSettingsId": 106465,
+    "address": null,
+    "address2": null,
+    "affiliateId": 596,
+    "age": 38,
+    "allowMarketingEmails": true,
+    "athletes": [
+      {
+        "age": 38,
+        "athleteId": 1001,
+        "athleteType": 4,
+        "cellPhone": null,
+        "coachedBy": null,
+        "downgradeAllowed": true,
+        "downgradeAllowedOn": "2026-07-19T00:00:00-06:00",
+        "email": "athlete@example.com",
+        "expireOn": "2026-08-04T23:59:00",
+        "firstName": "Alex",
+        "lastName": "Rider",
+        "lastPlannedWorkout": null,
+        "lastUpgradeOn": null,
+        "personPhotoUrl": "https://example.com/photo.png",
+        "phone": null,
+        "prCalcState": 2,
+        "premiumTrial": false,
+        "premiumTrialDaysRemaining": 0,
+        "settings": null,
+        "userName": "alexrider",
+        "userType": 4,
+        "workoutIndexState": 2
+      }
+    ],
+    "birthday": "1990-01-15T00:00:00",
+    "cellPhone": null,
+    "city": "Boulder",
+    "country": "US",
+    "created": "2023-01-09T06:07:00",
+    "dateFormat": "dmy",
+    "email": "athlete@example.com",
+    "expireDate": "2026-08-04T23:59:00",
+    "firstName": "Alex",
+    "fullName": "Alex Rider",
+    "gender": "m",
+    "isAthlete": true,
+    "isEmailVerified": true,
+    "language": "en-us",
+    "lastLogon": "2026-07-19T03:11:13",
+    "lastName": "Rider",
+    "latitude": null,
+    "longitude": null,
+    "numberOfVisits": 1142,
+    "personId": 1001,
+    "personPhotoUrl": "https://example.com/photo.png",
+    "phone": null,
+    "premiumTrial": false,
+    "premiumTrialDaysRemaining": 0,
+    "settings": {
+      "account": {
+        "accessGroupIds": [],
+        "accountSettingsId": 106465,
+        "coachType": 0,
+        "displayTrainingPeaksLogo": false,
+        "headerImageUrl": null,
+        "headerLink": "http://www.trainingpeaks.com",
+        "helpUrl": null,
+        "isAthlete": true,
+        "isCoached": false,
+        "isPremium": true,
+        "lastLogon": "2026-07-19T03:11:13",
+        "logOffUrl": "http://home.trainingpeaks.com",
+        "logonFailedUrl": "http://home.trainingpeaks.com/login.aspx?m=loginfailed",
+        "premiumTrial": false,
+        "userType": 4
+      },
+      "affiliate": {
+        "affiliateId": 596,
+        "code": "",
+        "isTrainingPeaks": true
+      },
+      "appleWatch": {
+        "autoSendWorkouts": "None"
+      },
+      "atp": {
+        "displayActualCTL": true,
+        "displayActualTSB": true,
+        "displayGraph": true,
+        "displayPlannedCTL": true,
+        "displayPlannedTSB": true,
+        "displaySettings": {
+          "1073104": {
+            "disableRampRateWarningPopup": false,
+            "disableRampRateWarnings": false,
+            "maxRampRate": null
+          }
+        },
+        "limiterSettings": {
+          "ctl": {
+            "showBikeLimiters": false,
+            "showRunLimiters": false,
+            "showStrengthPhase": false,
+            "showSwimLimiters": false
+          },
+          "hours": {
+            "showBikeLimiters": true,
+            "showRunLimiters": true,
+            "showStrengthPhase": true,
+            "showSwimLimiters": true
+          },
+          "tss": {
+            "showBikeLimiters": false,
+            "showRunLimiters": false,
+            "showStrengthPhase": false,
+            "showSwimLimiters": false
+          }
+        }
+      },
+      "calendar": {
+        "compactView": false,
+        "focusEventId": null,
+        "groupCalendarPagination": 10,
+        "orderComplianceBy": [
+          "Duration",
+          "TSS",
+          "Distance"
+        ],
+        "showAvailability": true,
+        "showComplianceColoring": true,
+        "showFitnessFormFatigue": true,
+        "showMetrics": true,
+        "showNotes": true,
+        "showNutrition": false,
+        "showPayments": true,
+        "showStrengthWorkouts": true,
+        "showSummary": true,
+        "showWeather": true,
+        "showWorkouts": true,
+        "weekSummaryAtpLayout": [
+          12,
+          13,
+          14,
+          15
+        ],
+        "workoutLabelLayout": [
+          26,
+          30,
+          8,
+          4,
+          38
+        ]
+      },
+      "dashboard": {
+        "dateOptions": {
+          "endDate": null,
+          "quickDateSelectOption": 23,
+          "startDate": "2026-05-25T00:00:00"
+        },
+        "pods": [
+          {
+            "atlConstant": 7,
+            "atlConstant2": 14,
+            "atlStartValue": 0,
+            "atlStartValue2": 0,
+            "chartType": 32,
+            "ctlConstant": 42,
+            "ctlStartValue": 0,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 0,
+            "quickDateSelectOption": 0,
+            "showIntensityFactorPerDay": true,
+            "showSecondAtlSeries": false,
+            "showTSBFill": false,
+            "showTSSPerDay": true,
+            "title": null,
+            "workoutTypeIds": [
+              "0"
+            ]
+          },
+          {
+            "chartType": 23,
+            "dateGrouping": 2,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "hideAverage": false,
+            "index": 1,
+            "showPlanned": true,
+            "title": null,
+            "units": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 3,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "durationUnits": 4,
+            "index": 2,
+            "summaryType": 4,
+            "title": null
+          },
+          {
+            "chartType": 3,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "durationUnits": 4,
+            "index": 3,
+            "summaryType": 2,
+            "title": null
+          },
+          {
+            "chartType": 3,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "durationUnits": 4,
+            "index": 4,
+            "summaryType": 3,
+            "title": null
+          },
+          {
+            "chartType": 3,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "durationUnits": 4,
+            "index": 5,
+            "summaryType": 1,
+            "title": null
+          },
+          {
+            "chartType": 10,
+            "dateGrouping": 2,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "hideAverage": false,
+            "index": 6,
+            "showPlanned": true,
+            "title": null,
+            "units": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 11,
+            "dateGrouping": 2,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "hideAverage": false,
+            "index": 7,
+            "showPlanned": true,
+            "title": null,
+            "units": null,
+            "workoutTypeIds": [
+              "3"
+            ]
+          },
+          {
+            "chartType": 20,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "hideAverage": false,
+            "index": 8,
+            "showPlanned": false,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 37,
+            "dateGrouping": 2,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "hideAverage": false,
+            "index": 9,
+            "showPlanned": false,
+            "title": null,
+            "units": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 19,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "hideAverage": false,
+            "index": 10,
+            "showPlanned": false,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 18,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 11,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 17,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 12,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 17,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 13,
+            "title": null,
+            "workoutTypeIds": [
+              "3"
+            ]
+          },
+          {
+            "chartType": 24,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 14,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 24,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": null,
+              "startDate": null
+            },
+            "index": 15,
+            "title": null,
+            "workoutTypeIds": [
+              "3"
+            ]
+          },
+          {
+            "chartType": 26,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 16,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 35,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 17,
+            "peakType": 1,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 13,
+            "dataFields": [
+              9,
+              14
+            ],
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 18,
+            "showMarkers": true,
+            "title": null
+          },
+          {
+            "chartType": 35,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "index": 19,
+            "peakType": 4,
+            "title": null,
+            "workoutTypeIds": []
+          },
+          {
+            "chartType": 28,
+            "comparisonDateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "displayState": 1,
+            "index": 20,
+            "tags": null,
+            "title": null,
+            "useComparison": false,
+            "workoutTypeIds": null
+          },
+          {
+            "chartType": 8,
+            "comparisonDateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "displayState": 1,
+            "index": 21,
+            "tags": null,
+            "title": null,
+            "useComparison": false,
+            "workoutTypeIds": null
+          },
+          {
+            "chartType": 36,
+            "comparisonDateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "displayState": 1,
+            "index": 22,
+            "tags": null,
+            "title": null,
+            "useComparison": false,
+            "workoutTypeIds": [
+              "3"
+            ]
+          },
+          {
+            "caloriesType": 3,
+            "chartType": 2,
+            "dateGrouping": 2,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "includeGoalCalories": true,
+            "index": 23,
+            "title": null
+          },
+          {
+            "chartType": 33,
+            "dateOptions": {
+              "endDate": null,
+              "quickDateSelectOption": 1,
+              "startDate": null
+            },
+            "displayCategoryLabels": true,
+            "index": 24,
+            "powerProfileGrouping": 0,
+            "title": null
+          }
+        ]
+      },
+      "expando": {},
+      "experiments": {
+        "openLibrary": null
+      },
+      "general": {
+        "defaultLandingPage": "Home",
+        "initialLoadedGroup": null,
+        "language": "en-us"
+      },
+      "messaging": {
+        "isEnabled": true
+      },
+      "metrics": [
+        {
+          "type": 9
+        },
+        {
+          "type": 2
+        },
+        {
+          "type": 14
+        },
+        {
+          "type": 3
+        },
+        {
+          "type": 7
+        },
+        {
+          "type": 8
+        },
+        {
+          "type": 52
+        },
+        {
+          "type": 4
+        },
+        {
+          "type": 24
+        },
+        {
+          "type": 23
+        },
+        {
+          "type": 12
+        }
+      ],
+      "privacy": {
+        "comments": null,
+        "womensHealthMetrics": null
+      },
+      "prompt": {
+        "promptChoices": {
+          "preferredHRVUploadClient": "Garmin Health",
+          "preferredRHRUploadClient": "Garmin Health",
+          "preferredSleepHoursUploadClient": "Garmin Health",
+          "showComplete": "{\"choice\":\"done\"}",
+          "showExpandoTips": "{\"choice\":\"quickViewClosed\"}",
+          "showQuickViewTips": "{\"choice\":\"expandoExpanded\"}"
+        },
+        "promptDates": {
+          "autoDismissNotifications": "2024-10-11T13:28:34",
+          "showComplete": "2023-01-09T00:00:00",
+          "showExpandoTips": "2023-01-09T00:00:00",
+          "showFileDeletePrompt": "2023-07-13T20:28:16",
+          "showGoalsAssistanceBanner": "2023-01-09T00:00:00",
+          "showQuickViewTips": "2023-01-09T00:00:00"
+        },
+        "promptPreferences": {
+          "activityBuilderAddNewBlock": false,
+          "activityBuilderCustumParamTip": false,
+          "activityBuilderExercisePreviewTip": false,
+          "contextMenuTip": false,
+          "dismissTpVirtualHighlight": true,
+          "hideStreak": false,
+          "hideStreakInfo": false,
+          "recuringNewChip": false,
+          "showComplete": false,
+          "showExpandoTips": false,
+          "showFileDeletePrompt": false,
+          "showGoalsAssistanceBanner": false,
+          "showPairUnpairModal": false,
+          "showQuickViewTips": false,
+          "showWelcome": true,
+          "weatherNewChip": false,
+          "workoutLibraryAddWorkoutTip": false
+        }
+      },
+      "search": {
+        "displayedColumns": null,
+        "exactMatch": false,
+        "sortBy": null,
+        "sortOrder": 0
+      },
+      "workout": {
+        "layout": {
+          "1": [
+            1,
+            2,
+            4,
+            5,
+            9,
+            10,
+            13,
+            22
+          ],
+          "10": [
+            1,
+            2,
+            5,
+            9,
+            10,
+            13,
+            22
+          ],
+          "100": [
+            1,
+            2,
+            5,
+            9,
+            10,
+            13,
+            22
+          ],
+          "11": [
+            1,
+            2,
+            4,
+            5,
+            9,
+            10,
+            13,
+            22
+          ],
+          "12": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9,
+            10,
+            13,
+            22
+          ],
+          "13": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9,
+            10,
+            13,
+            22
+          ],
+          "2": [
+            1,
+            2,
+            3,
+            5,
+            6,
+            9,
+            10,
+            11,
+            8,
+            13,
+            14
+          ],
+          "3": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9,
+            10,
+            11,
+            7,
+            8,
+            19,
+            13,
+            14
+          ],
+          "4": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            9,
+            10,
+            7,
+            8,
+            14,
+            19,
+            13,
+            22
+          ],
+          "5": [
+            1,
+            2,
+            5,
+            9,
+            10,
+            13,
+            22
+          ],
+          "6": [
+            1,
+            2,
+            13,
+            22
+          ],
+          "7": [
+            1,
+            13,
+            22
+          ],
+          "8": [
+            1,
+            2,
+            3,
+            5,
+            6,
+            9,
+            10,
+            8,
+            4,
+            13,
+            14,
+            22
+          ],
+          "9": [
+            1,
+            5,
+            9,
+            10,
+            13,
+            22
+          ]
+        }
+      }
+    },
+    "state": null,
+    "temperatureUnit": 2,
+    "timeZone": "UTC",
+    "units": 2,
+    "userId": 1001,
+    "userIdentifierHash": "REDACTEDHASH",
+    "userName": "alexrider",
+    "userType": 4,
+    "windSpeedUnit": 2,
+    "zipCode": null
+  }
+}

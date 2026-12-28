@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"time"
 )
+
+const userCacheTTL = 5 * time.Minute
 
 // UserService handles user operations.
 type UserService struct {
@@ -36,7 +39,7 @@ type userResponse struct {
 
 func fetchUser(ctx context.Context, c *httpClient) (*userResponse, error) {
 	var resp userResponse
-	if err := c.do(ctx, "GET", "/users/v3/user", nil, &resp); err != nil {
+	if err := c.getCached(ctx, "/users/v3/user", userCacheTTL, &resp); err != nil {
 		return nil, err
 	}
 	if resp.User.UserID == 0 {

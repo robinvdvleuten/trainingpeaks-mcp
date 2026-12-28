@@ -1,0 +1,27 @@
+{
+  "defaultId": "DEFAULT-25Y",
+  "options": [
+    {
+      "id": "DEFAULT-25Y",
+      "label": null,
+      "length": 25,
+      "units": "Yards"
+    },
+    {
+      "id": "DEFAULT-25M",
+      "label": null,
+      "length": 25,
+      "units": "Meters"
+    },
+    {
+      "id": "DEFAULT-50M",
+      "label": null,
+      "length": 50,
+      "units": "Meters"
+    }
+  ],
+  "supportedUnits": [
+    "Yards",
+    "Meters"
+  ]
+}

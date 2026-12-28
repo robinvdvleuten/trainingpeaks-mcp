@@ -5,21 +5,27 @@ import (
 	"time"
 )
 
-// validateDateRange ensures dates are in YYYY-MM-DD form before they are
-// interpolated into request paths, so malformed input yields a clear error
-// instead of an altered URL and an opaque upstream failure.
+// validateDateRange ensures dates are in YYYY-MM-DD form and startDate <= endDate
+// before they are interpolated into request paths, so malformed input yields a
+// clear error instead of an altered URL or silent empty results.
 func validateDateRange(startDate, endDate string) error {
-	for _, date := range []string{startDate, endDate} {
-		if _, err := time.Parse(time.DateOnly, date); err != nil {
-			return fmt.Errorf("invalid date %q: must be YYYY-MM-DD", date)
-		}
+	start, err := time.Parse(time.DateOnly, startDate)
+	if err != nil {
+		return fmt.Errorf("invalid startDate %q: must be YYYY-MM-DD", startDate)
+	}
+	end, err := time.Parse(time.DateOnly, endDate)
+	if err != nil {
+		return fmt.Errorf("invalid endDate %q: must be YYYY-MM-DD", endDate)
+	}
+	if end.Before(start) {
+		return fmt.Errorf("invalid date range: startDate %s is after endDate %s", startDate, endDate)
 	}
 	return nil
 }
 
 func validateAthleteID(athleteID int) error {
 	if athleteID <= 0 {
-		return fmt.Errorf("invalid athleteId %d: call get_profile first and use the returned athleteId", athleteID)
+		return fmt.Errorf("invalid athleteId %d: must be a positive integer", athleteID)
 	}
 	return nil
 }

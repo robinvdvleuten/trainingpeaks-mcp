@@ -1,0 +1,18 @@
+[
+  {
+    "appliedPlanId": 0,
+    "athleteId": 1001,
+    "attachments": [],
+    "commentCount": 0,
+    "createdDate": "2026-05-20T14:00:11",
+    "description": "Redacted description",
+    "id": 3001,
+    "isHidden": false,
+    "modifiedDate": "2026-05-20T14:00:11",
+    "noteDate": "2026-06-15T00:00:00",
+    "ownerId": 1001,
+    "parentPlanNoteId": 0,
+    "title": "Sample Title",
+    "unreadCommentCount": 0
+  }
+]

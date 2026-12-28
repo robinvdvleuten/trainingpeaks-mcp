@@ -1,0 +1,245 @@
+{
+  "accountSettingsId": 106465,
+  "address": null,
+  "address2": null,
+  "affiliateId": 596,
+  "age": 38,
+  "allowMarketingEmails": true,
+  "approvedConsent": [],
+  "athleteId": 1001,
+  "athleteType": 4,
+  "birthday": "1990-01-15T00:00:00",
+  "cellPhone": null,
+  "city": "Boulder",
+  "coachedBy": 0,
+  "country": "US",
+  "created": "2023-01-09T06:07:00",
+  "dateFormat": "dmy",
+  "email": "athlete@example.com",
+  "enablePostWorkoutNotifications": false,
+  "enableVirtualCoachEmails": true,
+  "enableWorkoutCommentNotification": false,
+  "expireDate": "2026-08-04T23:59:00",
+  "firstName": "Alex",
+  "fullName": "Alex Rider",
+  "gender": "m",
+  "heartRateZones": [
+    {
+      "calculationMethod": 30,
+      "maximumHeartRate": 188,
+      "restingHeartRate": 48,
+      "threshold": 165,
+      "workoutTypeId": 0,
+      "zoneCalculatorId": null,
+      "zones": [
+        {
+          "label": "Zone 1",
+          "maximum": 134,
+          "minimum": 119
+        },
+        {
+          "label": "Zone 2",
+          "maximum": 149,
+          "minimum": 134
+        },
+        {
+          "label": "Zone X",
+          "maximum": 157,
+          "minimum": 149
+        },
+        {
+          "label": "Zone 3",
+          "maximum": 165,
+          "minimum": 157
+        },
+        {
+          "label": "Zone Y",
+          "maximum": 168,
+          "minimum": 165
+        },
+        {
+          "label": "Zone 4",
+          "maximum": 173,
+          "minimum": 168
+        },
+        {
+          "label": "Zone 5",
+          "maximum": 255,
+          "minimum": 173
+        }
+      ]
+    }
+  ],
+  "iCalendarKeys": {
+    "mealsOnly": null,
+    "workoutsAndMeals": null,
+    "workoutsOnly": "REDACTEDCALKEY"
+  },
+  "isAthlete": true,
+  "isEmailVerified": true,
+  "language": "en-us",
+  "lastLogon": "2026-07-19T03:11:13",
+  "lastName": "Rider",
+  "latitude": null,
+  "longitude": null,
+  "numberOfVisits": 1142,
+  "nutritionSettings": {
+    "athleteId": 1001,
+    "plannedCalories": 0,
+    "substrateUtilizationCategory": 2
+  },
+  "optedOutOfIcal": false,
+  "personId": 1001,
+  "personPhotoUrl": "https://example.com/photo.png",
+  "phone": null,
+  "powerZones": [
+    {
+      "calculationMethod": 7,
+      "threshold": 374,
+      "workoutTypeId": 0,
+      "zoneCalculatorId": null,
+      "zones": [
+        {
+          "label": "Zone 1",
+          "maximum": 284,
+          "minimum": 187
+        },
+        {
+          "label": "Zone 2",
+          "maximum": 329,
+          "minimum": 284
+        },
+        {
+          "label": "Zone X",
+          "maximum": 352,
+          "minimum": 329
+        },
+        {
+          "label": "Zone 3",
+          "maximum": 374,
+          "minimum": 352
+        },
+        {
+          "label": "Zone Y",
+          "maximum": 385,
+          "minimum": 374
+        },
+        {
+          "label": "Zone 4",
+          "maximum": 449,
+          "minimum": 385
+        },
+        {
+          "label": "Zone 5",
+          "maximum": 2000,
+          "minimum": 449
+        }
+      ]
+    },
+    {
+      "calculationMethod": 8,
+      "threshold": 284,
+      "workoutTypeId": 2,
+      "zoneCalculatorId": null,
+      "zones": [
+        {
+          "label": "Zone 1",
+          "maximum": 199,
+          "minimum": 142
+        },
+        {
+          "label": "Zone 2",
+          "maximum": 236,
+          "minimum": 199
+        },
+        {
+          "label": "Zone X",
+          "maximum": 258,
+          "minimum": 236
+        },
+        {
+          "label": "Zone 3",
+          "maximum": 284,
+          "minimum": 258
+        },
+        {
+          "label": "Zone Y",
+          "maximum": 290,
+          "minimum": 284
+        },
+        {
+          "label": "Zone 4",
+          "maximum": 312,
+          "minimum": 290
+        },
+        {
+          "label": "Zone 5",
+          "maximum": 2000,
+          "minimum": 312
+        }
+      ]
+    }
+  ],
+  "preferredRunningTssSource": 1,
+  "premiumTrial": false,
+  "premiumTrialDaysRemaining": 0,
+  "speedZones": [
+    {
+      "calculationMethod": 10,
+      "distance": 2,
+      "threshold": 4.149377593360995,
+      "workoutTypeId": 0,
+      "zoneCalculatorId": null,
+      "zones": [
+        {
+          "label": "Zone 1",
+          "maximum": 3.1545741324921135,
+          "minimum": 2.487562189054726
+        },
+        {
+          "label": "Zone 2",
+          "maximum": 3.6101083032490977,
+          "minimum": 3.1545741324921135
+        },
+        {
+          "label": "Zone X",
+          "maximum": 3.861003861003861,
+          "minimum": 3.6101083032490977
+        },
+        {
+          "label": "Zone 3",
+          "maximum": 4.149377593360995,
+          "minimum": 3.861003861003861
+        },
+        {
+          "label": "Zone Y",
+          "maximum": 4.23728813559322,
+          "minimum": 4.149377593360995
+        },
+        {
+          "label": "Zone 4",
+          "maximum": 4.761904761904762,
+          "minimum": 4.23728813559322
+        },
+        {
+          "label": "Zone 5",
+          "maximum": 1000,
+          "minimum": 4.761904761904762
+        }
+      ]
+    }
+  ],
+  "state": null,
+  "temperatureUnit": 2,
+  "thresholdsAutoApply": false,
+  "thresholdsNotifyAthlete": true,
+  "thresholdsNotifyCoach": false,
+  "timeZone": "UTC",
+  "units": 2,
+  "userIdentifierHash": "REDACTEDHASH",
+  "userName": "alexrider",
+  "userType": 4,
+  "virtualCoachEmailHour": 6,
+  "windSpeedUnit": 2,
+  "zipCode": null
+}

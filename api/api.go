@@ -37,6 +37,7 @@ func NewClient(ts oauth2.TokenSource, opts ...Option) *Client {
 		client:      &http.Client{Timeout: 90 * time.Second},
 		tokenSource: ts,
 		logger:      slog.Default(),
+		cache:       newResponseCache(),
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -77,4 +78,10 @@ func WithPeakswareBaseURL(url string) Option {
 // WithLogger sets a custom logger.
 func WithLogger(l *slog.Logger) Option {
 	return func(c *httpClient) { c.logger = l }
+}
+
+// WithCacheDisabled disables in-memory response caching for static/slow-changing
+// endpoints (such as user profile, workout types, settings, and exercise library).
+func WithCacheDisabled() Option {
+	return func(c *httpClient) { c.cache = nil }
 }

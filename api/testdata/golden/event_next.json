@@ -1,0 +1,68 @@
+{
+  "atpId": null,
+  "atpPriority": "A",
+  "atpWeekId": null,
+  "comment": null,
+  "ctlTarget": null,
+  "description": null,
+  "distance": 0,
+  "distanceUnits": "Meters",
+  "eventDate": "2026-09-26T00:00:00",
+  "eventType": "RunningTrail",
+  "externalEventId": null,
+  "externalEventSource": null,
+  "goals": {
+    "athleteEventId": 9001,
+    "athleteId": 1001,
+    "distance": {
+      "complete": false,
+      "displayUnits": "Kilometers",
+      "eventGoalId": 9101,
+      "setByPersonId": 1001,
+      "sortOrder": 0,
+      "value": 56000
+    },
+    "finish": {
+      "complete": false,
+      "eventGoalId": 9101,
+      "setByPersonId": 1001,
+      "sortOrder": 0,
+      "value": true
+    },
+    "place": null,
+    "pr": {
+      "complete": false,
+      "eventGoalId": 9101,
+      "setByPersonId": 1001,
+      "sortOrder": 0,
+      "value": true
+    },
+    "time": null,
+    "written": []
+  },
+  "id": 3001,
+  "isHidden": false,
+  "isLocked": false,
+  "legs": [],
+  "name": "Sample Name",
+  "personId": 1001,
+  "raceTypeDuration": "RunOverTwoHours",
+  "results": [
+    {
+      "entrants": null,
+      "place": null,
+      "resultType": "Division"
+    },
+    {
+      "entrants": null,
+      "place": null,
+      "resultType": "Gender"
+    },
+    {
+      "entrants": null,
+      "place": null,
+      "resultType": "Overall"
+    }
+  ],
+  "workouts": []
+}

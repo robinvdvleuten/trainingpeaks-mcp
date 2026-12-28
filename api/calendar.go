@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
+
+const workoutTypesCacheTTL = time.Hour
 
 // CalendarService handles calendar operations.
 type CalendarService struct {
@@ -95,11 +98,11 @@ func (s *CalendarService) GetATP(ctx context.Context, athleteID int, startDate, 
 	return atp, nil
 }
 
-// GetWorkoutTypes retrieves workout types.
+// GetWorkoutTypes retrieves workout types (cached for 1 hour).
 // GET /fitness/v6/workouttypes
 func (s *CalendarService) GetWorkoutTypes(ctx context.Context) ([]WorkoutType, error) {
 	var types []WorkoutType
-	if err := s.client.do(ctx, "GET", "/fitness/v6/workouttypes", nil, &types); err != nil {
+	if err := s.client.getCached(ctx, "/fitness/v6/workouttypes", workoutTypesCacheTTL, &types); err != nil {
 		return nil, err
 	}
 

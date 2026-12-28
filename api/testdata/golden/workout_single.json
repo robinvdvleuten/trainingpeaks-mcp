@@ -1,0 +1,164 @@
+{
+  "athleteId": 1001,
+  "cadenceAverage": 170,
+  "cadenceMaximum": 186,
+  "calories": 2257,
+  "caloriesPlanned": null,
+  "coachComments": "Redacted coach comment",
+  "code": null,
+  "completed": null,
+  "complianceDistancePercent": null,
+  "complianceDurationPercent": 104.2,
+  "complianceTssPercent": 89.5,
+  "description": "Redacted description",
+  "distance": 31030.759765625,
+  "distanceCustomized": null,
+  "distancePlanned": null,
+  "distanceUnitsCustomized": null,
+  "elevationAverage": 10.588933944702148,
+  "elevationGain": 606,
+  "elevationGainPlanned": 700,
+  "elevationLoss": 619,
+  "elevationMaximum": 29.200000762939453,
+  "elevationMinimum": 4,
+  "energy": 2863.594,
+  "energyPlanned": null,
+  "equipmentBikeId": null,
+  "equipmentShoeId": 1315082,
+  "feeling": 1,
+  "hasPrivateWorkoutNoteForCaller": false,
+  "heartRateAverage": 126,
+  "heartRateMaximum": 154,
+  "heartRateMinimum": 72,
+  "if": 0.7579671411688863,
+  "ifPlanned": 0.816938443687581,
+  "isHidden": false,
+  "isItAnOr": false,
+  "isLocked": null,
+  "lastModifiedDate": "2026-07-19T03:13:42",
+  "newComment": null,
+  "normalizedPowerActual": 283,
+  "normalizedSpeedActual": 3.077680724508056,
+  "orderOnDay": 1,
+  "personalRecordCount": 0,
+  "poolLengthOptionId": null,
+  "powerAverage": 277,
+  "powerMaximum": 400,
+  "publicSettingValue": 2,
+  "rpe": 6,
+  "sharedWorkoutInformationExpireKey": "redacted-expire",
+  "sharedWorkoutInformationKey": "redacted-key",
+  "startTime": "2026-07-19T07:16:39",
+  "startTimePlanned": null,
+  "structure": {
+    "polyline": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0.864
+      ],
+      [
+        0.03,
+        0.864
+      ],
+      [
+        0.03,
+        0
+      ],
+      [
+        0.03,
+        1
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "primaryIntensityMetric": "percentOfFtp",
+    "primaryLengthMetric": "duration",
+    "structure": [
+      {
+        "length": {
+          "unit": "repetition",
+          "value": 1
+        },
+        "steps": [
+          {
+            "intensityClass": "warmUp",
+            "length": {
+              "unit": "second",
+              "value": 300
+            },
+            "name": "Sample Name",
+            "openDuration": false,
+            "targets": [
+              {
+                "maxValue": 76,
+                "minValue": 50
+              }
+            ]
+          }
+        ],
+        "type": "step"
+      },
+      {
+        "length": {
+          "unit": "repetition",
+          "value": 1
+        },
+        "steps": [
+          {
+            "intensityClass": "active",
+            "length": {
+              "unit": "second",
+              "value": 9600
+            },
+            "name": "Sample Name",
+            "openDuration": false,
+            "targets": [
+              {
+                "maxValue": 88,
+                "minValue": 76
+              }
+            ]
+          }
+        ],
+        "type": "step"
+      }
+    ]
+  },
+  "syncedTo": null,
+  "tempAvg": null,
+  "tempMax": null,
+  "tempMin": null,
+  "title": "Sample Title",
+  "torqueAverage": null,
+  "torqueMaximum": null,
+  "totalTime": 2.86628794670105,
+  "totalTimePlanned": 2.75,
+  "tssActual": 163.97,
+  "tssPlanned": 183.25,
+  "tssSource": 1,
+  "unreadCommentCount": 0,
+  "userTags": "sample-tag",
+  "velocityAverage": 3.006999969482422,
+  "velocityMaximum": 3.9100000858306885,
+  "velocityPlanned": 3.3785858585858586,
+  "workoutComments": [],
+  "workoutDay": "2026-07-19T00:00:00",
+  "workoutDeviceSource": {
+    "deviceMake": "Garmin",
+    "deviceModel": "Fenix7ProSolar",
+    "normalizedUploadClient": "Garmin"
+  },
+  "workoutId": 50001,
+  "workoutSubTypeId": 12,
+  "workoutTypeValueId": 3
+}

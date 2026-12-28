@@ -1,0 +1,279 @@
+{
+  "attachmentFileInfos": null,
+  "meanMaxCadences": {
+    "meanMaxes": [
+      {
+        "label": "MM12Seconds",
+        "value": 177
+      },
+      {
+        "label": "MM1Minute",
+        "value": 175
+      },
+      {
+        "label": "MM6Minutes",
+        "value": 173
+      },
+      {
+        "label": "MM12Minutes",
+        "value": 173
+      },
+      {
+        "label": "MM30Minutes",
+        "value": 172
+      }
+    ]
+  },
+  "meanMaxHeartRates": {
+    "meanMaxes": [
+      {
+        "label": "MM12Seconds",
+        "value": 154
+      },
+      {
+        "label": "MM1Minute",
+        "value": 152
+      },
+      {
+        "label": "MM6Minutes",
+        "value": 138
+      },
+      {
+        "label": "MM12Minutes",
+        "value": 137
+      },
+      {
+        "label": "MM30Minutes",
+        "value": 132
+      }
+    ]
+  },
+  "meanMaxPowers": {
+    "meanMaxes": [
+      {
+        "label": "MM12Seconds",
+        "value": 374
+      },
+      {
+        "label": "MM1Minute",
+        "value": 346
+      },
+      {
+        "label": "MM6Minutes",
+        "value": 312
+      },
+      {
+        "label": "MM12Minutes",
+        "value": 310
+      },
+      {
+        "label": "MM30Minutes",
+        "value": 298
+      }
+    ]
+  },
+  "meanMaxSpeeds": {
+    "meanMaxes": [
+      {
+        "label": "MM12Seconds",
+        "value": 3.8554583390553794
+      },
+      {
+        "label": "MM1Minute",
+        "value": 3.6662833313147227
+      },
+      {
+        "label": "MM6Minutes",
+        "value": 3.4077430496613186
+      },
+      {
+        "label": "MM12Minutes",
+        "value": 3.37250694119268
+      },
+      {
+        "label": "MM30Minutes",
+        "value": 3.2802127748396663
+      }
+    ]
+  },
+  "meanMaxSpeedsByDistance": {
+    "meanMaxes": [
+      {
+        "label": "MM400Meter",
+        "value": 3.5039126188858694
+      },
+      {
+        "label": "MM800Meter",
+        "value": 3.482608695652174
+      },
+      {
+        "label": "MM1Kilometer",
+        "value": 3.3902716167902542
+      },
+      {
+        "label": "MM1600Meter",
+        "value": 3.413603109591551
+      },
+      {
+        "label": "MM1Mile",
+        "value": 3.4144494008209745
+      }
+    ]
+  },
+  "timeInHeartRateZones": {
+    "maximum": 188,
+    "resting": 0,
+    "threshold": 165,
+    "timeInZones": [
+      {
+        "label": "Zone 1",
+        "maximum": 134,
+        "minimum": 119,
+        "seconds": 6046.2
+      },
+      {
+        "label": "Zone 2",
+        "maximum": 149,
+        "minimum": 134,
+        "seconds": 2566.2000000000003
+      },
+      {
+        "label": "Zone X",
+        "maximum": 157,
+        "minimum": 149,
+        "seconds": 79.2
+      },
+      {
+        "label": "Zone 3",
+        "maximum": 165,
+        "minimum": 157,
+        "seconds": 0
+      },
+      {
+        "label": "Zone Y",
+        "maximum": 168,
+        "minimum": 165,
+        "seconds": 0
+      },
+      {
+        "label": "Zone 4",
+        "maximum": 173,
+        "minimum": 168,
+        "seconds": 0
+      },
+      {
+        "label": "Zone 5",
+        "maximum": 255,
+        "minimum": 173,
+        "seconds": 0
+      }
+    ]
+  },
+  "timeInPowerZones": {
+    "maximum": 0,
+    "resting": 0,
+    "threshold": 374,
+    "timeInZones": [
+      {
+        "label": "Zone 1",
+        "maximum": 284,
+        "minimum": 187,
+        "seconds": 5750.400000000001
+      },
+      {
+        "label": "Zone 2",
+        "maximum": 329,
+        "minimum": 284,
+        "seconds": 3427.8
+      },
+      {
+        "label": "Zone X",
+        "maximum": 352,
+        "minimum": 329,
+        "seconds": 782.4
+      },
+      {
+        "label": "Zone 3",
+        "maximum": 374,
+        "minimum": 352,
+        "seconds": 348.59999999999997
+      },
+      {
+        "label": "Zone Y",
+        "maximum": 385,
+        "minimum": 374,
+        "seconds": 30
+      },
+      {
+        "label": "Zone 4",
+        "maximum": 449,
+        "minimum": 385,
+        "seconds": 7.800000000000001
+      },
+      {
+        "label": "Zone 5",
+        "maximum": 2000,
+        "minimum": 449,
+        "seconds": 0
+      }
+    ]
+  },
+  "timeInSpeedZones": {
+    "maximum": 0,
+    "resting": 0,
+    "threshold": 4.149377593360995,
+    "timeInZones": [
+      {
+        "label": "Zone 1",
+        "maximum": 3.1545741324921135,
+        "minimum": 2.487562189054726,
+        "seconds": 5664
+      },
+      {
+        "label": "Zone 2",
+        "maximum": 3.6101083032490977,
+        "minimum": 3.1545741324921135,
+        "seconds": 3189.6
+      },
+      {
+        "label": "Zone X",
+        "maximum": 3.861003861003861,
+        "minimum": 3.6101083032490977,
+        "seconds": 542.4
+      },
+      {
+        "label": "Zone 3",
+        "maximum": 4.149377593360995,
+        "minimum": 3.861003861003861,
+        "seconds": 14.399999999999999
+      },
+      {
+        "label": "Zone Y",
+        "maximum": 4.23728813559322,
+        "minimum": 4.149377593360995,
+        "seconds": 0
+      },
+      {
+        "label": "Zone 4",
+        "maximum": 4.761904761904762,
+        "minimum": 4.23728813559322,
+        "seconds": 0
+      },
+      {
+        "label": "Zone 5",
+        "maximum": 1000,
+        "minimum": 4.761904761904762,
+        "seconds": 0
+      }
+    ]
+  },
+  "workoutDeviceFileInfos": [
+    {
+      "dateUploaded": "2026-07-19T02:46:28",
+      "fileId": 900001,
+      "fileName": "sample.fit",
+      "fileSystemId": "900001"
+    }
+  ],
+  "workoutId": 50001
+}

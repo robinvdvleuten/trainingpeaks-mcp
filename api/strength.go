@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
+	"time"
 )
+
+const strengthExercisesCacheTTL = 30 * time.Minute
 
 // StrengthService handles TrainingPeaks Strength feature operations.
 // Strength workouts (blocks, prescriptions, sets) live on the rx/activity
@@ -76,8 +79,8 @@ func (s *StrengthService) ListLibraryItems(ctx context.Context, libraryID int) (
 }
 
 // ListExercises retrieves the exercise library of the strength workout
-// builder: TrainingPeaks' own exercises plus any the user created. The
-// response also carries builder blocks and muscle groups, which are dropped.
+// builder: TrainingPeaks' own exercises plus any the user created. Cached for
+// 30 minutes.
 // GET /rx/activity/v1/libraryContent
 func (s *StrengthService) ListExercises(ctx context.Context) ([]StrengthLibraryExercise, error) {
 	var envelope struct {
@@ -85,7 +88,7 @@ func (s *StrengthService) ListExercises(ctx context.Context) ([]StrengthLibraryE
 			Exercises []StrengthLibraryExercise `json:"exercises"`
 		} `json:"data"`
 	}
-	if err := s.client.doPeaksware(ctx, "GET", "/rx/activity/v1/libraryContent", nil, &envelope); err != nil {
+	if err := s.client.getPeakswareCached(ctx, "/rx/activity/v1/libraryContent", strengthExercisesCacheTTL, &envelope); err != nil {
 		return nil, err
 	}
 	return envelope.Data.Exercises, nil

@@ -3,14 +3,17 @@ package api
 import (
 	"context"
 	"fmt"
+	"time"
 )
+
+const settingsCacheTTL = 5 * time.Minute
 
 // SettingsService handles athlete settings.
 type SettingsService struct {
 	client *httpClient
 }
 
-// Get retrieves athlete settings.
+// Get retrieves athlete settings (cached for 5 minutes).
 // GET /fitness/v1/athletes/{athleteId}/settings
 func (s *SettingsService) Get(ctx context.Context, athleteID int) (*AthleteSettings, error) {
 	if err := validateAthleteID(athleteID); err != nil {
@@ -18,7 +21,7 @@ func (s *SettingsService) Get(ctx context.Context, athleteID int) (*AthleteSetti
 	}
 	var settings AthleteSettings
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/settings", athleteID)
-	if err := s.client.do(ctx, "GET", endpoint, nil, &settings); err != nil {
+	if err := s.client.getCached(ctx, endpoint, settingsCacheTTL, &settings); err != nil {
 		return nil, err
 	}
 
@@ -103,6 +106,9 @@ func (s *SettingsService) UpdateNutritionSettings(ctx context.Context, athleteID
 	var resp map[string]any
 	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/nutritionsettings", athleteID)
 	err := s.client.do(ctx, "POST", endpoint, map[string]int{"plannedCalories": plannedCalories}, &resp)
+	if err == nil {
+		s.client.invalidateCache(fmt.Sprintf("/fitness/v1/athletes/%d/settings", athleteID))
+	}
 	return resp, err
 }
 

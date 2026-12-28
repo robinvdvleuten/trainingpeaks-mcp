@@ -1,0 +1,47 @@
+[
+  {
+    "athleteId": 1001,
+    "class": "Speed",
+    "eventName": null,
+    "id": 3001,
+    "invalid": false,
+    "rank": 0,
+    "timeFrame": null,
+    "type": "Pr5Kilometer",
+    "value": 4.313043002424569,
+    "workoutDate": "2025-06-16T00:00:00",
+    "workoutId": 50001,
+    "workoutTitle": "Sample Workout",
+    "workoutTypeId": 3
+  },
+  {
+    "athleteId": 1001,
+    "class": "Speed",
+    "eventName": "Sample Race",
+    "id": 3001,
+    "invalid": false,
+    "rank": 1,
+    "timeFrame": null,
+    "type": "Pr5Kilometer",
+    "value": 4.249617605768429,
+    "workoutDate": "2023-10-08T00:00:00",
+    "workoutId": 50001,
+    "workoutTitle": "Sample Workout",
+    "workoutTypeId": 3
+  },
+  {
+    "athleteId": 1001,
+    "class": "Speed",
+    "eventName": null,
+    "id": 3001,
+    "invalid": false,
+    "rank": 2,
+    "timeFrame": null,
+    "type": "Pr5Kilometer",
+    "value": 4.055182612435371,
+    "workoutDate": "2023-06-03T00:00:00",
+    "workoutId": 50001,
+    "workoutTitle": "Sample Workout",
+    "workoutTypeId": 3
+  }
+]
