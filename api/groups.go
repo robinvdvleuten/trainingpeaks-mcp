@@ -1,10 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -139,13 +140,12 @@ func (s *GroupsService) GetGroupMembers(ctx context.Context, groupID int) (*Grou
 	for _, aid := range tag.AthleteIDs {
 		var name *string
 		if n, ok := info.roster[aid]; ok {
-			n := n
 			name = &n
 		}
 		athletes = append(athletes, GroupAthlete{AthleteID: aid, Name: name})
 	}
-	sort.SliceStable(athletes, func(i, j int) bool {
-		return groupAthleteSortKey(athletes[i]) < groupAthleteSortKey(athletes[j])
+	slices.SortStableFunc(athletes, func(a, b GroupAthlete) int {
+		return cmp.Compare(groupAthleteSortKey(a), groupAthleteSortKey(b))
 	})
 
 	return &GroupMembers{

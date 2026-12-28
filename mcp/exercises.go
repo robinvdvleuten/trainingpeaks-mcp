@@ -1,8 +1,9 @@
 package mcp
 
 import (
+	"cmp"
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
@@ -38,12 +39,11 @@ func searchExercises(exercises []api.StrengthLibraryExercise, query, muscleGroup
 		out = append(out, ex)
 	}
 
-	sort.SliceStable(out, func(i, j int) bool {
-		ri, rj := titleRank(out[i].Title, q), titleRank(out[j].Title, q)
-		if ri != rj {
-			return ri < rj
-		}
-		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
+	slices.SortStableFunc(out, func(a, b api.StrengthLibraryExercise) int {
+		return cmp.Or(
+			cmp.Compare(titleRank(a.Title, q), titleRank(b.Title, q)),
+			strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)),
+		)
 	})
 	if len(out) > limit {
 		out = out[:limit]
@@ -52,12 +52,9 @@ func searchExercises(exercises []api.StrengthLibraryExercise, query, muscleGroup
 }
 
 func worksMuscle(ex api.StrengthLibraryExercise, mg string) bool {
-	for _, g := range append(append([]string{}, ex.SearchAttributes.PrimaryMuscleGroups...), ex.SearchAttributes.SecondaryMuscleGroups...) {
-		if strings.Contains(strings.ToLower(g), mg) {
-			return true
-		}
-	}
-	return false
+	match := func(g string) bool { return strings.Contains(strings.ToLower(g), mg) }
+	return slices.ContainsFunc(ex.SearchAttributes.PrimaryMuscleGroups, match) ||
+		slices.ContainsFunc(ex.SearchAttributes.SecondaryMuscleGroups, match)
 }
 
 func titleRank(title, q string) int {

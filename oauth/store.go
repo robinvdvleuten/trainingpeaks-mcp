@@ -222,12 +222,18 @@ func (s grantStore) Delete(_ context.Context, id string) error {
 
 // DeleteByAuthCode removes the grant session issued for an authorization code;
 // a code without one is not an error.
-func (s grantStore) DeleteByAuthCode(ctx context.Context, code string) error {
-	gs, err := first(s.fileStore, s.grantSessions, func(gs *goidc.GrantSession) bool { return gs.AuthCode == code })
-	if err != nil {
-		return nil
+func (s grantStore) DeleteByAuthCode(_ context.Context, code string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for id, gs := range s.grantSessions {
+		if gs.AuthCode == code {
+			delete(s.grantSessions, id)
+			s.reindexGrantsLocked()
+			return s.persistLocked()
+		}
 	}
-	return s.Delete(ctx, gs.ID)
+	return nil
 }
 
 func deleteOldest[T any](sessions map[string]*T, createdAt func(*T) int) {

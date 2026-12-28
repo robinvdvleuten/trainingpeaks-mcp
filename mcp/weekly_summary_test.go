@@ -41,20 +41,19 @@ func TestWeekBounds(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			date, err := time.Parse("2006-01-02", tt.date)
+			date, err := time.Parse(time.DateOnly, tt.date)
 			if err != nil {
 				t.Fatalf("parse date: %v", err)
 			}
 
 			start, end := weekBounds(date)
-			if got := start.Format("2006-01-02"); got != tt.wantStart {
+			if got := start.Format(time.DateOnly); got != tt.wantStart {
 				t.Errorf("start = %s, want %s", got, tt.wantStart)
 			}
-			if got := end.Format("2006-01-02"); got != tt.wantEnd {
+			if got := end.Format(time.DateOnly); got != tt.wantEnd {
 				t.Errorf("end = %s, want %s", got, tt.wantEnd)
 			}
 		})

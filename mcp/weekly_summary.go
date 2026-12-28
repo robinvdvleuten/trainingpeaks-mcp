@@ -65,7 +65,7 @@ func weeklySummaryDateRange(weekOf string, now func() time.Time) (string, string
 	if weekOf == "" {
 		day = now()
 	} else {
-		parsed, err := time.Parse("2006-01-02", weekOf)
+		parsed, err := time.Parse(time.DateOnly, weekOf)
 		if err != nil {
 			return "", "", fmt.Errorf("weekOf must be YYYY-MM-DD: %w", err)
 		}
@@ -73,7 +73,7 @@ func weeklySummaryDateRange(weekOf string, now func() time.Time) (string, string
 	}
 
 	start, end := weekBounds(day)
-	return start.Format("2006-01-02"), end.Format("2006-01-02"), nil
+	return start.Format(time.DateOnly), end.Format(time.DateOnly), nil
 }
 
 func weekBounds(d time.Time) (time.Time, time.Time) {

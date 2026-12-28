@@ -136,7 +136,7 @@ func peaksDateRange(opts *ListPeaksOptions) (start, end string) {
 // normalizePeaksDate appends the T00:00:00 time component the endpoint expects
 // when the caller passes a bare YYYY-MM-DD date.
 func normalizePeaksDate(date string) string {
-	if len(date) == len("2006-01-02") {
+	if len(date) == len(time.DateOnly) {
 		return date + "T00:00:00"
 	}
 	return date
