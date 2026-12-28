@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.3.0](https://github.com/robinvdvleuten/trainingpeaks-mcp/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* switch to cookie-first auth, /mcp transport, and hardened OAuth
+* **mcp:** consolidate tools with optional athleteId and cached zone methods
+
+### Features
+
+* **api:** add 401 retry, response caching, and HAR contract tests ([ec87534](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/ec87534618b3f152668ebbb673496415f0a5ebb4))
+* **api:** return more stats per lap in workout detail data ([ee1f85b](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/ee1f85b3720fdafe561e0048d574c2401dba8f45))
+* **mcp:** consolidate tools with optional athleteId and cached zone methods ([ab45672](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/ab45672a8a5153284e92b6cd2b7a98b0b6e17d20))
+* **mcp:** let get_all_peaks limit the records per type ([279c0c7](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/279c0c7973291255e0cc6b4e716a5f508bc5a367))
+* switch to cookie-first auth, /mcp transport, and hardened OAuth ([4bc0b5e](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/4bc0b5ea1d5cd42ccbd4e916e69672c6106f0640))
+
+
+### Bug Fixes
+
+* **api:** return NP, IF and TSS in workout detail data ([bfca7be](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/bfca7be48ae2752fd0f17f8975f40276287d0889))
+* **mcp:** accept a workout without a private note ([846a4c5](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/846a4c57e2286570b500bfa8368177f36a03b337))
+* **mcp:** list zone methods when TrainingPeaks fails on one ([4300c1c](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/4300c1c87f4a3a7857c30594cde40cc6ecbb4009))
+* **session:** keep the renewed TrainingPeaks session cookie ([217ec84](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/217ec841bd657aa1003cb110b49e804e828dfe3f))
+* use unique temp files for atomic writes ([8ef0cbc](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/8ef0cbce27fbc5484790eceff7598b9273ef6bac))
+
+
+### Performance Improvements
+
+* **api:** fetch all peaks in parallel ([f4ae1a3](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/f4ae1a3a437b2bce7b3e2c8ddafdd297ebb6a559))
+* **api:** fetch analysis charts and laps in parallel ([ddd057e](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/ddd057e39d5a06b366e65da9912b75b7024a19ac))
+* **cli:** warm up TrainingPeaks token in background for stdio ([3cd4887](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/3cd4887668afee07f7449cf9018a193492ae43e3))
+
 ## [0.2.0](https://github.com/robinvdvleuten/trainingpeaks-mcp/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
