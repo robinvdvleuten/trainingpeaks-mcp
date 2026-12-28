@@ -10,10 +10,14 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/robinvdvleuten/trainingpeaks-mcp/api"
 	"golang.org/x/sync/errgroup"
 )
+
+const zoneMethodsCacheTTL = 24 * time.Hour
 
 // zoneProbes holds, per metric, a sample threshold body for the zone calculator
 // and the threshold it carries. TrainingPeaks has no endpoint that lists zone
@@ -33,29 +37,36 @@ var zoneProbes = map[string]struct {
 var zoneProbeMethods = []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 31}
 
 type ZoneMethodsInput struct {
-	Metric string `json:"metric,omitempty"`
+	Metric string `json:"metric,omitempty" jsonschema:"Limit results to one metric: power, heartrate, or speed. Omit to return all three."`
 }
 
 type ZoneMethod struct {
-	Method    int      `json:"method"`
-	ZoneCount int      `json:"zoneCount"`
-	Labels    []string `json:"labels"`
-	// DerivesThreshold is true when the calculator returned a threshold more
-	// than 2% away from the sample input: the method derives it from a test, so
-	// a threshold cannot be set directly.
-	DerivesThreshold bool `json:"derivesThreshold"`
+	Method           int      `json:"method"`
+	ZoneCount        int      `json:"zoneCount"`
+	Labels           []string `json:"labels"`
+	DerivesThreshold bool     `json:"derivesThreshold"`
 }
 
 type ZoneMethodsOutput struct {
-	Methods map[string][]ZoneMethod `json:"methods"`
-	// ServerErrors lists the method numbers per metric that TrainingPeaks answered
-	// with a server error, so whether they exist is unknown.
-	ServerErrors map[string][]int `json:"serverErrors,omitempty"`
+	Methods      map[string][]ZoneMethod `json:"methods"`
+	ServerErrors map[string][]int        `json:"serverErrors,omitempty"`
+}
+
+type cachedZoneMetric struct {
+	methods      []ZoneMethod
+	serverErrors []int
+	expiresAt    time.Time
 }
 
 func (r *registrar) registerZoneMethodsTool() {
-	addTool(r, "get_zone_methods",
-		"List the zone calculation methods TrainingPeaks offers per metric (power, heartrate, speed), each with its method number, zone count and zone labels. TrainingPeaks settings store only the method number; use this to see what a calculationMethod in get_settings means. derivesThreshold marks methods that derive the threshold from a test. serverErrors, if present, lists method numbers TrainingPeaks answered with a server error, so whether they exist is unknown. Optional metric (power, heartrate or speed) limits the result to one metric. Uses the signed-in user's own account, no athleteId needed. Read-only: it calls the zone calculator with sample values, which saves nothing.",
+	var cacheMu sync.Mutex
+	cache := make(map[string]cachedZoneMetric)
+
+	addToolWithSchema(r, "get_zone_methods",
+		"List the zone calculation methods TrainingPeaks offers per metric (power, heartrate, speed), each with its method number, zone count, labels, and whether it derives the threshold from a test. Results are cached in memory for 24 hours. Read-only: calls the zone calculator with sample values and saves nothing.",
+		func(s *jsonschema.Schema) {
+			setPropEnum(s, "metric", "power", "heartrate", "speed")
+		},
 		func(ctx context.Context, input ZoneMethodsInput) (*ZoneMethodsOutput, error) {
 			metrics := []string{"power", "heartrate", "speed"}
 			if input.Metric != "" {
@@ -65,24 +76,52 @@ func (r *registrar) registerZoneMethodsTool() {
 				metrics = []string{input.Metric}
 			}
 
+			now := time.Now()
+			out := &ZoneMethodsOutput{Methods: make(map[string][]ZoneMethod, len(metrics))}
+			var missing []string
+
+			cacheMu.Lock()
+			for _, m := range metrics {
+				if entry, ok := cache[m]; ok && now.Before(entry.expiresAt) {
+					out.Methods[m] = slices.Clone(entry.methods)
+					if len(entry.serverErrors) > 0 {
+						if out.ServerErrors == nil {
+							out.ServerErrors = map[string][]int{}
+						}
+						out.ServerErrors[m] = slices.Clone(entry.serverErrors)
+					}
+				} else {
+					missing = append(missing, m)
+				}
+			}
+			cacheMu.Unlock()
+
+			if len(missing) == 0 {
+				return out, nil
+			}
+
 			user, err := r.client.User.Get(ctx)
 			if err != nil {
 				return nil, err
 			}
 
-			out := &ZoneMethodsOutput{Methods: make(map[string][]ZoneMethod, len(metrics))}
 			var mu sync.Mutex
 			var serverErr error
-			g, ctx := errgroup.WithContext(ctx)
+			probedMethods := make(map[string][]ZoneMethod, len(missing))
+			probedErrors := make(map[string][]int)
+			for _, m := range missing {
+				probedMethods[m] = []ZoneMethod{}
+			}
+
+			g, gctx := errgroup.WithContext(ctx)
 			g.SetLimit(8)
-			for _, metric := range metrics {
-				out.Methods[metric] = []ZoneMethod{}
+			for _, metric := range missing {
 				probe := zoneProbes[metric]
 				for _, method := range zoneProbeMethods {
 					g.Go(func() error {
 						body := maps.Clone(probe.body)
 						body["zoneType"] = method
-						calc, err := r.client.Settings.CalculateZones(ctx, user.ID, metric, method, body)
+						calc, err := r.client.Settings.CalculateZones(gctx, user.ID, metric, method, body)
 						if err != nil {
 							var apiErr *api.Error
 							if !errors.As(err, &apiErr) {
@@ -93,12 +132,9 @@ func (r *registrar) registerZoneMethodsTool() {
 								return nil // not a method for this metric
 							case apiErr.StatusCode >= http.StatusInternalServerError:
 								mu.Lock()
-								defer mu.Unlock()
 								serverErr = err
-								if out.ServerErrors == nil {
-									out.ServerErrors = map[string][]int{}
-								}
-								out.ServerErrors[metric] = append(out.ServerErrors[metric], method)
+								probedErrors[metric] = append(probedErrors[metric], method)
+								mu.Unlock()
 								return nil
 							}
 							return err
@@ -117,7 +153,7 @@ func (r *registrar) registerZoneMethodsTool() {
 						zm.DerivesThreshold = derived != nil && math.Abs(*derived-probe.threshold)/probe.threshold > 0.02
 
 						mu.Lock()
-						out.Methods[metric] = append(out.Methods[metric], zm)
+						probedMethods[metric] = append(probedMethods[metric], zm)
 						mu.Unlock()
 						return nil
 					})
@@ -126,17 +162,40 @@ func (r *registrar) registerZoneMethodsTool() {
 			if err := g.Wait(); err != nil {
 				return nil, err
 			}
+
 			found := 0
-			for _, methods := range out.Methods {
-				found += len(methods)
+			for _, m := range missing {
+				methods := probedMethods[m]
 				slices.SortFunc(methods, func(a, b ZoneMethod) int { return cmp.Compare(a.Method, b.Method) })
+				found += len(methods)
+				out.Methods[m] = methods
+
+				errs := probedErrors[m]
+				slices.Sort(errs)
+				if len(errs) > 0 {
+					if out.ServerErrors == nil {
+						out.ServerErrors = map[string][]int{}
+					}
+					out.ServerErrors[m] = errs
+				}
 			}
-			if found == 0 && serverErr != nil {
+			if found == 0 && len(out.Methods) == len(missing) && serverErr != nil {
 				return nil, serverErr
 			}
-			for _, methods := range out.ServerErrors {
-				slices.Sort(methods)
+
+			// Cache any metric where at least one method was discovered cleanly.
+			cacheMu.Lock()
+			for _, m := range missing {
+				if len(probedMethods[m]) > 0 {
+					cache[m] = cachedZoneMetric{
+						methods:      slices.Clone(probedMethods[m]),
+						serverErrors: slices.Clone(probedErrors[m]),
+						expiresAt:    time.Now().Add(zoneMethodsCacheTTL),
+					}
+				}
 			}
+			cacheMu.Unlock()
+
 			return out, nil
 		})
 }

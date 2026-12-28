@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -118,8 +117,14 @@ func TestGetZoneMethodsRejectsUnknownMetric(t *testing.T) {
 	t.Parallel()
 	server := zoneMethodsServer(t, http.StatusBadRequest)
 
-	result := callZoneMethods(t, server.URL, map[string]any{"metric": "cadence"})
-	if !result.IsError || !strings.Contains(fmt.Sprint(result.Content[0]), "metric must be") {
-		t.Fatalf("result = %+v, want metric validation error", result.Content)
+	client := api.NewClient(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "t"}), api.WithBaseURL(server.URL))
+	session, cleanup := connectTestClient(t, NewServer(client))
+	t.Cleanup(cleanup)
+	result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
+		Name:      "get_zone_methods",
+		Arguments: map[string]any{"metric": "cadence"},
+	})
+	if err == nil && (result == nil || !result.IsError) {
+		t.Fatalf("expected enum/validation rejection for metric=cadence, got result=%+v", result)
 	}
 }

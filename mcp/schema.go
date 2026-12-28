@@ -28,6 +28,44 @@ func sanitizedSchemaFor[Out any]() *jsonschema.Schema {
 	return schema
 }
 
+// inputSchemaFor infers the JSON Schema for In (preserving `jsonschema:"..."`
+// field descriptions) and applies optional constraints such as enums or bounds.
+func inputSchemaFor[In any](customize func(*jsonschema.Schema)) *jsonschema.Schema {
+	rt := reflect.TypeFor[In]()
+	if rt.Kind() == reflect.Pointer {
+		rt = rt.Elem()
+	}
+	schema, err := jsonschema.ForType(rt, &jsonschema.ForOptions{})
+	if err != nil {
+		return nil
+	}
+	if customize != nil {
+		customize(schema)
+	}
+	sanitizeSchema(schema)
+	return schema
+}
+
+// setPropEnum constrains a string property to the listed values.
+func setPropEnum(s *jsonschema.Schema, prop string, values ...any) {
+	if s == nil || s.Properties == nil {
+		return
+	}
+	if p, ok := s.Properties[prop]; ok && p != nil {
+		p.Enum = values
+	}
+}
+
+// setArrayPropEnum constrains the items of an array property to the listed values.
+func setArrayPropEnum(s *jsonschema.Schema, prop string, values ...any) {
+	if s == nil || s.Properties == nil {
+		return
+	}
+	if p, ok := s.Properties[prop]; ok && p != nil && p.Items != nil {
+		p.Items.Enum = values
+	}
+}
+
 // anyValueSchema accepts any JSON value, expressed in object form so strict
 // clients don't choke on the boolean shorthand `true`.
 func anyValueSchema() *jsonschema.Schema {

@@ -24,167 +24,204 @@ func written(result map[string]any, err error) (*WriteOutput, error) {
 }
 
 type SetPrivateWorkoutNoteInput struct {
-	WorkoutID int    `json:"workoutId"`
-	Note      string `json:"note"`
+	WorkoutID int    `json:"workoutId" jsonschema:"Workout ID."`
+	Note      string `json:"note" jsonschema:"Private note text. Pass an empty string to clear the existing note."`
 }
 
 type WorkoutCommentInput struct {
-	AthleteID int    `json:"athleteId"`
-	WorkoutID int    `json:"workoutId"`
-	Comment   string `json:"comment"`
+	AthleteID int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	WorkoutID int    `json:"workoutId" jsonschema:"Workout ID."`
+	Comment   string `json:"comment" jsonschema:"Comment text visible to both athlete and coach."`
 }
 
 type PairWorkoutsInput struct {
-	AthleteID          int `json:"athleteId"`
-	CompletedWorkoutID int `json:"completedWorkoutId"`
-	PlannedWorkoutID   int `json:"plannedWorkoutId"`
+	AthleteID          int `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	CompletedWorkoutID int `json:"completedWorkoutId" jsonschema:"ID of the completed workout."`
+	PlannedWorkoutID   int `json:"plannedWorkoutId" jsonschema:"ID of the planned workout."`
+}
+
+type UnpairWorkoutInput struct {
+	AthleteID int `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	WorkoutID int `json:"workoutId" jsonschema:"ID of the paired workout to split."`
 }
 
 type CopyWorkoutInput struct {
-	AthleteID int    `json:"athleteId"`
-	WorkoutID int    `json:"workoutId"`
-	Date      string `json:"date"`
-	Title     string `json:"title,omitempty"`
+	AthleteID int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	WorkoutID int    `json:"workoutId" jsonschema:"Source workout ID."`
+	Date      string `json:"date" jsonschema:"Target date in YYYY-MM-DD format."`
+	Title     string `json:"title,omitempty" jsonschema:"Optional replacement title for the copied workout."`
 }
 
 type ScheduleLibraryItemInput struct {
-	AthleteID int    `json:"athleteId"`
-	LibraryID int    `json:"libraryId"`
-	ItemID    int    `json:"itemId"`
-	Date      string `json:"date"`
+	AthleteID int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	LibraryID int    `json:"libraryId" jsonschema:"Workout library ID from get_libraries."`
+	ItemID    int    `json:"itemId" jsonschema:"Library item ID from get_libraries."`
+	Date      string `json:"date" jsonschema:"Target date in YYYY-MM-DD format."`
 }
 
 type ScheduleStrengthLibraryItemInput struct {
-	AthleteID  int    `json:"athleteId"`
-	ItemID     int    `json:"itemId"`
-	Date       string `json:"date"`
-	OrderOnDay int    `json:"orderOnDay,omitempty"`
+	AthleteID  int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	ItemID     int    `json:"itemId" jsonschema:"Strength library item ID from get_libraries (with includeStrength=true)."`
+	Date       string `json:"date" jsonschema:"Target date in YYYY-MM-DD format."`
+	OrderOnDay int    `json:"orderOnDay,omitempty" jsonschema:"Position among the day's workouts (default 1)."`
 }
 
 type CreateCalendarNoteInput struct {
-	AthleteID   int    `json:"athleteId"`
-	Date        string `json:"date"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
+	AthleteID   int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	Date        string `json:"date" jsonschema:"Note date in YYYY-MM-DD format."`
+	Title       string `json:"title" jsonschema:"Note title."`
+	Description string `json:"description,omitempty" jsonschema:"Optional note body."`
 }
 
 type UpdateCalendarNoteInput struct {
-	AthleteID   int     `json:"athleteId"`
-	NoteID      int     `json:"noteId"`
-	Title       *string `json:"title,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Date        *string `json:"date,omitempty"`
-	IsHidden    *bool   `json:"isHidden,omitempty"`
+	AthleteID   int     `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	NoteID      int     `json:"noteId" jsonschema:"Calendar note ID."`
+	Title       *string `json:"title,omitempty" jsonschema:"New title (omit to keep existing)."`
+	Description *string `json:"description,omitempty" jsonschema:"New description (omit to keep existing)."`
+	Date        *string `json:"date,omitempty" jsonschema:"New date in YYYY-MM-DD format (omit to keep existing)."`
+	IsHidden    *bool   `json:"isHidden,omitempty" jsonschema:"Hide or show the note (omit to keep existing)."`
 }
 
 type CalendarNoteCommentInput struct {
-	AthleteID int    `json:"athleteId"`
-	NoteID    int    `json:"noteId"`
-	Comment   string `json:"comment"`
+	AthleteID int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	NoteID    int    `json:"noteId" jsonschema:"Calendar note ID."`
+	Comment   string `json:"comment" jsonschema:"Comment text to append."`
 }
 
 type CreateAvailabilityInput struct {
-	AthleteID    int    `json:"athleteId"`
-	StartDate    string `json:"startDate"`
-	EndDate      string `json:"endDate"`
-	Limited      bool   `json:"limited,omitempty"`
-	SportTypeIDs []int  `json:"sportTypeIds,omitempty"`
-	Description  string `json:"description,omitempty"`
+	AthleteID    int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	StartDate    string `json:"startDate" jsonschema:"Start date inclusive in YYYY-MM-DD format."`
+	EndDate      string `json:"endDate" jsonschema:"End date inclusive in YYYY-MM-DD format."`
+	Limited      bool   `json:"limited,omitempty" jsonschema:"True for limited availability (some sports still possible); false for fully unavailable."`
+	SportTypeIDs []int  `json:"sportTypeIds,omitempty" jsonschema:"When limited=true, workout type IDs from get_workout_types that remain possible."`
+	Description  string `json:"description,omitempty" jsonschema:"Optional note describing the unavailability."`
 }
 
 type DeleteAvailabilityInput struct {
-	AthleteID      int `json:"athleteId"`
-	AvailabilityID int `json:"availabilityId"`
+	AthleteID      int `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	AvailabilityID int `json:"availabilityId" jsonschema:"Availability entry ID from get_calendar (with include: [availability])."`
 }
 
-type LogMetricsInput struct {
-	AthleteID  int      `json:"athleteId"`
-	Date       string   `json:"date"`
-	WeightKg   *float64 `json:"weightKg,omitempty"`
-	Pulse      *float64 `json:"pulse,omitempty"`
-	HRV        *float64 `json:"hrv,omitempty"`
-	SleepHours *float64 `json:"sleepHours,omitempty"`
-	SpO2       *float64 `json:"spo2,omitempty"`
-	Steps      *float64 `json:"steps,omitempty"`
-	RMR        *float64 `json:"rmr,omitempty"`
-	Injury     *float64 `json:"injury,omitempty"`
+type LogHealthMetricsInput struct {
+	AthleteID  int      `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	Date       string   `json:"date" jsonschema:"Date in YYYY-MM-DD format."`
+	WeightKg   *float64 `json:"weightKg,omitempty" jsonschema:"Body weight in kilograms."`
+	Pulse      *float64 `json:"pulse,omitempty" jsonschema:"Resting heart rate in bpm."`
+	HRV        *float64 `json:"hrv,omitempty" jsonschema:"Heart rate variability."`
+	SleepHours *float64 `json:"sleepHours,omitempty" jsonschema:"Sleep duration in hours."`
+	SpO2       *float64 `json:"spo2,omitempty" jsonschema:"Blood oxygen saturation percentage."`
+	Steps      *float64 `json:"steps,omitempty" jsonschema:"Daily step count."`
+	RMR        *float64 `json:"rmr,omitempty" jsonschema:"Resting metabolic rate in kcal."`
+	Injury     *float64 `json:"injury,omitempty" jsonschema:"Injury score (1-10)."`
 }
 
 type UpdateNutritionSettingsInput struct {
-	AthleteID       int `json:"athleteId"`
-	PlannedCalories int `json:"plannedCalories"`
+	AthleteID       int `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	PlannedCalories int `json:"plannedCalories" jsonschema:"Planned daily calories (0-20000)."`
 }
 
 // registerWriteTools registers the tools that change TrainingPeaks data.
 func (r *registrar) registerWriteTools() {
 	addWriteTool(r, "set_workout_private_note",
-		"Set the private note on a workout, replacing any existing note. An empty note clears it. Only the athlete sees it; for a comment the coach sees, use add_workout_comment. Requires workoutId and note",
+		"Set or clear the private note on a workout, replacing any existing note. Only the athlete sees it; use add_workout_comment for comments visible to the coach.",
 		true, true, func(ctx context.Context, in SetPrivateWorkoutNoteInput) (*WriteOutput, error) {
 			return written(r.client.Workouts.SetPrivateWorkoutNote(ctx, in.WorkoutID, in.Note))
 		})
 
 	addWriteTool(r, "add_workout_comment",
-		"Add a comment to a workout's comment thread, visible to athlete and coach. Each call posts a new comment, so repeating it posts a duplicate. Requires athleteId, workoutId and comment",
+		"Append a comment to a workout's comment thread (visible to athlete and coach). Repeating this call posts a duplicate comment.",
 		false, false, func(ctx context.Context, in WorkoutCommentInput) (*WriteOutput, error) {
-			return written(r.client.Workouts.AddComment(ctx, in.AthleteID, in.WorkoutID, in.Comment))
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Workouts.AddComment(ctx, athleteID, in.WorkoutID, in.Comment))
 		})
 
 	addWriteTool(r, "pair_workouts",
-		"Pair a completed workout with a planned workout on the calendar, merging them into one workout. This changes which workout IDs exist; re-read workouts afterwards. Requires athleteId, completedWorkoutId and plannedWorkoutId",
+		"Pair a completed workout with a planned workout on the calendar, merging them into one workout. Workout IDs change; re-read the calendar afterwards.",
 		true, false, func(ctx context.Context, in PairWorkoutsInput) (*WriteOutput, error) {
-			return written(r.client.Workouts.Pair(ctx, in.AthleteID, in.CompletedWorkoutID, in.PlannedWorkoutID))
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Workouts.Pair(ctx, athleteID, in.CompletedWorkoutID, in.PlannedWorkoutID))
 		})
 
 	addWriteTool(r, "unpair_workout",
-		"Split a paired workout back into a separate planned and completed workout. This changes which workout IDs exist; re-read workouts afterwards. Requires athleteId and workoutId",
-		true, false, func(ctx context.Context, in WorkoutIDInput) (*WriteOutput, error) {
-			return written(r.client.Workouts.Unpair(ctx, in.AthleteID, in.WorkoutID))
+		"Split a paired workout back into separate planned and completed workouts. Workout IDs change; re-read the calendar afterwards.",
+		true, false, func(ctx context.Context, in UnpairWorkoutInput) (*WriteOutput, error) {
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Workouts.Unpair(ctx, athleteID, in.WorkoutID))
 		})
 
 	addWriteTool(r, "copy_workout",
-		"Copy a workout's planned fields (sport, title, planned duration/distance/TSS/IF, description, coach comments, tags, interval structure) to a new planned workout on another date. Completed data is not copied. Each call creates a new workout. Requires athleteId, workoutId and date (YYYY-MM-DD). Optional title replaces the copied title",
+		"Copy a workout's planned fields (sport, title, planned duration/distance/TSS/IF, description, coach comments, tags, interval structure) to a new planned workout on another date. Completed data is never copied. Repeating creates another copy.",
 		false, false, func(ctx context.Context, in CopyWorkoutInput) (*WriteOutput, error) {
-			source, err := r.client.Workouts.Get(ctx, in.AthleteID, in.WorkoutID)
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
 			if err != nil {
 				return nil, err
 			}
-			payload, err := copyWorkoutPayload(source, in.AthleteID, in.Date, in.Title)
+			source, err := r.client.Workouts.Get(ctx, athleteID, in.WorkoutID)
 			if err != nil {
 				return nil, err
 			}
-			return written(r.client.Workouts.Create(ctx, in.AthleteID, payload))
+			payload, err := copyWorkoutPayload(source, athleteID, in.Date, in.Title)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Workouts.Create(ctx, athleteID, payload))
 		})
 
 	addWriteTool(r, "schedule_library_item",
-		"Put a workout library template on the calendar as a planned workout on a date, including its interval structure. Each call creates a new workout. Requires athleteId, libraryId and itemId (from get_libraries / get_library_items) and date (YYYY-MM-DD)",
+		"Schedule a workout library template on the calendar as a planned workout on a date, including its interval structure. Repeating creates a duplicate.",
 		false, false, func(ctx context.Context, in ScheduleLibraryItemInput) (*WriteOutput, error) {
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
 			item, err := r.client.Library.GetLibraryItem(ctx, in.LibraryID, in.ItemID)
 			if err != nil {
 				return nil, err
 			}
-			payload, err := libraryItemPayload(item, in.AthleteID, in.Date)
+			payload, err := libraryItemPayload(item, athleteID, in.Date)
 			if err != nil {
 				return nil, err
 			}
-			return written(r.client.Workouts.Create(ctx, in.AthleteID, payload))
+			return written(r.client.Workouts.Create(ctx, athleteID, payload))
 		})
 
 	addWriteTool(r, "schedule_strength_library_item",
-		"Put a strength workout template on the calendar as a planned strength workout on a date, and return the created workout. Each call creates a new workout. Requires athleteId, itemId (an id from get_strength_library_items) and date (YYYY-MM-DD). Optional orderOnDay (position among the day's workouts, default 1)",
+		"Schedule a strength workout template on the calendar on a date and return the created strength workout. Repeating creates a duplicate.",
 		false, false, func(ctx context.Context, in ScheduleStrengthLibraryItemInput) (*api.StrengthWorkoutDetail, error) {
-			return r.client.Strength.ScheduleLibraryItem(ctx, in.AthleteID, in.ItemID, in.Date, in.OrderOnDay)
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return r.client.Strength.ScheduleLibraryItem(ctx, athleteID, in.ItemID, in.Date, in.OrderOnDay)
 		})
 
 	addWriteTool(r, "create_calendar_note",
-		"Create a calendar note on a date. Each call creates a new note. Requires athleteId, date (YYYY-MM-DD) and title. Optional description",
+		"Create a new calendar note on a date. Repeating creates a duplicate.",
 		false, false, func(ctx context.Context, in CreateCalendarNoteInput) (*WriteOutput, error) {
-			return written(r.client.Calendar.CreateNote(ctx, in.AthleteID, in.Date, in.Title, in.Description))
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Calendar.CreateNote(ctx, athleteID, in.Date, in.Title, in.Description))
 		})
 
 	addWriteTool(r, "update_calendar_note",
-		"Change a calendar note's title, description, date (YYYY-MM-DD) or isHidden; fields left out keep their value. Requires athleteId, noteId and at least one field to change",
+		"Update a calendar note's title, description, date, or visibility; omitted fields keep their existing values.",
 		true, true, func(ctx context.Context, in UpdateCalendarNoteInput) (*WriteOutput, error) {
-			return written(r.client.Calendar.UpdateNote(ctx, in.AthleteID, in.NoteID, api.NoteChanges{
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Calendar.UpdateNote(ctx, athleteID, in.NoteID, api.NoteChanges{
 				Title:       in.Title,
 				Description: in.Description,
 				Date:        in.Date,
@@ -193,15 +230,23 @@ func (r *registrar) registerWriteTools() {
 		})
 
 	addWriteTool(r, "add_calendar_note_comment",
-		"Add a comment to a calendar note. Each call posts a new comment, so repeating it posts a duplicate. Requires athleteId, noteId and comment",
+		"Append a comment to a calendar note. Repeating posts a duplicate comment.",
 		false, false, func(ctx context.Context, in CalendarNoteCommentInput) (*WriteOutput, error) {
-			return written(r.client.Calendar.AddNoteComment(ctx, in.AthleteID, in.NoteID, in.Comment))
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Calendar.AddNoteComment(ctx, athleteID, in.NoteID, in.Comment))
 		})
 
 	addWriteTool(r, "create_availability",
-		"Mark the athlete unavailable from startDate to endDate (YYYY-MM-DD, inclusive). Set limited to true for limited availability, with sportTypeIds (workout type IDs from get_workout_types) listing the sports still possible. Optional description. Each call creates a new entry. Requires athleteId, startDate and endDate",
+		"Mark the athlete unavailable (or limited availability) across an inclusive date range. Repeating creates a duplicate entry.",
 		false, false, func(ctx context.Context, in CreateAvailabilityInput) (*WriteOutput, error) {
-			return written(r.client.Calendar.CreateAvailability(ctx, in.AthleteID, api.NewAvailability{
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Calendar.CreateAvailability(ctx, athleteID, api.NewAvailability{
 				StartDate:    in.StartDate,
 				EndDate:      in.EndDate,
 				Limited:      in.Limited,
@@ -211,15 +256,23 @@ func (r *registrar) registerWriteTools() {
 		})
 
 	addWriteTool(r, "delete_availability",
-		"Delete an availability entry. Cannot be undone. Requires athleteId and availabilityId (the id from get_availability)",
+		"Delete an availability entry permanently. Cannot be undone.",
 		true, true, func(ctx context.Context, in DeleteAvailabilityInput) (*WriteOutput, error) {
-			return written(nil, r.client.Calendar.DeleteAvailability(ctx, in.AthleteID, in.AvailabilityID))
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(nil, r.client.Calendar.DeleteAvailability(ctx, athleteID, in.AvailabilityID))
 		})
 
-	addWriteTool(r, "log_metrics",
-		"Log health metrics for a date: weightKg, pulse (bpm), hrv, sleepHours, spo2 (%), steps, rmr (kcal), injury (1-10). Give at least one. Each call adds entries, so repeating it logs duplicates. Requires athleteId and date (YYYY-MM-DD)",
-		false, false, func(ctx context.Context, in LogMetricsInput) (*WriteOutput, error) {
-			return written(r.client.Metrics.LogMetrics(ctx, in.AthleteID, in.Date, api.HealthMetrics{
+	addWriteTool(r, "log_health_metrics",
+		"Log daily health metrics (provide at least one metric). Repeating appends duplicate entries.",
+		false, false, func(ctx context.Context, in LogHealthMetricsInput) (*WriteOutput, error) {
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Metrics.LogMetrics(ctx, athleteID, in.Date, api.HealthMetrics{
 				WeightKg:   in.WeightKg,
 				Pulse:      in.Pulse,
 				HRV:        in.HRV,
@@ -232,9 +285,13 @@ func (r *registrar) registerWriteTools() {
 		})
 
 	addWriteTool(r, "update_nutrition_settings",
-		"Set the athlete's planned daily calories (0-20000), replacing the current value. Requires athleteId and plannedCalories",
+		"Set the athlete's planned daily calories (0-20000), replacing the current value.",
 		true, true, func(ctx context.Context, in UpdateNutritionSettingsInput) (*WriteOutput, error) {
-			return written(r.client.Settings.UpdateNutritionSettings(ctx, in.AthleteID, in.PlannedCalories))
+			athleteID, err := r.resolveAthleteID(ctx, in.AthleteID)
+			if err != nil {
+				return nil, err
+			}
+			return written(r.client.Settings.UpdateNutritionSettings(ctx, athleteID, in.PlannedCalories))
 		})
 }
 

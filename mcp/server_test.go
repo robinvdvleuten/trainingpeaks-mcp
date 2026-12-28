@@ -17,45 +17,22 @@ import (
 
 var readTools = []string{
 	"get_profile",
-	"get_workout_types",
-	"get_availability",
-	"get_calendar_notes",
-	"get_atp",
-	"get_calendar_note",
-	"get_calendar_note_comments",
-	"get_workouts",
+	"get_calendar",
 	"get_workout",
-	"get_workout_comments",
-	"get_workout_details",
-	"get_workout_detail_data",
-	"get_workout_analysis",
-	"get_workout_private_note",
-	"get_strength_workouts",
-	"get_strength_workout",
-	"get_strength_workout_summary",
-	"get_strength_library_items",
-	"search_strength_exercises",
-	"get_performance_data",
 	"get_weekly_summary",
-	"get_metrics",
-	"get_nutrition",
+	"get_performance",
 	"get_peaks",
-	"get_all_peaks",
-	"get_workout_personal_records",
-	"get_equipment",
+	"get_health_metrics",
 	"get_events",
-	"get_focus_event",
-	"get_next_planned_event",
+	"get_equipment",
 	"get_settings",
-	"get_pool_length_settings",
 	"get_zone_methods",
+	"get_workout_types",
+	"get_calendar_note",
 	"get_libraries",
-	"get_library_items",
-	"get_library_item",
+	"search_strength_exercises",
 	"get_training_plans",
-	"get_training_plan",
-	"get_groups",
-	"get_group_athletes",
+	"get_coach_groups",
 }
 
 // writeTools maps each tool that changes data to its {destructive, idempotent} hints.
@@ -72,7 +49,7 @@ var writeTools = map[string][2]bool{
 	"add_calendar_note_comment":      {false, false},
 	"create_availability":            {false, false},
 	"delete_availability":            {true, true},
-	"log_metrics":                    {false, false},
+	"log_health_metrics":             {false, false},
 	"update_nutrition_settings":      {true, true},
 }
 
@@ -94,7 +71,7 @@ func listTools(t *testing.T, server *mcpsdk.Server) map[string]*mcpsdk.Tool {
 	return tools
 }
 
-func TestNewServerRegistersEndpointAlignedTools(t *testing.T) {
+func TestNewServerRegistersConsolidatedTools(t *testing.T) {
 	t.Parallel()
 	apiClient := api.NewClient(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token"}))
 	tools := listTools(t, NewServer(apiClient))
@@ -164,8 +141,6 @@ func TestToolSchemasHaveNoBooleanSubschemas(t *testing.T) {
 			t.Errorf("tool %q has boolean subschema at %s", tool, path)
 		case map[string]any:
 			for k, sub := range vv {
-				// The boolean form of additionalProperties is accepted by
-				// claude's validator; only property/item subschemas are not.
 				if k == "additionalProperties" {
 					if _, isBool := sub.(bool); isBool {
 						continue
@@ -191,6 +166,26 @@ func TestToolSchemasHaveNoBooleanSubschemas(t *testing.T) {
 			}
 			walk(t, tool.Name, name, decoded)
 		}
+	}
+}
+
+// TestInputSchemasHaveFieldDescriptionsAndEnums verifies that rich per-field
+// descriptions and enum constraints are emitted in tool input schemas.
+func TestInputSchemasHaveFieldDescriptionsAndEnums(t *testing.T) {
+	t.Parallel()
+	apiClient := api.NewClient(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token"}))
+	tools := listTools(t, NewServer(apiClient))
+
+	raw, err := json.Marshal(tools["get_peaks"].InputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	if !strings.Contains(s, `"Bike"`) || !strings.Contains(s, `"Run"`) {
+		t.Errorf("get_peaks inputSchema missing sport enum: %s", s)
+	}
+	if !strings.Contains(s, `"description"`) {
+		t.Errorf("get_peaks inputSchema missing per-field descriptions: %s", s)
 	}
 }
 

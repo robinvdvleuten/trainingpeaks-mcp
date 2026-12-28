@@ -11,8 +11,8 @@ import (
 )
 
 type WeeklySummaryInput struct {
-	AthleteID int    `json:"athleteId"`
-	WeekOf    string `json:"weekOf,omitempty"`
+	AthleteID int    `json:"athleteId,omitempty" jsonschema:"Athlete ID. Optional — defaults to the signed-in athlete."`
+	WeekOf    string `json:"weekOf,omitempty" jsonschema:"Any date (YYYY-MM-DD) within the target Monday-Sunday week. Defaults to today."`
 }
 
 type WeekRange struct {
@@ -35,8 +35,8 @@ type WeeklySummaryOutput struct {
 }
 
 // weeklySummary combines the week's workouts with end-of-week fitness.
-func weeklySummary(ctx context.Context, client *api.Client, input WeeklySummaryInput, now func() time.Time) (*WeeklySummaryOutput, error) {
-	startDate, endDate, err := weeklySummaryDateRange(input.WeekOf, now)
+func weeklySummary(ctx context.Context, client *api.Client, athleteID int, weekOf string, now func() time.Time) (*WeeklySummaryOutput, error) {
+	startDate, endDate, err := weeklySummaryDateRange(weekOf, now)
 	if err != nil {
 		return nil, err
 	}
@@ -46,12 +46,12 @@ func weeklySummary(ctx context.Context, client *api.Client, input WeeklySummaryI
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		var err error
-		workouts, err = client.Workouts.List(gctx, input.AthleteID, startDate, endDate)
+		workouts, err = client.Workouts.List(gctx, athleteID, startDate, endDate)
 		return err
 	})
 	g.Go(func() error {
 		var err error
-		performance, err = client.Performance.GetData(gctx, input.AthleteID, startDate, endDate, nil)
+		performance, err = client.Performance.GetData(gctx, athleteID, startDate, endDate, nil)
 		return err
 	})
 	if err := g.Wait(); err != nil {

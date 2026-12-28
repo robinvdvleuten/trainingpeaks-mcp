@@ -13,7 +13,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func TestGetAllPeaksLimitsEachType(t *testing.T) {
+func TestGetPeaksAllTypesLimitsEachType(t *testing.T) {
 	t.Parallel()
 	// Keys and the zero-based rank are from a real reply; ranks 0 and 1 tie.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -30,7 +30,7 @@ func TestGetAllPeaksLimitsEachType(t *testing.T) {
 
 	for limit, perType := range map[int]int{0: 3, 1: 1, 2: 2} {
 		result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
-			Name:      "get_all_peaks",
+			Name:      "get_peaks",
 			Arguments: map[string]any{"athleteId": 456, "sport": "Bike", "limit": limit},
 		})
 		if err != nil || result.IsError {
