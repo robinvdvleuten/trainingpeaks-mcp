@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/robinvdvleuten/trainingpeaks-mcp/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* **mcp:** add CRUD write tools for workouts, zones, events, and gear ([9ab163c](https://github.com/robinvdvleuten/trainingpeaks-mcp/commit/9ab163cd29103292be283923a306b6a488b25a30))
+
 ## [0.3.0](https://github.com/robinvdvleuten/trainingpeaks-mcp/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
