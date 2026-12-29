@@ -2,6 +2,8 @@
 
 An [MCP](https://modelcontextprotocol.io/) server that exposes TrainingPeaks fitness data to AI assistants. Access your workouts, performance metrics (CTL/ATL/TSB), peaks/PRs, equipment, events, strength workouts, and settings through natural language.
 
+> **Note:** This is an unofficial community project built against TrainingPeaks' undocumented web API and is not affiliated with or endorsed by TrainingPeaks / Peaksware. Upstream API changes may occasionally break endpoints.
+
 ## Features
 
 - **Task-oriented MCP tools** with optional `athleteId` (defaults to the signed-in athlete, overridable for coaches) and progressive detail flags (`--read-only` removes all write tools)
