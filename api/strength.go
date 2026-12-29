@@ -2,7 +2,11 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -123,6 +127,419 @@ func (s *StrengthService) ScheduleLibraryItem(ctx context.Context, athleteID, it
 		return nil, err
 	}
 	return &envelope.Data, nil
+}
+
+// StrengthBlockInput describes a block when creating or updating a strength workout.
+type StrengthBlockInput struct {
+	Type      string                  `json:"type,omitempty" jsonschema:"Block type: WarmUp, SingleExercise (default), Superset, Circuit, or CoolDown."`
+	Title     string                  `json:"title,omitempty" jsonschema:"Optional block title."`
+	Notes     string                  `json:"notes,omitempty" jsonschema:"Optional coach notes for the block."`
+	Exercises []StrengthExerciseInput `json:"exercises" jsonschema:"Ordered exercises in this block."`
+}
+
+// StrengthExerciseInput describes one exercise and its sets in a strength block.
+type StrengthExerciseInput struct {
+	ID    string           `json:"id" jsonschema:"Exercise ID from search_strength_exercises."`
+	Notes string           `json:"notes,omitempty" jsonschema:"Optional coach notes for this exercise."`
+	Sets  []map[string]any `json:"sets" jsonschema:"Ordered sets; each set maps parameter name (e.g. Reps, WeightKg, WeightLb, Duration, RPE) to value."`
+}
+
+// NewStrengthWorkout holds fields for creating a structured strength workout.
+type NewStrengthWorkout struct {
+	Date         string
+	Title        string
+	Blocks       []StrengthBlockInput
+	Instructions string
+}
+
+// StrengthWorkoutChanges holds fields for updating an existing strength workout.
+type StrengthWorkoutChanges struct {
+	Blocks       []StrengthBlockInput
+	Title        *string
+	Instructions *string
+	Mode         string // "replace" (default) or "append"
+	MarkComplete bool
+}
+
+var (
+	strengthIntegerParams = map[string]bool{
+		"Reps": true, "RepsPerSide": true, "Cals": true,
+	}
+	strengthKnownParams = map[string]bool{
+		"Reps": true, "RepsPerSide": true, "Cals": true,
+		"WeightKg": true, "WeightLb": true, "WeightPerSideKg": true, "WeightPerSideLb": true,
+		"WeightPercentage": true, "Duration": true, "DistanceMeters": true, "DistanceKm": true,
+		"DistanceFt": true, "DistanceYd": true, "DistanceMiles": true, "HeightCm": true,
+		"HeightM": true, "HeightIn": true, "HeightFt": true, "RPE": true, "Watts": true,
+		"VelocityMetersPerSec": true,
+	}
+	strengthBlockTypes = map[string]bool{
+		"WarmUp": true, "SingleExercise": true, "Superset": true, "Circuit": true, "CoolDown": true,
+	}
+	strengthEqualSetBlocks = map[string]bool{
+		"Superset": true, "Circuit": true,
+	}
+)
+
+func strengthInputFormat(param string) string {
+	if strengthIntegerParams[param] {
+		return "Integer"
+	}
+	return "Decimal"
+}
+
+func newUUID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func (s *StrengthService) exerciseIndex(ctx context.Context) (map[string]string, error) {
+	exercises, err := s.ListExercises(ctx)
+	if err != nil {
+		return nil, err
+	}
+	index := make(map[string]string, len(exercises))
+	for _, ex := range exercises {
+		index[ex.ID] = ex.Title
+	}
+	return index, nil
+}
+
+func validateStrengthBlocks(blocks []StrengthBlockInput, catalogue map[string]string) error {
+	if len(blocks) == 0 {
+		return fmt.Errorf("api: at least one block with one exercise is required")
+	}
+	for bi, b := range blocks {
+		btype := b.Type
+		if btype == "" {
+			btype = "SingleExercise"
+		}
+		if !strengthBlockTypes[btype] {
+			return fmt.Errorf("api: block[%d].type %q is invalid", bi, btype)
+		}
+		if len(b.Exercises) == 0 {
+			return fmt.Errorf("api: block[%d] (%s) has no exercises", bi, btype)
+		}
+		expectedSets := -1
+		for ei, ex := range b.Exercises {
+			eid := strings.TrimSpace(ex.ID)
+			if _, ok := catalogue[eid]; !ok {
+				return fmt.Errorf("api: block[%d].exercises[%d] id %q not in exercise library", bi, ei, eid)
+			}
+			if len(ex.Sets) == 0 {
+				return fmt.Errorf("api: block[%d].exercises[%d] has no sets", bi, ei)
+			}
+			if strengthEqualSetBlocks[btype] {
+				if expectedSets == -1 {
+					expectedSets = len(ex.Sets)
+				} else if len(ex.Sets) != expectedSets {
+					return fmt.Errorf("api: block[%d] (%s) requires equal set counts across exercises", bi, btype)
+				}
+			}
+			for si, set := range ex.Sets {
+				if len(set) == 0 {
+					return fmt.Errorf("api: block[%d].exercises[%d].sets[%d] must not be empty", bi, ei, si)
+				}
+				for p := range set {
+					if !strengthKnownParams[p] {
+						return fmt.Errorf("api: block[%d].exercises[%d].sets[%d] unknown parameter %q", bi, ei, si, p)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func buildStrengthBlocks(blocks []StrengthBlockInput, catalogue map[string]string) ([]any, int) {
+	out := make([]any, 0, len(blocks))
+	totalSets := 0
+	for _, b := range blocks {
+		btype := b.Type
+		if btype == "" {
+			btype = "SingleExercise"
+		}
+		prescs := make([]any, 0, len(b.Exercises))
+		for _, ex := range b.Exercises {
+			eid := strings.TrimSpace(ex.ID)
+			title := catalogue[eid]
+			seen := make(map[string]bool)
+			var cols []string
+			setsOut := make([]any, 0, len(ex.Sets))
+			for _, set := range ex.Sets {
+				keys := slices.Sorted(maps.Keys(set))
+				vals := make([]any, 0, len(keys))
+				for _, p := range keys {
+					if !seen[p] {
+						seen[p] = true
+						cols = append(cols, p)
+					}
+					vals = append(vals, map[string]any{
+						"id":              newUUID(),
+						"parameter":       p,
+						"prescribedValue": fmt.Sprint(set[p]),
+						"executedValue":   nil,
+						"inputFormat":     strengthInputFormat(p),
+					})
+				}
+				setsOut = append(setsOut, map[string]any{
+					"id":              newUUID(),
+					"parameterValues": vals,
+				})
+			}
+			totalSets += len(setsOut)
+			paramsOut := make([]any, 0, len(cols))
+			for _, p := range cols {
+				paramsOut = append(paramsOut, map[string]any{
+					"parameter":   p,
+					"inputFormat": strengthInputFormat(p),
+				})
+			}
+			var notes any
+			if ex.Notes != "" {
+				notes = ex.Notes
+			}
+			prescs = append(prescs, map[string]any{
+				"id":                 newUUID(),
+				"exercise":           map[string]any{"id": eid, "title": title, "parameters": []any{}},
+				"parameters":         paramsOut,
+				"sets":               setsOut,
+				"coachNotes":         notes,
+				"setSummaryTemplate": nil,
+			})
+		}
+		var bTitle, bNotes any
+		if b.Title != "" {
+			bTitle = b.Title
+		}
+		if b.Notes != "" {
+			bNotes = b.Notes
+		}
+		out = append(out, map[string]any{
+			"id":            newUUID(),
+			"blockType":     btype,
+			"title":         bTitle,
+			"coachNotes":    bNotes,
+			"prescriptions": prescs,
+		})
+	}
+	return out, totalSets
+}
+
+func recountStrengthSnapshot(blocks []any) map[string]int {
+	var totalSets, completedSets, totalPres, completedPres, completedBlocks int
+	for _, rawB := range blocks {
+		b, ok := rawB.(map[string]any)
+		if !ok {
+			continue
+		}
+		prescs, _ := b["prescriptions"].([]any)
+		totalPres += len(prescs)
+		var blockSets, blockDone int
+		for _, rawP := range prescs {
+			p, ok := rawP.(map[string]any)
+			if !ok {
+				continue
+			}
+			sets, _ := p["sets"].([]any)
+			done := 0
+			for _, rawS := range sets {
+				s, ok := rawS.(map[string]any)
+				if ok {
+					if c, _ := s["isComplete"].(bool); c {
+						done++
+					}
+				}
+			}
+			totalSets += len(sets)
+			completedSets += done
+			blockSets += len(sets)
+			blockDone += done
+			if len(sets) > 0 && done == len(sets) {
+				completedPres++
+			}
+		}
+		if blockSets > 0 && blockDone == blockSets {
+			completedBlocks++
+		}
+	}
+	return map[string]int{
+		"totalBlocks":            len(blocks),
+		"completedBlocks":        completedBlocks,
+		"totalSets":              totalSets,
+		"completedSets":          completedSets,
+		"totalPrescriptions":     totalPres,
+		"completedPrescriptions": completedPres,
+	}
+}
+
+func markStrengthBlocksComplete(blocks []any) {
+	for _, rawB := range blocks {
+		b, ok := rawB.(map[string]any)
+		if !ok {
+			continue
+		}
+		b["isComplete"] = true
+		prescs, _ := b["prescriptions"].([]any)
+		for _, rawP := range prescs {
+			p, ok := rawP.(map[string]any)
+			if !ok {
+				continue
+			}
+			sets, _ := p["sets"].([]any)
+			for _, rawS := range sets {
+				s, ok := rawS.(map[string]any)
+				if !ok {
+					continue
+				}
+				s["isComplete"] = true
+				pvs, _ := s["parameterValues"].([]any)
+				for _, rawPV := range pvs {
+					pv, ok := rawPV.(map[string]any)
+					if !ok {
+						continue
+					}
+					if pv["executedValue"] == nil {
+						pv["executedValue"] = pv["prescribedValue"]
+					}
+				}
+			}
+		}
+	}
+}
+
+// Create creates a structured strength workout on the athlete's calendar.
+// POST /rx/activity/v1/workouts/save
+func (s *StrengthService) Create(ctx context.Context, athleteID int, w NewStrengthWorkout) (*StrengthWorkoutDetail, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	if err := validateDateRange(w.Date, w.Date); err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(w.Title)
+	if title == "" {
+		return nil, fmt.Errorf("api: title must not be empty")
+	}
+	catalogue, err := s.exerciseIndex(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateStrengthBlocks(w.Blocks, catalogue); err != nil {
+		return nil, err
+	}
+	blocksOut, totalSets := buildStrengthBlocks(w.Blocks, catalogue)
+	var instructions any
+	if w.Instructions != "" {
+		instructions = w.Instructions
+	}
+	body := map[string]any{
+		"id":             newUUID(),
+		"workoutType":    "StructuredStrength",
+		"calendarId":     athleteID,
+		"title":          title,
+		"prescribedDate": w.Date,
+		"instructions":   instructions,
+		"blocks":         blocksOut,
+		"snapshot": map[string]int{
+			"totalBlocks":     len(blocksOut),
+			"completedBlocks": 0,
+			"totalSets":       totalSets,
+			"completedSets":   0,
+		},
+	}
+	var envelope struct {
+		Data StrengthWorkoutDetail `json:"data"`
+	}
+	if err := s.client.doPeaksware(ctx, "POST", "/rx/activity/v1/workouts/save", body, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope.Data, nil
+}
+
+// Update modifies an existing strength workout in place via full-document
+// round-trip to preserve device-synced load/FIT data.
+// GET /rx/activity/v1/workouts/{workoutId} + POST /rx/activity/v1/workouts/save
+func (s *StrengthService) Update(ctx context.Context, workoutID int, changes StrengthWorkoutChanges) (*StrengthWorkoutDetail, error) {
+	if workoutID <= 0 {
+		return nil, fmt.Errorf("api: workoutId must be positive")
+	}
+	mode := changes.Mode
+	if mode == "" {
+		mode = "replace"
+	}
+	if mode != "replace" && mode != "append" {
+		return nil, fmt.Errorf("api: mode must be 'replace' or 'append', got %q", mode)
+	}
+	if len(changes.Blocks) == 0 && changes.Title == nil && changes.Instructions == nil && !changes.MarkComplete {
+		return nil, fmt.Errorf("api: provide at least one of blocks, title, instructions, or markComplete")
+	}
+
+	var newBlocks []any
+	if len(changes.Blocks) > 0 {
+		catalogue, err := s.exerciseIndex(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateStrengthBlocks(changes.Blocks, catalogue); err != nil {
+			return nil, err
+		}
+		built, _ := buildStrengthBlocks(changes.Blocks, catalogue)
+		newBlocks = built
+	}
+
+	var getEnv struct {
+		Data map[string]any `json:"data"`
+	}
+	endpoint := fmt.Sprintf("/rx/activity/v1/workouts/%d", workoutID)
+	if err := s.client.doPeaksware(ctx, "GET", endpoint, nil, &getEnv); err != nil {
+		return nil, err
+	}
+	if getEnv.Data == nil {
+		return nil, &Error{StatusCode: 404, Message: fmt.Sprintf("strength workout %d not found", workoutID)}
+	}
+	doc := getEnv.Data
+
+	if len(newBlocks) > 0 {
+		if mode == "append" {
+			existing, _ := doc["blocks"].([]any)
+			doc["blocks"] = append(existing, newBlocks...)
+		} else {
+			doc["blocks"] = newBlocks
+		}
+	}
+	if changes.Title != nil {
+		doc["title"] = strings.TrimSpace(*changes.Title)
+	}
+	if changes.Instructions != nil {
+		doc["instructions"] = *changes.Instructions
+	}
+	blocksSlice, _ := doc["blocks"].([]any)
+	if changes.MarkComplete {
+		markStrengthBlocksComplete(blocksSlice)
+	}
+	doc["snapshot"] = recountStrengthSnapshot(blocksSlice)
+
+	var saveEnv struct {
+		Data StrengthWorkoutDetail `json:"data"`
+	}
+	if err := s.client.doPeaksware(ctx, "POST", "/rx/activity/v1/workouts/save", doc, &saveEnv); err != nil {
+		return nil, err
+	}
+	return &saveEnv.Data, nil
+}
+
+// Delete permanently deletes a strength workout.
+// DELETE /rx/activity/v1/workouts/{workoutId}
+func (s *StrengthService) Delete(ctx context.Context, workoutID int) error {
+	if workoutID <= 0 {
+		return fmt.Errorf("api: workoutId must be positive")
+	}
+	endpoint := fmt.Sprintf("/rx/activity/v1/workouts/%d", workoutID)
+	return s.client.doPeaksware(ctx, "DELETE", endpoint, nil, nil)
 }
 
 // StrengthLibraryExercise is one entry in the strength builder's exercise library.

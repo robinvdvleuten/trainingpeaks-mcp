@@ -225,6 +225,19 @@ func (s *CalendarService) UpdateNote(ctx context.Context, athleteID, noteID int,
 	return resp, nil
 }
 
+// DeleteNote permanently deletes a calendar note.
+// DELETE /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}
+func (s *CalendarService) DeleteNote(ctx context.Context, athleteID, noteID int) error {
+	if err := validateAthleteID(athleteID); err != nil {
+		return err
+	}
+	if noteID <= 0 {
+		return fmt.Errorf("api: noteId must be positive")
+	}
+	endpoint := fmt.Sprintf("/fitness/v1/athletes/%d/calendarNote/%d", athleteID, noteID)
+	return s.client.do(ctx, "DELETE", endpoint, nil, nil)
+}
+
 // AddNoteComment appends a comment to a calendar note. TrainingPeaks uses PUT
 // here even though each call adds a comment.
 // PUT /fitness/v1/athletes/{athleteId}/calendarNote/{noteId}/comment

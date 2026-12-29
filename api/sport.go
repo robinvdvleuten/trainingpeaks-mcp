@@ -1,5 +1,7 @@
 package api
 
+import "strings"
+
 // workoutTypeValueToSport maps a TrainingPeaks base-sport id
 // (workoutTypeValueId) to a human-readable sport name.
 //
@@ -37,4 +39,30 @@ func sportFromTypeValue(valueID *int) *string {
 		return nil
 	}
 	return &name
+}
+
+// sportNameToTypeValue maps lowercase sport names to their TrainingPeaks
+// workoutTypeValueId (which equals workoutTypeFamilyId for base sports).
+var sportNameToTypeValue = map[string]int{
+	"swim":       1,
+	"bike":       2,
+	"run":        3,
+	"brick":      4,
+	"crosstrain": 5,
+	"race":       6,
+	"dayoff":     7,
+	"mtnbike":    8,
+	"strength":   9,
+	"custom":     10,
+	"xcski":      11,
+	"rowing":     12,
+	"walk":       13,
+	"other":      100,
+}
+
+// SportTypeID resolves a case-insensitive sport name (e.g. "Bike", "Run")
+// to its TrainingPeaks base sport ID (workoutTypeFamilyId / workoutTypeValueId).
+func SportTypeID(sport string) (int, bool) {
+	id, ok := sportNameToTypeValue[strings.ToLower(strings.TrimSpace(sport))]
+	return id, ok
 }

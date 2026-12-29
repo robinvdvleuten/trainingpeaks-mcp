@@ -72,3 +72,44 @@ func TestLibraryItemPayload(t *testing.T) {
 		t.Errorf("payload = %v, want %v", got, want)
 	}
 }
+
+func TestCreateWorkoutPayload(t *testing.T) {
+	t.Parallel()
+	dur := 90.0
+	dist := 15.0
+	tss := 75.0
+	got, err := createWorkoutPayload(456, CreateWorkoutInput{
+		Date:            "2030-05-10T07:30:00",
+		Sport:           "Run",
+		Title:           "Tempo Run",
+		DurationMinutes: &dur,
+		DistanceKm:      &dist,
+		TSSPlanned:      &tss,
+		Description:     "Warm up + 30m tempo",
+		Structure:       map[string]any{"structure": []any{}},
+	})
+	if err != nil {
+		t.Fatalf("createWorkoutPayload returned error: %v", err)
+	}
+	if got["workoutDay"] != "2030-05-10T00:00:00" {
+		t.Errorf("workoutDay = %v, want 2030-05-10T00:00:00", got["workoutDay"])
+	}
+	if got["startTimePlanned"] != "2030-05-10T07:30:00" {
+		t.Errorf("startTimePlanned = %v, want 2030-05-10T07:30:00", got["startTimePlanned"])
+	}
+	if got["workoutTypeValueId"] != 3 || got["workoutTypeFamilyId"] != 3 {
+		t.Errorf("sport ids = (%v, %v), want (3, 3)", got["workoutTypeFamilyId"], got["workoutTypeValueId"])
+	}
+	if got["totalTimePlanned"] != 1.5 {
+		t.Errorf("totalTimePlanned = %v, want 1.5", got["totalTimePlanned"])
+	}
+	if got["distancePlanned"] != 15000.0 {
+		t.Errorf("distancePlanned = %v, want 15000", got["distancePlanned"])
+	}
+	if got["structure"] != `{"structure":[]}` {
+		t.Errorf("structure = %v, want JSON string", got["structure"])
+	}
+	if _, err := createWorkoutPayload(456, CreateWorkoutInput{Date: "2030-05-10", Sport: "Quidditch", Title: "Bad"}); err == nil {
+		t.Error("unknown sport: expected error")
+	}
+}

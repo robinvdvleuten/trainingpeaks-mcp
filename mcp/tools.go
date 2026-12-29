@@ -243,12 +243,14 @@ type ExercisesOutput struct {
 }
 
 type TrainingPlansInput struct {
-	PlanID int `json:"planId,omitempty" jsonschema:"Training plan ID. Omit to list all plans; set to fetch one plan's weekly breakdown and applications."`
+	PlanID          int  `json:"planId,omitempty" jsonschema:"Training plan ID. Omit to list all plans; set to fetch one plan's weekly breakdown and applications."`
+	IncludeWorkouts bool `json:"includeWorkouts,omitempty" jsonschema:"When planId is set, also include all workouts scheduled inside the plan."`
 }
 
 type TrainingPlansOutput struct {
-	Plans []map[string]any `json:"plans,omitempty"`
-	Plan  map[string]any   `json:"plan,omitempty"`
+	Plans    []map[string]any `json:"plans,omitempty"`
+	Plan     map[string]any   `json:"plan,omitempty"`
+	Workouts []map[string]any `json:"workouts,omitempty"`
 }
 
 type CoachGroupsInput struct {
@@ -802,7 +804,7 @@ func (r *registrar) registerReadTools() {
 		})
 
 	addTool(r, "get_training_plans",
-		"Get training plans the user owns, bought, or was shared. Omit planId to list all plans; pass planId for weekly duration/distance breakdowns and applications.",
+		"Get training plans the user owns, bought, or was shared. Omit planId to list all plans; pass planId for weekly duration/distance breakdowns and applications (set includeWorkouts=true to also list the plan's workouts).",
 		func(ctx context.Context, in TrainingPlansInput) (*TrainingPlansOutput, error) {
 			out := &TrainingPlansOutput{}
 			if in.PlanID > 0 {
@@ -811,6 +813,13 @@ func (r *registrar) registerReadTools() {
 					return nil, err
 				}
 				out.Plan = plan
+				if in.IncludeWorkouts {
+					_, workouts, err := r.client.Plans.GetWorkouts(ctx, in.PlanID)
+					if err != nil {
+						return nil, err
+					}
+					out.Workouts = workouts
+				}
 				return out, nil
 			}
 			plans, err := r.client.Plans.List(ctx)

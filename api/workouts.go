@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // WorkoutsService handles workout operations.
@@ -161,6 +164,192 @@ func (s *WorkoutsService) Create(ctx context.Context, athleteID int, payload map
 	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts", athleteID)
 	err := s.client.do(ctx, "POST", endpoint, payload, &resp)
 	return resp, err
+}
+
+// WorkoutChanges holds fields to modify on an existing workout; nil fields are kept.
+type WorkoutChanges struct {
+	Sport           *string
+	SubTypeID       *int
+	Title           *string
+	Description     *string
+	Date            *string // YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS
+	DurationMinutes *float64
+	DistanceKm      *float64
+	TSSPlanned      *float64
+	Tags            *string
+	AthleteComment  *string
+	CoachComment    *string
+	Feeling         *int
+	RPE             *int
+	IsHidden        *bool
+	Structure       map[string]any // native TP structured workout; serialized to JSON string
+}
+
+// Update changes fields of an existing workout. TrainingPeaks replaces the
+// full workout object on PUT, so the workout is fetched as a raw map, merged,
+// and PUT back.
+// GET + PUT /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
+func (s *WorkoutsService) Update(ctx context.Context, athleteID, workoutID int, changes WorkoutChanges) (map[string]any, error) {
+	if err := validateAthleteID(athleteID); err != nil {
+		return nil, err
+	}
+	if workoutID <= 0 {
+		return nil, fmt.Errorf("api: workoutId must be positive")
+	}
+
+	var sportID int
+	if changes.Sport != nil {
+		id, ok := SportTypeID(*changes.Sport)
+		if !ok {
+			return nil, fmt.Errorf("api: unknown sport %q", *changes.Sport)
+		}
+		sportID = id
+	}
+
+	var workoutDay, startTimePlanned string
+	var hasDateTime bool
+	if changes.Date != nil {
+		d, st, dt, err := parseWorkoutDate(*changes.Date)
+		if err != nil {
+			return nil, err
+		}
+		workoutDay, startTimePlanned, hasDateTime = d, st, dt
+	}
+
+	var encodedStructure string
+	if changes.Structure != nil {
+		b, err := json.Marshal(changes.Structure)
+		if err != nil {
+			return nil, fmt.Errorf("api: encode structure: %w", err)
+		}
+		encodedStructure = string(b)
+	}
+
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
+	var existing map[string]any
+	if err := s.client.do(ctx, "GET", endpoint, nil, &existing); err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, &Error{StatusCode: 404, Message: fmt.Sprintf("workout %d not found", workoutID)}
+	}
+
+	if changes.Sport != nil {
+		existing["workoutTypeFamilyId"] = sportID
+		existing["workoutTypeValueId"] = sportID
+	}
+	if changes.SubTypeID != nil {
+		existing["workoutSubTypeId"] = *changes.SubTypeID
+	}
+	if changes.Title != nil {
+		existing["title"] = *changes.Title
+	}
+	if changes.Description != nil {
+		existing["description"] = *changes.Description
+	}
+	if changes.Date != nil {
+		existing["workoutDay"] = workoutDay
+		if hasDateTime {
+			existing["startTimePlanned"] = startTimePlanned
+		} else if prev, ok := existing["startTimePlanned"].(string); ok && len(prev) >= len(time.DateOnly) {
+			existing["startTimePlanned"] = workoutDay[:len(time.DateOnly)] + prev[len(time.DateOnly):]
+		}
+	}
+	if changes.DurationMinutes != nil {
+		existing["totalTimePlanned"] = *changes.DurationMinutes / 60.0
+	}
+	if changes.DistanceKm != nil {
+		existing["distancePlanned"] = *changes.DistanceKm * 1000.0
+	}
+	if changes.TSSPlanned != nil {
+		existing["tssPlanned"] = *changes.TSSPlanned
+	}
+	if changes.Tags != nil {
+		existing["userTags"] = *changes.Tags
+	}
+	if changes.AthleteComment != nil {
+		existing["athleteComments"] = *changes.AthleteComment
+	}
+	if changes.CoachComment != nil {
+		existing["coachComments"] = *changes.CoachComment
+	}
+	if changes.Feeling != nil {
+		existing["feeling"] = *changes.Feeling
+	}
+	if changes.RPE != nil {
+		existing["rpe"] = *changes.RPE
+	}
+	if changes.IsHidden != nil {
+		existing["isHidden"] = *changes.IsHidden
+	}
+	if changes.Structure != nil {
+		existing["structure"] = encodedStructure
+	}
+
+	var resp map[string]any
+	if err := s.client.do(ctx, "PUT", endpoint, existing, &resp); err != nil {
+		return nil, err
+	}
+	if resp == nil {
+		resp = existing
+	}
+	return resp, nil
+}
+
+// Delete permanently deletes a workout.
+// DELETE /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
+func (s *WorkoutsService) Delete(ctx context.Context, athleteID, workoutID int) error {
+	if err := validateAthleteID(athleteID); err != nil {
+		return err
+	}
+	if workoutID <= 0 {
+		return fmt.Errorf("api: workoutId must be positive")
+	}
+	endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, workoutID)
+	return s.client.do(ctx, "DELETE", endpoint, nil, nil)
+}
+
+// Reorder updates orderOnDay (0..N-1) for the given workouts in parallel.
+// GET + PUT /fitness/v6/athletes/{athleteId}/workouts/{workoutId}
+func (s *WorkoutsService) Reorder(ctx context.Context, athleteID int, workoutIDs []int) error {
+	if err := validateAthleteID(athleteID); err != nil {
+		return err
+	}
+	if len(workoutIDs) == 0 {
+		return fmt.Errorf("api: workoutIds must not be empty")
+	}
+	g, gctx := errgroup.WithContext(ctx)
+	for idx, wid := range workoutIDs {
+		g.Go(func() error {
+			if wid <= 0 {
+				return fmt.Errorf("api: workoutId %d must be positive", wid)
+			}
+			endpoint := fmt.Sprintf("/fitness/v6/athletes/%d/workouts/%d", athleteID, wid)
+			var existing map[string]any
+			if err := s.client.do(gctx, "GET", endpoint, nil, &existing); err != nil {
+				return err
+			}
+			if existing == nil {
+				return &Error{StatusCode: 404, Message: fmt.Sprintf("workout %d not found", wid)}
+			}
+			existing["orderOnDay"] = idx
+			return s.client.do(gctx, "PUT", endpoint, existing, nil)
+		})
+	}
+	return g.Wait()
+}
+
+// parseWorkoutDate accepts YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS and returns
+// (workoutDay, startTimePlanned, hasDateTime, err).
+func parseWorkoutDate(raw string) (string, string, bool, error) {
+	raw = strings.TrimSpace(raw)
+	if _, err := time.Parse(time.DateOnly, raw); err == nil {
+		return raw + "T00:00:00", "", false, nil
+	}
+	if t, err := time.Parse("2006-01-02T15:04:05", raw); err == nil {
+		return t.Format(time.DateOnly) + "T00:00:00", t.Format("2006-01-02T15:04:05"), true, nil
+	}
+	return "", "", false, fmt.Errorf("api: invalid date %q: must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS", raw)
 }
 
 // WorkoutSummary represents the /fitness/v6 workout summary payload.
