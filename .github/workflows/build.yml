@@ -23,6 +23,10 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: ${{ matrix.go }}
+      - name: Check formatting
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt: files above need formatting" >&2; exit 1; }
+      - run: go vet ./...
       - run: go test -race ./...
 
   # Run after a failed matrix so branch protection sees a failure, not a skip.
